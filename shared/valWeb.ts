@@ -148,6 +148,8 @@ export interface ValWebStatus {
   lastError: string | null;
   /** The server's own last refresh of this account (its 05:30 IST cron), as of the last upload. */
   serverRefresh: { at: number; outcome: string; detail?: string } | null;
+  /** When "Sign out all phones" last went through (every phone and widget key was signed out). */
+  phonesClearedAt: number | null;
   /** The public page URL to open. */
   url: string;
 }

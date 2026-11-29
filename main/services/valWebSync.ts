@@ -89,6 +89,8 @@ interface LocalState {
   failingSince?: number;
   /** The Worker's own last refresh of this account, as it reported it on the last upload. */
   serverRefresh?: ValWebStatus['serverRefresh'];
+  /** When "Sign out all phones" last went through. */
+  phonesClearedAt?: number;
 }
 
 export interface ValWebDeps {
@@ -185,6 +187,7 @@ export class ValWebSync {
       keyValidUntil: s?.keyValidUntil ?? null,
       lastError: s?.lastError ?? null,
       serverRefresh: s?.serverRefresh ?? null,
+      phonesClearedAt: s?.phonesClearedAt ?? null,
       url: publicUrl(),
     };
   }
@@ -252,6 +255,26 @@ export class ValWebSync {
     }
     this.startDevicePoll();
     this.d.onChange();
+    return this.status();
+  }
+
+  /**
+   * "Sign out all phones": every phone's yoshik.xyz/val sign-in, the Android widget and every iPhone widget key
+   * stop working at once (the Worker bumps the account's session generation). The link to this PC stays; phones
+   * get back in with Add device. Throws a user-facing error when the Worker didn't confirm it.
+   */
+  async clearDevices(): Promise<ValWebStatus> {
+    const s = this.state;
+    if (!s?.linked) throw new Error('Turn on the web store first.');
+    const res = await this.post('/api/devices/clear', { puuid: s.puuid }, s.uploadSecret).catch(() => null);
+    if (!res) throw new Error('Couldn’t reach the web store, so no phone was signed out. Check your connection and try again.');
+    if (res.status !== 200) throw new Error(httpMsg('The web store didn’t sign the phones out', res));
+    this.stopDevicePoll();
+    this.device = null;
+    s.phonesClearedAt = Date.now();
+    await this.save();
+    this.d.onChange();
+    log.info('val: all phones signed out');
     return this.status();
   }
 

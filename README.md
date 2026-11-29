@@ -4,9 +4,17 @@ Personal, unofficial Valorant companion for Windows, in a normal desktop window,
 
 > Not affiliated with Riot Games. Uses unofficial endpoints (valapidocs.techchrism.me / valorant-api-types) that can change or break at any time. Personal use only. No instalock, no gameplay automation; the only overlay is the optional agent-select pill (map + starting side) described below. Agent select/lock endpoints are deliberately not implemented. Party, queue and loadout changes only happen when you press a button.
 
-## What's new in 2.2
+## What's new in 2.3
 
 Installed copies update themselves; the installer below is only for a first install.
+
+### Web store: sign out, switch, iPhone
+- **Sign out all phones.** Settings → Network → Web store → **Sign out all phones** signs out every phone at yoshik.xyz/val, the Android widget and every iPhone widget key at once, the moment you click it. This PC stays linked; add phones again with **Add device**.
+- **yoshik.xyz/val has an account menu.** Tap your Riot ID at the top: **Log out**, or **Switch account**, which remembers the Riot IDs you used on that phone so switching back is two taps.
+- **iPhone widget.** Tap **iPhone?** at the bottom of yoshik.xyz/val: install Scriptable (free), copy the script, copy your widget key, and add a Scriptable widget. It shows today's four skins and refreshes after the 05:30 reset. The key can only read your store.
+- **Android widget:** the app has **Switch account** next to Disconnect (widget 1.2.0).
+
+## What's new in 2.2
 
 ### You stay signed in, for real
 - **SexyVal never signs you out on its own.** Only Riot's own sign-in page, three times in a row and hours apart (with every try in between failing too), turns an account into **Sign in again**. No internet, Riot errors, a "verify you're human" check, a wrong PC clock, updates and restarts all keep your account and retry by themselves.

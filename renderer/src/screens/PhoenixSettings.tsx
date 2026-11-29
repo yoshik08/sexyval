@@ -255,6 +255,27 @@ function ValWebPanel() {
             </div>
           </div>
         )}
+        {linked && !adding && (
+          <div className="flex items-center justify-between gap-6 py-3.5">
+            <div className="min-w-0">
+              <div className="text-base text-ink">Phones and widgets</div>
+              <div className="mt-0.5 text-sm text-muted text-pretty">
+                {st!.phonesClearedAt ? `All signed out ${ago(st!.phonesClearedAt)}. Add device signs one in again.` : 'Lost a phone, or lent one? Sign every phone, Android widget and iPhone widget out at once.'}
+              </div>
+            </div>
+            <Btn
+              size="sm"
+              tone="danger"
+              disabled={busy}
+              onClick={async () => {
+                if (!window.confirm('Sign out all phones? Every phone signed in at yoshik.xyz/val, the Android widget and every iPhone widget key stop working right away. This PC stays linked; add phones again with Add device.')) return;
+                if (await run('val:clearDevices')) showToast('All phones and widgets are signed out.');
+              }}
+            >
+              Sign out all phones
+            </Btn>
+          </div>
+        )}
         {linked && st!.lastError && (
           <div className="py-4">
             <ErrorNote>{st!.lastError}</ErrorNote>

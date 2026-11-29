@@ -210,3 +210,37 @@ describe('ValWebSync', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('Sign out all phones', () => {
+  it('asks the Worker to sign every phone and widget out, with the upload secret; the link stays', async () => {
+    const { svc } = await make(A);
+    await svc.connect(true);
+    await flush();
+    answer = () => ({ status: 200, json: { ok: true, expiresAt: Date.now() + 600_000 } });
+    await svc.addDevice('1111');
+    calls.length = 0;
+    answer = () => ({ status: 200, json: { ok: true, sessionEpoch: 2 } });
+    const st = await svc.clearDevices();
+    const c = calls.find((x) => x.url.endsWith('/api/devices/clear'))!;
+    expect(c.body).toEqual({ puuid: 'puuid-a' });
+    expect(c.auth).toMatch(/^Bearer /);
+    expect(st).toMatchObject({ linked: true, device: null });
+    expect(st.phonesClearedAt).toBeGreaterThan(Date.now() - 5000);
+  });
+
+  it('says so when the Worker refuses or can’t be reached, and records nothing', async () => {
+    const { svc } = await make(A);
+    await svc.connect(true);
+    await flush();
+    answer = () => ({ status: 401, json: { error: 'unauthorized' } });
+    await expect(svc.clearDevices()).rejects.toThrow(/HTTP 401/);
+    answer = () => new Error('ECONNREFUSED');
+    await expect(svc.clearDevices()).rejects.toThrow(/no phone was signed out/);
+    expect(svc.status().phonesClearedAt).toBeNull();
+  });
+
+  it('needs the web store on', async () => {
+    const { svc } = await make(A);
+    await expect(svc.clearDevices()).rejects.toThrow(/Turn on/);
+  });
+});

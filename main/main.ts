@@ -761,6 +761,10 @@ async function startServices(): Promise<void> {
       return valWebSync.addDevice(typeof pin === 'string' ? pin : '');
     },
     'val:cancelDevice': () => valWebSync?.cancelDevice() ?? null,
+    'val:clearDevices': () => {
+      if (!valWebSync) throw new Error('not ready');
+      return valWebSync.clearDevices();
+    },
     // ---- Agent Mastery. The renderer names the account it shows: a mismatch means it switched. ----
     'mastery:get': (puuid: unknown) => {
       const p = session.puuid;
