@@ -1,0 +1,172 @@
+# Changelog
+
+Every SexyVal release, newest first. Installed copies update themselves; the full notes for each version are also on the [Releases page](https://github.com/yoshik08/sexyval/releases). Releases not listed here (1.5, 1.6, 1.8) are described on their release pages.
+
+How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+## What's new in 2.3
+
+### Web store: sign out, switch, iPhone
+- **Sign out all phones.** Settings → Network → Web store → **Sign out all phones** signs out every phone at yoshik.xyz/val, the Android widget and every iPhone widget key at once, the moment you click it. This PC stays linked; add phones again with **Add device**.
+- **yoshik.xyz/val has an account menu.** Tap your Riot ID at the top: **Log out**, or **Switch account**, which remembers the Riot IDs you used on that phone so switching back is two taps.
+- **iPhone widget.** Tap **iPhone?** at the bottom of yoshik.xyz/val: install Scriptable (free), copy the script, copy your widget key, and add a Scriptable widget. It shows today's four skins and refreshes after the 05:30 reset. The key can only read your store.
+- **Android widget:** the app has **Switch account** next to Disconnect (widget 1.2.0).
+
+## What's new in 2.2
+
+### You stay signed in, for real
+- **SexyVal never signs you out on its own.** Only Riot's own sign-in page, three times in a row and hours apart (with every try in between failing too), turns an account into **Sign in again**. No internet, Riot errors, a "verify you're human" check, a wrong PC clock, updates and restarts all keep your account and retry by themselves.
+- **"Sign in again" is offered early, never forced.** The first time Riot turns the saved sign-in down, the button appears next to the account so you can fix it right away if you want; SexyVal keeps trying in the background either way.
+- **Faster check after an update.** SexyVal checks your saved sign-in a few seconds after it starts instead of up to 50 minutes later.
+
+### The web store refreshes itself
+- **yoshik.xyz/val now updates every morning even when your PC is off.** The server's own 05:30 refresh had never worked: it sent Riot a request Riot always refuses. Fixed, and checked against your real store.
+- **SexyVal keeps the server's copy of your sign-in fresh.** It sends it when the app opens, after every silent sign-in refresh, and at least once a day while running (also from the tray). Connection trouble is retried quietly in the background; you only see a message if it's something you need to fix, or if it has failed for a whole day.
+- **The server and SexyVal no longer overwrite each other.** Whichever has the fresher sign-in keeps it, and an older store never replaces a newer one.
+- **Settings → Network → Web store** now shows when the server last refreshed your store by itself, and the page tells you why when it couldn't.
+
+## What's new in 2.1
+
+### Web store: add your phone with a PIN you pick
+- **Add device.** Settings → Network → Web store → **Add device**, then pick any 4-digit PIN (1111 is fine). On your phone, open **yoshik.xyz/val** and enter your Riot ID and that PIN. SexyVal says **Phone added** the moment it works. No more random codes.
+- **Your Riot ID has to match.** The PIN only works together with the Riot ID of the account linked in SexyVal (capital letters and spaces don't matter), for 10 minutes and one phone. Five wrong PINs cancel it.
+- Phones that are already signed in stay signed in.
+
+### yoshik.xyz/val is smooth now
+- **Opening a skin no longer stutters.** The gun flies from its tile into the detail while the sheet slides up, and the detail is never blank while it loads. It runs at your screen's own refresh rate: 60, 90, 120, 144 Hz and up.
+- **Loads faster.** Switching between Daily, Bundles and Night Market is instant, and their images are ready before you tap.
+- **Drag the sheet down, or flick it, to close it.**
+
+## What's new in 2.0.1
+
+### You stay signed in
+- **Saved Riot accounts no longer sign out on their own.** Riot only keeps a sign-in when "Stay signed in" is ticked, and SexyVal lost unticked ones every time it restarted (each auto-update, every reboot). It now keeps your sign-in across restarts either way. Accounts already signed out show **Sign in again** (they used to look "Ready"); sign in once more and it sticks.
+- **A Riot hiccup is no longer a sign-out.** Riot turns away a good session now and then; SexyVal now tries again after 2 and 6 minutes before asking you to sign in.
+
+### Web store
+- **Works with your signed-in account.** It said "No Riot session cookie" even when you were signed in; it now finds your sign-in.
+- **One switch.** Settings → Network → Web store is a single on/off switch. Off means nothing is sent anywhere; turning it off deletes your sign-in and store from the server.
+
+### Store
+- **"Shop failed: No proxy is set" is gone.** With "Proxy only" picked but no proxy entered, every store refresh failed and the banner never cleared. With no proxy entered, the store now just connects directly. A failed refresh no longer covers the store you already have with a red banner.
+
+### Text
+- **Even spacing everywhere.** Headings, numbers and labels share one type setting, so spacing no longer changes from screen to screen; numbers in sentences no longer get gaps; settings switches no longer wrap onto two lines.
+
+## What's new in 2.0
+
+### Your store on your phone: yoshik.xyz/val
+- **See today's store without your PC.** Settings → Network → Web store (needs an account signed in under Settings → Accounts, not just the Riot Client). Turn it on, read what it shares, and type the code it shows at **yoshik.xyz/val** on your phone, once. The page shows your daily four, Night Market, bundles and wallet, in the same look as the Store tab, and it refreshes at the daily reset even on days SexyVal and your PC are off.
+- **What it shares, plainly:** the Riot sign-in cookies that keep you signed in (never your password), stored encrypted on a server so it can fetch your own store. Off by default. **Disconnect** deletes the key and your saved store from the server; if the server can't be reached, SexyVal says so and keeps the link until the delete is confirmed. Removing the linked account from SexyVal disconnects it too.
+- The key stays usable while you open SexyVal every so often (about once a month).
+
+### Under the hood
+- **Electron 45** (was 33, which no longer gets security fixes).
+
+### Fixed
+- **Boost's one-time admin setup** failed when the Windows user folder had an apostrophe in its name (O'Brien).
+
+## What changed in 1.9
+
+### Faster and snappier
+- **Instant tab switching.** Sidebar clicks no longer run a full-window transition that blocked input for 220 ms; the new screen appears at once and fades in on its own.
+- **Less background work.** Game state reaches the window only when something actually changes, screens that don't use it no longer redraw every poll, and nothing is sent while SexyVal is minimized or in the tray.
+- **Revisited tabs show their data immediately** (Missions, Party, Loadout, Hub, Lineups, Replays) and refresh behind it. Cleared when you switch Riot accounts.
+- **Smoother images:** decoded off the main thread, off-screen art loads as you scroll to it.
+- Switching tabs now starts the new screen at the top.
+
+### Removed
+- **Discord Rich Presence** is gone completely: the Integrations tab, its settings (deleted from your settings file on first start) and the health-panel entry.
+
+## What changed in 1.7 (Project Phoenix)
+
+Reliability, persistence and your own history. Everything here is local; nothing is uploaded anywhere.
+
+- **Account switching is instant** (Phase 1). Switching accounts inside the Riot Client is picked up within about 4 seconds without restarting SexyVal. Every Riot response is tagged with the account it was asked for, so a slow answer for the old account is thrown away instead of mixing two accounts. Settings › Accounts › *Which account SexyVal shows*: **Follow client** (default) or **Pinned** (keep a saved sign-in even while the Riot Client runs another account).
+- **Saved accounts survive** (Phase 1). A network failure is no longer treated as "signed out": saved sign-ins retry with backoff (30 s up to 15 min) and only a real Riot login page marks one as needing a new login. If `accounts.json` can't be read, SexyVal uses its `.bak` copy or refuses to overwrite it, never "forgets" accounts.
+- **SexyVal Vault** (Phase 2, Settings › Data & Recovery). A checksummed `.sxyval` snapshot of your settings, saved account list, wishlist, store history, purchases, presets, MMR history and cached matches, in `%LOCALAPPDATA%\SexyVal\Vault` (outside the install folder). Snapshots are verified before they replace the previous one; a damaged one falls back to the newest valid version; a reinstall restores whatever is missing. Export / Import / Restore any version. Never contains Riot passwords, tokens or cookies.
+- **Connection health** (Phases 1 and 3). The status pill opens a panel with every component: Riot Client, sign-in, instant updates, saved sign-ins, account storage, vault, store sync and store proxy, each with a plain-language state (healthy, connecting, degraded, offline, sign-in needed, error) and the action that fixes it. Reconnect resets the Riot Client handshake, the event socket and the proxy route without a restart.
+- **Smart Store Sync** (Phase 3, Settings › Network). Store and wallet requests can go **Direct**, **Direct, then proxy** or **Proxy only**. The proxy must run on this PC (`socks5://` or `http://` on 127.0.0.1): for example Cloudflare WARP in proxy mode (`warp-cli mode proxy` gives SOCKS5 on 127.0.0.1:40000). SexyVal reads WARP's mode but never changes it, never touches system network settings, and keeps full TLS certificate checks, so the proxy only carries an encrypted tunnel to Riot. Sign-in and live game data never use the proxy. Each proxied request uses a fresh connection that is closed afterwards. Every account keeps its last good store on disk and shows it, labeled with when it was fetched, when a refresh fails; a failed sync never signs an account out.
+- **Wishlist per account** (Phase 4). Each Riot account has its own wishlist (the old shared list is copied to each account the first time it is used). A wished-for skin in the daily store, a bundle or the Night Market sends one Windows notification per store appearance, including for your other signed-in accounts during store sync. Alerts are remembered across restarts; cached (offline) stores never alert. The skin page shows when it was last in your store and when you were last alerted.
+- **Lifetime history** (Phase 4, MMR tab, your own solo view). A per-account warehouse (`warehouse/<puuid>.json`) built incrementally from the match cache and stored competitive updates, deduplicated by match ID: rank over time, win rate by month, maps, agents and acts with attack/defense round win rates and RR. Matches Riot reported RR for but whose details were never stored are shown as a gap, not invented. Export CSV or JSON. JSON per account was chosen over SQLite: a few thousand rows load in milliseconds, and the Vault already protects both sources.
+- **Performance Intelligence** (Phase 4). Evidence-backed statements only, each with its sample size, the numbers compared and the method: map and agent win rates (Wilson 95% interval must exclude your overall rate, minimum 8 matches), attack vs defense (two-proportion z-test, 100+ rounds per side), "your defense on Bind has declined over your last 15 matches" (last 15 vs earlier on that map), opening duels (first kills vs first deaths, 30+), recent form (Welch t-test on ACS), fading in long sessions, and RR per win/loss from Riot's own updates. Fewer than 10 matches gives no insights at all. Nothing models Riot's hidden MMR. Opening-duel losses (first deaths) are stored from 1.7 on.
+- **Lightweight mode** (Phase 5, Settings › Performance): **While Valorant runs** (default), **Always** or **Off**. Turns off animations, blur and hover previews, throttles background drawing, runs SexyVal below normal priority, and postpones store sync for other accounts, friend-watch polling, history indexing and the game-update catalog refresh until Valorant closes (then runs them a few seconds apart). The live loop, Live screen, overlay, account switching, and your active store never wait. Boost's "quiet" tweak still works and now uses the same mode. Measured numbers: see [Performance](#performance-17).
+
+### Performance (1.7)
+
+Measured with `node scripts/perf-measure.mjs 90` (mock build, the mock cycling menus → queue → agent select → match, window shown but not focused, first 20 s dropped, 13 samples of `app.getAppMetrics()` over all 5 SexyVal processes; Ryzen 7 7435HS, Windows 11, 16 Nov 2026):
+
+| | Normal | Lightweight |
+| --- | --- | --- |
+| CPU, median of all processes | 0.3 % | 0.2 % |
+| Memory (working set), median | 473 MB | 458 MB |
+
+SexyVal's baseline is already low, so the CPU difference is within measurement noise and is **not** claimed as an improvement; memory is about 15 MB (3 %) lower. The bigger effects of lightweight mode (no animation or blur work while the window is visible, background work moved out of the match) don't show in an idle mock run. Not measured: GPU use, and anything against a real game session.
+
+### Verifying 1.7 on Windows
+
+Things that need a real Riot account or network and can't run in CI:
+
+1. **Account switch:** with SexyVal open, sign out of the Riot Client and into another account. Within about 5 s the sidebar name, store, collection and MMR change; nothing from the previous account stays on screen.
+2. **Saved sign-in recovery:** with a saved account and the Riot Client closed, disconnect the network for a minute. Settings › Accounts shows "Riot unreachable, retrying", not "needs a new login"; reconnect and it recovers by itself.
+3. **Store proxy:** in a terminal run `warp-cli mode proxy`, then Settings › Network › *Use WARP's proxy* › **Test** (should say "Proxy works"). Pick *Proxy only* and press **Sync now**; the status says "via proxy". Switch WARP back with `warp-cli mode warp` when done. Use this only where your network's rules allow it.
+4. **Wishlist:** watch a skin that is in today's store from another account (or wait for a rotation); exactly one notification arrives, and none after restarting SexyVal.
+5. **Lightweight mode:** start Valorant; Settings › Performance shows "Lightweight" and the CPU/memory figures; close Valorant and it returns to Normal.
+6. **Uninstall:** uninstalling asks whether to delete your data (default No); the Vault folder stays unless you say Yes.
+
+## What changed in 1.4
+
+- **Team-based MMR and Squad.** The MMR tab gets Solo view | Team view for your own account: an estimate corrected for who you queued with, a breakdown by stack size (solo / duo / trio / 5-stack), and a Squad report for everyone you queued with over your last 25 competitive matches (who costs you RR, who carries, with numbers and a confidence level). See [Team-based MMR and Squad](docs/TECHNICAL.md#team-based-mmr-and-squad-14).
+- **25 matches per estimate** (two pages of competitive updates), for the solo view and the chips too.
+- **Party RR penalty.** Party and the Live queue banner show "RR −25%" when Riot reports a `SkillDisparityRRPenalty` for your party; the MMR forecast uses it for your next match.
+- **Match details cached before 1.3** (no party data) are fetched once more when the team view needs them.
+- **Mock squad** (`MOCK_SQUAD`): five regulars whose own careers share your matches, so every number on the team view can be seen and tested.
+
+## What changed in 1.3
+
+- **Silent auto-update.** `electron-updater` against GitHub Releases (`.github/workflows/release.yml` publishes on a `v*` tag). Checks 30 s after start and every 4 h, downloads in the background (differential, via the NSIS blockmap), and never shows a dialog or OS notification. Once downloaded, it waits for a safe moment — Valorant idle, no video playing, no unsaved loadout edits, and either hidden in the tray or unfocused/idle 5+ minutes (`isSafeToInstall`, `shared/update.ts`) — before saving window bounds, tab, scroll position and the video/loadout flags to `resume.json` and calling `quitAndInstall(true, true)`. The relaunch restores that state and shows a brief "Updated to x.y.z" toast; nothing else is visible. If no safe moment ever comes, it installs on the next normal quit. Settings → General → Updates has an "Install updates automatically" toggle (on by default) and "Check now"; the portable build shows a plain "New version on GitHub" link instead, since it can't replace itself.
+- **Fix: sidebar highlight stuck after resize/maximize.** The sliding highlight behind the active sidebar tab only re-measured on tab change, so maximizing (or any resize) left it behind — worst on Settings, which sits at the bottom. It now also watches the sidebar's size with a `ResizeObserver` and re-measures when fonts finish loading, snapping instantly for a layout-driven move instead of sliding (tab changes still slide).
+- **Estimated MMR (new MMR tab).** See [Estimated MMR](docs/TECHNICAL.md#estimated-mmr-our-own-estimate). Profiles and an opened Live row get an "Estimated MMR" chip that opens the tab for that player.
+- **Lifetime profile for every visible player in your match.** Open a Live row (agent select: your 5; in game: all 10) and it shows a lifetime line (matches, win rate, K/D, ACS, ADR), the Estimated MMR chip and **Full profile**, which opens Profiles on the new **Lifetime** tab by PUUID. Lifetime = competitive updates and match history paged 20 at a time until a short page (every act), then match details 20 at a time ("Load 20 more"), all from Riot's own `pd` endpoints with your session, through the pd rate limiter and the existing disk cache (a match seen for anyone is never fetched again). It shows totals (matches, win rate from every act, K/D, ACS, ADR, HS%, first bloods), current-act form (last 10 / 20), per-agent and per-map tables, best / worst agent and map (3+ games), rank across acts with act boundaries, and the full match list. Pure aggregation: `shared/lifetime.ts`. It is fetched only when a row is opened (rows that start open in Detailed density wait for a click), never for a whole roster. Opponents appear only once the match starts: Riot's pregame endpoint has no enemy roster.
+- **Hidden players stay hidden.** Players who turned on Valorant's hide-name setting (`PlayerIdentity.Incognito`) are still not looked up anywhere: not in Live, and the Profiles / MMR / lifetime lookups refuse a player the live match marks hidden (`GameLoop.isHidden`). They show "Hidden", agent, level and the rank badge the game sends, as in 1.2.
+- **Store archive: past bundles and a daily-shop calendar.** Every featured bundle (`bundles.json`) and every daily shop + night market per account and day (`shop-history.json`) is kept forever, merged, never overwritten; every price seen also goes to `prices.json`. Store → **Past bundles** lists them (art, every item incl. cards/buddies, exact base and discounted prices, dates seen, which account). Store → **History** is a month calendar per account: four tier-tinted thumbnails and the day's VP per day, a marker for night market days, a star when a watchlist skin showed up, a dash for days not captured, arrow / Page Up / Page Down keys. Click a day for its skins (opens the skin sheet), prices, night market discounts and what you own now. Search highlights every day a skin appeared ("Horizon Vandal · seen 14 times · last Nov 6"); the skin sheet says how often a skin was seen. Stats: days captured, most repeated skin, highest-value day, watchlist days. Shops are keyed by their rotation date (UTC, from the time left), never local midnight. A new bundle gives a toast + Windows notification (notifications setting respected).
+- **Store fetch cadence.** A minute after every daily / bundle / night-market rotation, at least hourly, on start, when tokens appear, and after a game update — for every signed-in account (one after another, through the pd rate limiter; the active account through the normal store). After a game update SexyVal also refreshes the valorant-api catalog and bundle names and re-runs the wiki price scrape once per game version into the user data folder (`skin-prices.json`; the bundled list stays the fallback, a thin result never replaces a good list). Files that fail to parse are kept as `<name>.corrupt-<timestamp>.json`; a failed write is retried and the in-memory copy kept.
+- **Stretch (Settings → Stretch).** See [Stretched resolution](docs/TECHNICAL.md#stretched-resolution).
+- **Boost (Settings → Boost).** See [Game boost](docs/TECHNICAL.md#game-boost).
+- **Fix: launch at startup is now on by default.** `launchAtStartup` defaulted to `false` and was only pushed to Windows' login items when the setting *changed*, so the default never actually registered. Fresh installs and upgrades from before this change now get it turned on once (a `settingsVersion` migration — `shared/settingsMigration.ts`); after that, whatever you pick sticks. Every start also re-syncs Windows' login item to the setting, so a moved install folder or an updated install path can't silently disable it.
+
+## What changed in 1.2
+
+**Queue detection and 1 s sync.** A new `queue` phase: when there is no pregame or core-game match, the loop reads your party (`parties/v1/players/{puuid}` → `CurrentPartyID`, cached until a party call returns 404, then `parties/v1/parties/{id}`); `State: MATCHMAKING` means you're queuing. Live shows "In queue · Competitive" with the time since `QueueEntryTime`; the header chip and tray say "In queue". Queue and agent select tick every **1 s** on their own cadence (the poll-rate setting and its 2–30 s clamp no longer apply there); menus and running matches keep the poll setting. A 429/5xx backoff always wins over the fast cadence. On top of polling, SexyVal listens to the Riot Client's local WebSocket (`wss://127.0.0.1:{lockfile port}`, Basic `riot:{password}`, `[5, "OnJsonApiEvent"]`) and polls at once on any `ares-parties` / `ares-pregame` / `ares-core-game` event, reconnecting with backoff when the client restarts. Events that arrive during a backoff are dropped. The map is pushed to the screen the moment `MapID` appears, without the 80 ms debounce.
+
+**Overlay: map + side, "Match found", fullscreen check.** The agent-select pill now shows the map (name and its small list image) next to the starting side; modes without sides show the map alone. When the queue pops it appears at once with "Match found" (Settings toggle, on by default). It re-claims the top of the z-order (`setAlwaysOnTop('screen-saver')` + `moveTop()`) every time it is shown. SexyVal reads Valorant's `GameUserSettings.ini` (read-only, see below); if the game is in exclusive Fullscreen and the overlay is on, it shows a one-time toast and a note in Settings: "Valorant is in Fullscreen. Switch Display Mode to Windowed Fullscreen to see the overlay."
+
+**Prices: a bundled price list, approximations for newer skins.** The 1.1 tier tables are gone. Every skin's price now comes from, best first:
+1. your own store (daily, night market, bundles; remembered in `prices.json`): "Price as shown in your store";
+2. HenrikDev store offers (`api.henrikdev.xyz/valorant/v1|v2/store-offers`, optional key in Settings → Accounts, cached in `offers.json` per game version or 24 h);
+3. **the bundled price list** `shared/data/skin-prices.json`: 686 skins, scraped on 5 Nov 2026 from the "Store" table of every weapon page on the Valorant wiki (`node scripts/scrape-prices.mjs` rebuilds it), matched to valorant-api.com skins by name; it covers 686 of the 860 skins that are sold;
+4. contract rewards keep their source ("Battle Pass · …");
+5. **approximations (≈, muted)** for skins newer than the list: the price the rest of its collection sells for, else the usual price of its edition (the median of listed prices for that tier, guns and melee apart). The skin sheet says it is approximate, and a price seen in your store replaces it;
+6. otherwise "Price not available" (nothing to go on; none on today's catalog).
+
+On the current catalog that is 670 skins from the list, 531 contract rewards and 169 approximations (137 of them VCT team Classics, which are sold only inside team capsules). HenrikDev's own OpenAPI spec (checked 5 Nov 2026) documents `store-offers` as *"Removed by Riot. This endpoint unconditionally returns 404 with RiotImplementationRemoved."*, so that source is empty today; its client stays in place in case it returns. Weapon credit costs in Hub come from the game files (`shopData.cost`); melee shows no cost.
+
+**Overlay look.** The pill is now a minimal AMOLED panel: a solid black rectangle with a 1 px hairline border, the map image large on the left, the map name, and "Attack first" / "Defense first" in red or blue with "Starting side" under it. No gradients, glow or shadow; it fades in with a 4 px drop (200 ms).
+
+**Friends.** The Riot Client's chat reports a "product" for every online friend, and for someone who only has the Riot Client open it is often `riot_client` or even `league_of_legends`. Hub used to print that as "Playing riot_client". Now only a Valorant presence gives a status (In menus, In queue, Agent select, In game 7-5); anything else is "Online", "Away" or "On Riot Mobile", and when a friend has several presences the Valorant one wins.
+
+**Players in Live.** Every visible player row (allies in agent select, both teams in game) shows current rank, peak rank, **SV Score** and the last-5 pips, with a "Open on tracker.gg" button. Rows are compact by default (one line; details in tooltips). Click a row, or Enter/Space, to expand it in place: rank names + RR, peak + the act it was reached in, the SV Score breakdown, the last five matches, tracker.gg. Esc or another click closes it; one open row per team. The Live header has **Auto / Compact / Detailed** (remembered); Auto is compact when the Live area is under 1100 px wide or a 10-player match is on screen. Expanding animates the measured height (220 ms open, 170 ms close, `expo.out`; content fades in 60 ms after the height starts; rows below slide), rank icons scale with a transform, and `prefers-reduced-motion` swaps instantly. Hidden players show "Hidden", agent, level and the rank badge the game sends, nothing else.
+
+## What changed in 1.1
+
+Three pipelines were broken against the live API (release 13.09) while the old mock still answered, so nothing flagged them. The mock now mirrors production, including the 404s.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Loadout never loaded | `personalization/v2/.../playerloadout` returns 404; the game uses **v3**, where `Sprays` became `ActiveExpressions` | GET/PUT v3 (v2 kept as fallback). Apply re-reads the live loadout first and merges only your edits into Riot's own object, so unknown fields survive. Verified on a live account: read, and a no-op write (Version 172 → 173, content identical). |
+| "Price unknown" on almost every skin | `store/v1/offers/` returns 404 and the error was swallowed | Price book: exact prices seen in your store are remembered (`prices.json`); contract rewards say where they come from ("Battle Pass · Season 2026 Act III"). 1.1 filled the rest with a tier price; 1.2 replaces that with a bundled price list (see above). |
+| Videos slow or never starting | Videos are 1080p, 3–147 MB (median ~22 MB). With "Cache videos" on, the whole file was downloaded into memory before the first byte, and hover previews did the same | Range streaming with upstream cancel; hover previews (`?p=1`) are never cached and capped at two; deliberate plays are tee'd to disk only when complete, with an LRU size limit (Settings). |
+
+Also: valorant-api.com refreshes are keyed to the game version and tolerate a failing endpoint; the store is fetched with v3 first (what the game calls).
+
+The interface was rebuilt: true-black (AMOLED) ground, Archivo (variable, set expanded) for titles and numbers with Geist for UI text, Phosphor icons, tier colour used only as light behind the renders, a sliding-highlight sidebar, popover selects, a skin sheet whose render travels from its tile (View Transitions), and a custom video player. Design and motion guidance came from the project skills in `.claude/skills`.

@@ -1,0 +1,11 @@
+name: Feature request
+description: An idea for SexyVal.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like SexyVal to do?
+      description: What you're trying to do and how it would help.
+    validations:
+      required: true

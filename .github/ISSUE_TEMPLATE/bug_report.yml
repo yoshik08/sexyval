@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in SexyVal doesn't work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. Screenshots help a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SexyVal version
+      description: Settings → General → Updates shows it.
+      placeholder: "2.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Desktop app
+        - yoshik.xyz/val (web store)
+        - Android widget
+        - iPhone widget
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: "Settings → Diagnostics. Remove anything you don't want to share. Never paste cookies, tokens or passwords."
+      render: text
