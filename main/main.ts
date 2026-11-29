@@ -357,6 +357,8 @@ async function startServices(): Promise<void> {
       send('alert', { kind: 'session-expired', label });
       notify('Sign-in needed', `${label}: Riot asked for a new login. Your account and its data are kept.`);
     },
+    // Every working re-auth refreshes the Riot cookies: hand the fresh set to the web store.
+    { onSignedIn: ({ puuid }) => valWebSync?.onReauth(puuid) },
   );
   await accounts.load();
 
@@ -486,6 +488,7 @@ async function startServices(): Promise<void> {
     onChange: () => send('val', valWebSync?.status()),
   });
   await valWebSync.load();
+  valWebSync.start();
   const progression = new ProgressionService(api, catalog, assets);
   const party = new PartyService(api, assets, catalog, names);
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
@@ -1188,6 +1191,7 @@ if (!app.requestSingleInstanceLock()) {
     loop?.stop();
     events?.stop();
     accounts?.stop();
+    valWebSync?.stop();
     updater?.stop();
     void mock?.close();
   });

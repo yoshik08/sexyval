@@ -4,9 +4,22 @@ Personal, unofficial Valorant companion for Windows, in a normal desktop window,
 
 > Not affiliated with Riot Games. Uses unofficial endpoints (valapidocs.techchrism.me / valorant-api-types) that can change or break at any time. Personal use only. No instalock, no gameplay automation; the only overlay is the optional agent-select pill (map + starting side) described below. Agent select/lock endpoints are deliberately not implemented. Party, queue and loadout changes only happen when you press a button.
 
-## What's new in 2.1
+## What's new in 2.2
 
 Installed copies update themselves; the installer below is only for a first install.
+
+### You stay signed in, for real
+- **SexyVal never signs you out on its own.** Only Riot's own sign-in page, three times in a row and hours apart (with every try in between failing too), turns an account into **Sign in again**. No internet, Riot errors, a "verify you're human" check, a wrong PC clock, updates and restarts all keep your account and retry by themselves.
+- **"Sign in again" is offered early, never forced.** The first time Riot turns the saved sign-in down, the button appears next to the account so you can fix it right away if you want; SexyVal keeps trying in the background either way.
+- **Faster check after an update.** SexyVal checks your saved sign-in a few seconds after it starts instead of up to 50 minutes later.
+
+### The web store refreshes itself
+- **yoshik.xyz/val now updates every morning even when your PC is off.** The server's own 05:30 refresh had never worked: it sent Riot a request Riot always refuses. Fixed, and checked against your real store.
+- **SexyVal keeps the server's copy of your sign-in fresh.** It sends it when the app opens, after every silent sign-in refresh, and at least once a day while running (also from the tray). Connection trouble is retried quietly in the background; you only see a message if it's something you need to fix, or if it has failed for a whole day.
+- **The server and SexyVal no longer overwrite each other.** Whichever has the fresher sign-in keeps it, and an older store never replaces a newer one.
+- **Settings → Network → Web store** now shows when the server last refreshed your store by itself, and the page tells you why when it couldn't.
+
+## What's new in 2.1
 
 ### Web store: add your phone with a PIN you pick
 - **Add device.** Settings → Network → Web store → **Add device**, then pick any 4-digit PIN (1111 is fine). On your phone, open **yoshik.xyz/val** and enter your Riot ID and that PIN. SexyVal says **Phone added** the moment it works. No more random codes.

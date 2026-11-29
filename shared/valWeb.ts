@@ -146,6 +146,8 @@ export interface ValWebStatus {
   /** Date the stored cookies expire, as the Worker last reported it. */
   keyValidUntil: string | null;
   lastError: string | null;
+  /** The server's own last refresh of this account (its 05:30 IST cron), as of the last upload. */
+  serverRefresh: { at: number; outcome: string; detail?: string } | null;
   /** The public page URL to open. */
   url: string;
 }

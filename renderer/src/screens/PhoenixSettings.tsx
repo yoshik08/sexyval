@@ -241,6 +241,7 @@ function ValWebPanel() {
             <div className="min-w-0">
               <div className="truncate text-base text-ink">{st!.label ?? 'Linked account'}</div>
               <div className="mt-0.5 text-sm text-muted">{st!.lastSnapshotAt ? `Store sent ${ago(st!.lastSnapshotAt)}` : 'Store not sent yet'}</div>
+              {st!.serverRefresh && <div className="mt-0.5 text-sm text-faint">{serverRefreshLine(st!.serverRefresh)}</div>}
             </div>
             <div className="flex shrink-0 gap-2">
               {!adding && (
@@ -262,6 +263,14 @@ function ValWebPanel() {
       </Panel>
     </section>
   );
+}
+
+/** The server's own daily refresh (05:30 IST), in words: is the web store updating while this PC is off? */
+function serverRefreshLine(r: NonNullable<ValWebStatus['serverRefresh']>): string {
+  const when = ago(r.at);
+  if (r.outcome === 'ok' || r.outcome === 'not-rotated') return `Server refresh worked ${when}`;
+  if (r.outcome === 'session') return `Server refresh ${when}: Riot didn’t take its copy of the sign-in. Opening SexyVal sends a fresh one.`;
+  return `Server refresh ${when} couldn’t reach Riot’s store; it tries again at the next reset.`;
 }
 
 /**

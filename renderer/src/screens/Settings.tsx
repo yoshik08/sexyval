@@ -363,7 +363,7 @@ function Accounts({ state }: { state: AppState | null }) {
                 </div>
                 <div className="text-sm text-muted">
                   {a.region?.toUpperCase() ?? 'Region not known yet'} · {ACCOUNT_STATE[a.status]}
-                  {a.status === 'offline' && a.retryAt ? ` · next try ${new Date(a.retryAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}
+                  {a.retryAt && a.status !== 'expired' ? ` · next try ${new Date(a.retryAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}
                   {a.error && a.status !== 'ok' ? ` · ${a.error}` : ''}
                 </div>
               </div>
@@ -377,8 +377,8 @@ function Accounts({ state }: { state: AppState | null }) {
                   Retry now
                 </Btn>
               )}
-              {a.status === 'expired' && (
-                <Btn size="sm" tone="primary" onClick={() => void api.rpc('accounts:signInAgain', a.id)}>
+              {(a.status === 'expired' || a.suggestSignIn) && (
+                <Btn size="sm" tone={a.status === 'expired' ? 'primary' : undefined} onClick={() => void api.rpc('accounts:signInAgain', a.id)}>
                   Sign in again
                 </Btn>
               )}
@@ -390,7 +390,7 @@ function Accounts({ state }: { state: AppState | null }) {
           {!list.length && <div className="px-6 py-5 text-sm text-muted">No signed-in accounts. The Riot Client is used while it is running.</div>}
         </Panel>
         <AccountMode />
-        <p className="mt-2.5 px-1 text-xs text-faint">Sessions refresh silently about every 50 minutes. If Riot can’t be reached (no internet, blocked network) the account is kept and retried; only Riot’s own login page asks you to sign in again, and nothing you saved is lost.</p>
+        <p className="mt-2.5 px-1 text-xs text-faint">Sessions refresh silently about every 50 minutes. If Riot can’t be reached, errors or shows a check page, the account is kept and retried. Only Riot’s own login page, three times in a row and hours apart, asks you to sign in again, and nothing you saved is lost.</p>
       </section>
     </div>
   );

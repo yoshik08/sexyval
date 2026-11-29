@@ -4,9 +4,11 @@
 //   1. mints a per-link upload secret and registers it with the Worker; phones are then added with
 //      "Add device": the user picks a 4-digit PIN here and types it on the phone with their Riot ID
 //      (the Worker checks both, for 10 minutes, 5 wrong PINs max, one phone per Add device);
-//   2. on every app open / silent re-auth of the linked account, uploads a FRESH Riot SSO cookie set and
-//      the current parsed store to the Worker over direct HTTPS, so the page is fresh and the Worker can
-//      refresh the store itself on days the PC is closed.
+//   2. on every app open, every silent re-auth of the linked account and at least once a day while running
+//      (tray too), uploads a FRESH Riot SSO cookie set, and the current parsed store, to the Worker over
+//      direct HTTPS, so the page is fresh and the Worker can refresh the store itself on days the PC is
+//      closed. Uploads never block the UI; transient failures are retried with backoff and stay quiet.
+//      The Worker keeps whichever cookie set is fresher (its own cron refreshes it too).
 //
 // What never happens here: no Riot password, no lockfile password, no cookie, and no upload secret is
 // ever written to accounts.json, the Vault, or a log. The only thing persisted locally is val-web.json,
@@ -46,8 +48,30 @@ const BASE = process.env.SEXYVAL_VAL_BASE || 'https://sexyval-val.weirdaxf.worke
 const PAGE = process.env.SEXYVAL_VAL_PAGE || 'https://yoshik.xyz/val';
 /** How often the open Add device window is checked for "phone added". */
 const DEVICE_POLL_MS = 2500;
-/** Don't re-upload the key more than this often on repeated account events (reauth is ~50 min anyway). */
+/** Don't re-upload the key more than this often on repeated account-switch events. */
 const KEY_MIN_INTERVAL_MS = 5 * 60_000;
+/** The first upload after the app opens, once the start-up re-auth has had its chance (accounts.ts). */
+export const OPEN_DELAY_MS = 45_000;
+/** While running (tray included), check hourly and upload when the last good upload is this old. */
+export const DAILY_CHECK_MS = 60 * 60_000;
+export const DAILY_EVERY_MS = 20 * 3600_000;
+/** After a transient failure: 1, 5, 15 min, 1 h, then every 3 h until an upload works. */
+export const KEY_RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 3 * 3600_000] as const;
+/** Transient trouble stays quiet; only after this long without a good upload does Settings say so. */
+export const QUIET_FOR_MS = 24 * 3600_000;
+
+export type PushReason = 'open' | 'reauth' | 'daily' | 'account' | 'manual' | 'connect' | 'retry';
+
+/**
+ * What a failed key upload means. No answer, a 5xx, a 429/408 or a 404 (the Worker mid-deploy) are
+ * transient: retried quietly. A 401 (the Worker forgot this link) or a 400 are things only the user can fix.
+ */
+export function keyFailure(res: { status: number; json: any } | null): { transient: true } | { transient: false; message: string } {
+  if (!res || res.status >= 500 || res.status === 429 || res.status === 408 || res.status === 404) return { transient: true };
+  if (res.status === 401) return { transient: false, message: 'The web store no longer knows this PC’s link. Turn the web store off and on again.' };
+  if (res.json?.error === 'no session cookie') return { transient: false, message: 'Your saved Riot sign-in has no session right now. Settings → Accounts → Sign in again, then Sync now.' };
+  return { transient: false, message: httpMsg('Key upload failed', res) };
+}
 
 interface LocalState {
   linked: boolean;
@@ -61,6 +85,10 @@ interface LocalState {
   /** Latest value the Worker reported for when the stored cookies expire (date only). */
   keyValidUntil?: string;
   lastError?: string;
+  /** First failed upload since the last good one (transient failures stay quiet for a day). */
+  failingSince?: number;
+  /** The Worker's own last refresh of this account, as it reported it on the last upload. */
+  serverRefresh?: ValWebStatus['serverRefresh'];
 }
 
 export interface ValWebDeps {
@@ -71,7 +99,7 @@ export interface ValWebDeps {
   /** The active signed-in account, or null when the active account isn't a saved sign-in. */
   activeSignIn: () => { id: string; puuid: string; region: string; label: string } | null;
   /** A signed-in account by puuid (to re-read its cookies on later opens). */
-  signInByPuuid: (puuid: string) => { id: string; puuid: string; region: string; label: string } | null;
+  signInByPuuid: (puuid: string) => { id: string; puuid: string; region: string; label: string; status?: string } | null;
   /** Read the uploadable SSO cookies for an account id. */
   ssoCookies: (id: string) => Promise<ValCookie[]>;
   /** The store currently on screen (any account); uploaded at once when it belongs to the linked account. */
@@ -82,6 +110,13 @@ export interface ValWebDeps {
 export class ValWebSync {
   private state: LocalState | null = null;
   private pushing = false;
+  /** A push asked for while one was running: run it right after (newer cookies must not be dropped). */
+  private again: PushReason | null = null;
+  private uploadedThisRun = false;
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
+  private dailyTimer: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
   /** The open Add device window. Memory only: the PIN is never written to disk or logged. */
   private device: ValDevice | null = null;
   private devicePoll: ReturnType<typeof setInterval> | null = null;
@@ -98,6 +133,45 @@ export class ValWebSync {
     if (this.state) await writeJson(this.d.file, this.state);
   }
 
+  /** Background uploads: once shortly after the app opens, then an hourly check for the daily one. */
+  start(): void {
+    this.stopTimers();
+    this.openTimer = setTimeout(() => void this.pushKey('open').catch((e) => log.warn('val: key push failed', e)), OPEN_DELAY_MS);
+    this.dailyTimer = setInterval(() => void this.pushKey('daily').catch((e) => log.warn('val: key push failed', e)), DAILY_CHECK_MS);
+    this.openTimer.unref?.();
+    this.dailyTimer.unref?.();
+  }
+
+  stop(): void {
+    this.stopTimers();
+    this.stopDevicePoll();
+  }
+
+  private stopTimers(): void {
+    if (this.openTimer) clearTimeout(this.openTimer);
+    if (this.dailyTimer) clearInterval(this.dailyTimer);
+    this.openTimer = this.dailyTimer = null;
+    this.clearRetry();
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retries = 0;
+  }
+
+  private scheduleRetry(): number {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    const wait = KEY_RETRY_MS[Math.min(this.retries, KEY_RETRY_MS.length - 1)];
+    this.retries++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.pushKey('retry').catch((e) => log.warn('val: key push failed', e));
+    }, wait);
+    this.retryTimer.unref?.();
+    return wait;
+  }
+
   status(): ValWebStatus {
     const s = this.state;
     return {
@@ -110,6 +184,7 @@ export class ValWebSync {
       lastSnapshotAt: s?.lastSnapshotAt ?? null,
       keyValidUntil: s?.keyValidUntil ?? null,
       lastError: s?.lastError ?? null,
+      serverRefresh: s?.serverRefresh ?? null,
       url: publicUrl(),
     };
   }
@@ -245,6 +320,7 @@ export class ValWebSync {
     }
     this.state = null;
     this.stopDevicePoll();
+    this.clearRetry();
     this.device = null;
     this.d.setEnabled(false);
     await writeJson(this.d.file, null);
@@ -252,11 +328,17 @@ export class ValWebSync {
     return this.status();
   }
 
-  /** The active account changed or re-authenticated: push a fresh key + snapshot if it's the linked one. */
+  /** The active account changed: push a fresh key if it's the linked one. */
   onAccountActive(puuid: string | null): void {
     if (!this.d.isEnabled() || !this.state?.linked) return;
     if (!puuid || puuid !== this.state.puuid) return;
     void this.pushKey('account').catch((e) => log.warn('val: key push failed', e));
+  }
+
+  /** A silent re-auth (or sign-in) of an account worked: its cookies were just refreshed, send them. */
+  onReauth(puuid: string): void {
+    if (!this.d.isEnabled() || !this.state?.linked || puuid !== this.state.puuid) return;
+    void this.pushKey('reauth').catch((e) => log.warn('val: key push failed', e));
   }
 
   /** The active store refreshed: upload its snapshot if it belongs to the linked account. */
@@ -288,41 +370,76 @@ export class ValWebSync {
     if (v?.puuid) this.onShop(v, v.puuid);
   }
 
-  private async pushKey(reason: string): Promise<void> {
+  /**
+   * Upload the linked account's current Riot SSO cookies. Never throws for a transient failure (it retries
+   * on its own, quietly); records what only the user can fix in lastError. Returns whether it uploaded.
+   */
+  private async pushKey(reason: PushReason): Promise<boolean> {
     const s = this.state;
-    if (!s?.linked || this.pushing) return;
-    if (reason !== 'manual' && reason !== 'connect' && s.lastKeyAt && Date.now() - s.lastKeyAt < KEY_MIN_INTERVAL_MS) return;
+    if (!s?.linked || !this.d.isEnabled()) return false;
+    if (this.pushing) {
+      this.again = reason;
+      return false;
+    }
+    const now = Date.now();
+    if (reason === 'account' && s.lastKeyAt && now - s.lastKeyAt < KEY_MIN_INTERVAL_MS) return false;
+    if (reason === 'daily' && s.lastKeyAt && now - s.lastKeyAt < DAILY_EVERY_MS) return false;
+    if (reason === 'open' && this.uploadedThisRun) return false;
     const acct = this.d.signInByPuuid(s.puuid);
     if (!acct) {
       s.lastError = 'The linked account is no longer signed in.';
       await this.save();
       this.d.onChange();
-      return;
+      return false;
+    }
+    if (acct.status === 'expired') {
+      // Riot turned this sign-in down three times, hours apart: those cookies can't help the server's copy.
+      s.lastError = 'SexyVal’s Riot sign-in for this account needs a new login (Settings → Accounts → Sign in again). Until then the web store uses its own copy.';
+      await this.save();
+      this.d.onChange();
+      return false;
     }
     this.pushing = true;
     try {
       const cookies = await this.d.ssoCookies(acct.id);
       if (!cookies.some((c) => c.name.toLowerCase() === 'ssid')) {
         s.lastError = 'Your saved Riot sign-in has no session right now. Settings → Accounts → Sign in again (it stays signed in from now on), then Sync now.';
-        await this.save();
-        this.d.onChange();
-        return;
+        return false;
       }
       const body: KeyUploadBody = { puuid: s.puuid, region: acct.region, label: acct.label, cookies };
-      const res = await this.post('/api/key', body, s.uploadSecret);
-      if (res.status !== 200) {
-        s.lastError = httpMsg('Key upload failed', res);
-      } else {
+      const res = await this.post('/api/key', body, s.uploadSecret).catch(() => null);
+      if (res?.status === 200) {
         s.lastKeyAt = Date.now();
         s.lastError = undefined;
+        s.failingSince = undefined;
         const until = res.json?.keyValidUntil;
         if (typeof until === 'string') s.keyValidUntil = until;
-        log.info(`val: session key uploaded (${reason})`);
+        if (res.json?.server && typeof res.json.server.outcome === 'string') s.serverRefresh = res.json.server;
+        this.uploadedThisRun = true;
+        this.clearRetry();
+        log.info(`val: session key uploaded (${reason}${res.json?.kept === 'server' ? '; the server’s copy was fresher and was kept' : ''})`);
+        return true;
       }
-      await this.save();
-      this.d.onChange();
+      const f = keyFailure(res);
+      if (!f.transient) {
+        s.lastError = f.message;
+        this.clearRetry();
+        log.warn(`val: key upload refused (HTTP ${res?.status})`);
+        return false;
+      }
+      s.failingSince ??= Date.now();
+      if (reason === 'manual') s.lastError = 'Couldn’t reach the web store just now. SexyVal keeps trying by itself.';
+      else if (Date.now() - s.failingSince >= QUIET_FOR_MS) s.lastError = `Couldn’t reach the web store since ${new Date(s.failingSince).toLocaleString()}. Still trying by itself.`;
+      const wait = this.scheduleRetry();
+      log.warn(`val: key upload failed (${res ? `HTTP ${res.status}` : 'no answer'}), retry in ${Math.round(wait / 60_000)} min`);
+      return false;
     } finally {
       this.pushing = false;
+      await this.save();
+      this.d.onChange();
+      const next = this.again;
+      this.again = null;
+      if (next) void this.pushKey(next).catch((e) => log.warn('val: key push failed', e));
     }
   }
 

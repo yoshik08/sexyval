@@ -184,15 +184,18 @@ export interface AccountInfo {
   region?: string;
   /**
    * ok: signed in. pending: not checked yet this run. recovering: silent re-login running.
-   * offline: Riot unreachable (network); kept, retried with backoff. expired: Riot showed its login page,
-   * a sign-in is needed (data is kept). error: Riot answered but something failed (retried).
+   * offline: Riot unreachable (network); kept, retried with backoff. expired: Riot showed its sign-in form
+   * three times in a row, hours apart; a sign-in is needed (data is kept). error: Riot answered but
+   * something failed, or showed a check page (retried).
    */
   status: 'ok' | 'expired' | 'pending' | 'error' | 'offline' | 'recovering';
-  /** offline: when the next automatic retry runs. */
+  /** When the next automatic retry runs (offline, error, recovering, expired). */
   retryAt?: number;
   active: boolean;
   lastOkAt?: number;
   error?: string;
+  /** Riot turned the saved sign-in down at least once since it last worked: offer "Sign in again" early. */
+  suggestSignIn?: boolean;
 }
 
 // ---------- Progression ----------
