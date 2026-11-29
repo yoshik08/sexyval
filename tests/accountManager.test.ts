@@ -89,7 +89,8 @@ async function make(o: { dir?: string; boot?: string; wallH?: number; ssid?: boo
   const saved = async () => JSON.parse(await fs.readFile(file, 'utf8'));
   return { m, dir, file, advance, tryWith, expired, signedIn, saved, acct: () => m.list()[0] };
 }
-const settle = () => new Promise((r) => setTimeout(r, 60));
+/** accounts.json is written in the background: wait until it holds what we expect (slow CI disks). */
+const savedStrikes = (t: { saved: () => Promise<any> }, n: number) => vi.waitFor(async () => expect((await t.saved()).accounts[0].loginStreak?.strikes).toBe(n), { timeout: 5000 });
 
 describe('a saved sign-in is never signed out on its own', () => {
   it('no answer from Riot: kept, "offline", retried with backoff', async () => {
@@ -194,15 +195,14 @@ describe('a saved sign-in is never signed out on its own', () => {
     await a.tryWith(LOGIN);
     a.advance(2);
     await a.tryWith(LOGIN);
-    await settle();
+    await savedStrikes(a, 2);
     a.m.stop();
-    expect((await a.saved()).accounts[0].loginStreak.strikes).toBe(2);
     // The new process: another boot id, monotonic clock back at 0, the wall clock 2 h on.
     const b = await make({ dir: a.dir, boot: 'run2', wallH: 4 });
     expect(b.acct()).toMatchObject({ status: 'pending', suggestSignIn: true });
     await b.tryWith(LOGIN);
     expect(b.acct().status).toBe('expired');
-    await settle();
+    await savedStrikes(b, 3);
     b.m.stop();
     const c = await make({ dir: a.dir, boot: 'run3', wallH: 5 });
     expect(c.acct().status).toBe('expired'); // still needs the new sign-in after another restart
