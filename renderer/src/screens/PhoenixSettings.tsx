@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NetworkStatus, PerfStatus } from '../../../shared/features';
 import type { Settings } from '../../../shared/types';
 import type { ValWebStatus } from '../../../shared/valWeb';
@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import { saveSettings, useSettings } from '../lib/store';
 import { Panel, Segmented, Skeleton, showToast, Toggle } from '../components/ui';
 import { act, Btn, ErrorNote, Note } from '../components/kit';
+import { CheckCircle, DeviceMobile } from '../lib/icons';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -147,21 +148,21 @@ const CONSENT = [
 ];
 
 // ---------------- yoshik.xyz/val (web store sync) ----------------
-// One switch owns the feature: off = nothing is sent anywhere; on = consent, then a phone code.
+// One switch owns the feature: off = nothing is sent anywhere; on = consent, then Add device (a PIN you
+// pick here, typed on the phone with your Riot ID).
 function ValWebPanel() {
   const [st, setSt] = useState<ValWebStatus | null>(null);
   const [consenting, setConsenting] = useState(false);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [adding, setAdding] = useState(false);
   useEffect(() => {
-    void act<ValWebStatus>('val:status').then((r) => r.ok && setSt(r.data));
-    const off = api.on<ValWebStatus>('val', setSt);
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      off();
-      clearInterval(t);
-    };
+    void act<ValWebStatus>('val:status').then((r) => {
+      if (!r.ok) return;
+      setSt(r.data);
+      if (r.data?.device) setAdding(true); // a window was already open (e.g. Settings re-opened)
+    });
+    return api.on<ValWebStatus>('val', setSt);
   }, []);
 
   const run = async (method: string, ...args: unknown[]) => {
@@ -178,22 +179,27 @@ function ValWebPanel() {
     if (v) return setConsenting(true);
     setConsenting(false);
     setAgree(false);
-    if (linked && window.confirm('Turn off the web store? Your Riot cookies and saved store are deleted from the server right away.')) await run('val:disconnect');
+    if (linked && window.confirm('Turn off the web store? Your Riot cookies and saved store are deleted from the server right away.')) {
+      setAdding(false);
+      await run('val:disconnect');
+    }
   };
   const connect = async () => {
     if (await run('val:connect', true)) {
       setConsenting(false);
       setAgree(false);
+      setAdding(true); // straight to picking the phone's PIN
     }
   };
-  const copy = (text: string, what: string) => void navigator.clipboard?.writeText(text).then(() => showToast(`${what} copied`)).catch(() => undefined);
+  const closeAdd = async () => {
+    setAdding(false);
+    if (st?.device) await run('val:cancelDevice');
+  };
 
-  const codeLive = !!st?.code && (st.codeExpiresAt ?? 0) > now;
-  const codeMins = st?.codeExpiresAt ? Math.max(0, Math.ceil((st.codeExpiresAt - now) / 60000)) : 0;
   const hint = !on
     ? 'Off. Nothing is sent anywhere.'
     : !linked
-      ? 'Read this first, then get your phone code.'
+      ? 'Read this first, then add your phone.'
       : st?.lastError
         ? 'On, but not updating: see below.'
         : st?.lastKeyAt
@@ -222,27 +228,13 @@ function ValWebPanel() {
             </label>
             <div className="mt-5">
               <Btn tone="primary" disabled={!agree || busy} onClick={() => void connect()}>
-                {busy ? 'Turning on…' : 'Turn on and get my code'}
+                {busy ? 'Turning on…' : 'Turn on'}
               </Btn>
             </div>
           </div>
         )}
 
-        {linked && codeLive && (
-          <div className="py-5">
-            <p className="text-sm text-muted">
-              On your phone, open{' '}
-              <button onClick={() => copy(st!.url, 'Link')} className="text-ink underline decoration-white/30 underline-offset-[3px]">
-                {st!.url.replace(/^https?:\/\//, '')}
-              </button>{' '}
-              and type this code once:
-            </p>
-            <button onClick={() => copy(st!.code!, 'Code')} className="press mt-3 w-full rounded-2xl bg-white/[0.06] py-4 text-center hover:bg-white/[0.09]" title="Copy code">
-              <span className="t-num text-[30px] tracking-[0.08em] text-ink">{st!.code}</span>
-            </button>
-            <p className="mt-2 text-xs text-faint">Works for {codeMins} more min, once.</p>
-          </div>
-        )}
+        {linked && adding && <AddDevice st={st!} busy={busy} onStart={(pin) => void run('val:addDevice', pin)} onClose={() => void closeAdd()} onRetry={() => void run('val:cancelDevice')} />}
 
         {linked && (
           <div className="flex items-center justify-between gap-6 py-3.5">
@@ -251,9 +243,9 @@ function ValWebPanel() {
               <div className="mt-0.5 text-sm text-muted">{st!.lastSnapshotAt ? `Store sent ${ago(st!.lastSnapshotAt)}` : 'Store not sent yet'}</div>
             </div>
             <div className="flex shrink-0 gap-2">
-              {!codeLive && (
-                <Btn size="sm" tone="ghost" disabled={busy} onClick={() => void run('val:connect', true)}>
-                  New phone code
+              {!adding && (
+                <Btn size="sm" tone="ghost" disabled={busy} onClick={() => setAdding(true)}>
+                  Add device
                 </Btn>
               )}
               <Btn size="sm" disabled={busy} onClick={() => void run('val:syncNow')}>
@@ -269,6 +261,137 @@ function ValWebPanel() {
         )}
       </Panel>
     </section>
+  );
+}
+
+/**
+ * Add device: pick any 4-digit PIN here, then type it on the phone at yoshik.xyz/val together with your
+ * Riot ID. Works for 10 minutes, for one phone; 5 wrong PINs cancel it.
+ */
+function AddDevice({ st, busy, onStart, onClose, onRetry }: { st: ValWebStatus; busy: boolean; onStart: (pin: string) => void; onClose: () => void; onRetry: () => void }) {
+  const [pin, setPin] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const dev = st.device;
+  const waiting = !!dev && !dev.claimedAt && !dev.ended && dev.expiresAt > now;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  const left = dev ? Math.max(0, Math.ceil((dev.expiresAt - now) / 1000)) : 0;
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const page = st.url.replace(/^https?:\/\//, '');
+
+  if (dev?.claimedAt) {
+    return (
+      <div className="flex items-center gap-4 py-5">
+        <CheckCircle size={28} weight="fill" className="shrink-0 text-win" />
+        <div className="min-w-0 flex-1">
+          <div className="text-base text-ink">Phone added</div>
+          <div className="mt-0.5 text-sm text-muted">It shows your store at {page} from now on.</div>
+        </div>
+        <Btn size="sm" onClick={onClose}>
+          Done
+        </Btn>
+      </div>
+    );
+  }
+
+  if (waiting) {
+    return (
+      <div className="py-5">
+        <div className="flex items-start gap-4">
+          <DeviceMobile size={28} className="mt-0.5 shrink-0 text-muted" />
+          <div className="min-w-0 flex-1">
+            <div className="text-base text-ink">On your phone, open {page} and enter:</div>
+            <div className="mt-4 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2.5">
+              <span className="text-sm text-muted">Riot ID</span>
+              <span className="truncate text-[17px] font-medium text-ink">{dev.riotId}</span>
+              <span className="text-sm text-muted">PIN</span>
+              <span className="t-num text-[26px] tracking-[0.18em] text-ink">{dev.pin}</span>
+            </div>
+            <div className="mt-4 flex items-center gap-2 text-sm text-muted">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/40" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-white/70" />
+              </span>
+              Waiting for your phone · <span className="num">{clock}</span> left
+            </div>
+          </div>
+          <Btn size="sm" tone="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="py-5">
+      <div className="text-base text-ink">Add a device</div>
+      <p className="mt-1 text-sm text-muted text-pretty">
+        Pick any 4-digit PIN. On your phone, open {page} and type it with your Riot ID{st.label ? ` (${st.label})` : ''}. It works for 10 minutes, once.
+      </p>
+      {dev?.ended && <p className="mt-2 text-sm text-warn">{dev.ended} Pick a PIN to try again.</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <PinBoxes value={pin} onChange={setPin} onDone={(p) => !busy && onStart(p)} />
+        <div className="flex gap-2">
+          <Btn tone="primary" disabled={pin.length !== 4 || busy} onClick={() => onStart(pin)}>
+            {busy ? 'Starting…' : 'Start'}
+          </Btn>
+          <Btn tone="ghost" onClick={dev?.ended ? onRetry : onClose}>
+            {dev?.ended ? 'Clear' : 'Cancel'}
+          </Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Four digit boxes: type, paste or backspace across them; Enter or the 4th digit submits. */
+function PinBoxes({ value, onChange, onDone }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void }) {
+  const refs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+  useEffect(() => refs[0].current?.focus(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (v: string, focus: number) => {
+    const next = v.replace(/\D/g, '').slice(0, 4);
+    onChange(next);
+    refs[Math.min(3, focus)].current?.focus();
+    if (next.length === 4) onDone(next);
+  };
+  return (
+    <div className="flex gap-2" role="group" aria-label="4-digit PIN">
+      {refs.map((r, i) => (
+        <input
+          key={i}
+          ref={r}
+          value={value[i] ?? ''}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={1}
+          aria-label={`PIN digit ${i + 1}`}
+          onChange={(e) => {
+            const d = e.target.value.replace(/\D/g, '');
+            if (!d) return;
+            set((value.slice(0, i) + d).slice(0, 4), i + d.length);
+          }}
+          onPaste={(e) => {
+            e.preventDefault();
+            set(e.clipboardData.getData('text'), 4);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace') {
+              e.preventDefault();
+              const cut = value[i] ? i : Math.max(0, i - 1);
+              set(value.slice(0, cut), cut);
+            } else if (e.key === 'ArrowLeft') refs[Math.max(0, i - 1)].current?.focus();
+            else if (e.key === 'ArrowRight') refs[Math.min(3, i + 1)].current?.focus();
+            else if (e.key === 'Enter' && value.length === 4) onDone(value);
+          }}
+          onFocus={(e) => e.target.select()}
+          className="t-num h-14 w-12 rounded-2xl bg-white/[0.06] text-center text-[26px] text-ink caret-transparent outline-none transition-colors duration-150 hover:bg-white/[0.09] focus:bg-white/[0.12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/80"
+        />
+      ))}
+    </div>
   );
 }
 

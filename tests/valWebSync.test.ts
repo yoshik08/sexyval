@@ -49,6 +49,88 @@ beforeEach(() => {
   answer = () => ({ status: 200, json: { ok: true, keyValidUntil: '2026-12-28' } });
 });
 
+describe('Add device', () => {
+  it('needs the web store on and a 4-digit PIN', async () => {
+    const { svc } = await make(A);
+    await expect(svc.addDevice('1111')).rejects.toThrow(/Turn on/);
+    await svc.connect(true);
+    await flush();
+    await expect(svc.addDevice('11')).rejects.toThrow(/4 digits/);
+    await expect(svc.addDevice('abcd')).rejects.toThrow(/4 digits/);
+  });
+
+  it('sends the linked account’s Riot ID with the PIN; the PIN never reaches disk', async () => {
+    const { svc, file } = await make(A);
+    await svc.connect(true);
+    await flush();
+    calls.length = 0;
+    answer = () => ({ status: 200, json: { ok: true, expiresAt: Date.now() + 600_000 } });
+    const st = await svc.addDevice('1111');
+    const post = calls.find((c) => c.url.endsWith('/api/device'))!;
+    expect(post.body).toEqual({ puuid: 'puuid-a', riotId: 'A#1', pin: '1111' });
+    expect(post.auth).toMatch(/^Bearer /);
+    expect(st.device).toMatchObject({ riotId: 'A#1', pin: '1111', claimedAt: null, ended: null });
+    expect(await fs.readFile(file, 'utf8')).not.toMatch(/1111/);
+    await svc.cancelDevice();
+  });
+
+  it('says "phone added" once the Worker reports a claim, and stops polling', async () => {
+    const { svc } = await make(A);
+    await svc.connect(true);
+    await flush();
+    vi.useFakeTimers();
+    try {
+      answer = (u) => (u.includes('/api/device?') ? { status: 200, json: { pending: true, expiresAt: Date.now() + 600_000, claimedAt: null } } : { status: 200, json: { ok: true, expiresAt: Date.now() + 600_000 } });
+      await svc.addDevice('4242');
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(svc.status().device?.claimedAt).toBeNull();
+      answer = () => ({ status: 200, json: { pending: false, expiresAt: Date.now() + 500_000, claimedAt: 1234 } });
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(svc.status().device?.claimedAt).toBe(1234);
+      const polls = calls.filter((c) => c.url.includes('/api/device?')).length;
+      expect(calls.find((c) => c.url.includes('/api/device?'))!.url).toContain('riotId=A%231');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(calls.filter((c) => c.url.includes('/api/device?')).length).toBe(polls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a window cancelled by 5 wrong PINs', async () => {
+    const { svc } = await make(A);
+    await svc.connect(true);
+    await flush();
+    vi.useFakeTimers();
+    try {
+      answer = (u) => (u.includes('/api/device?') ? { status: 200, json: { pending: false, expiresAt: Date.now() + 500_000, claimedAt: null } } : { status: 200, json: { ok: true, expiresAt: Date.now() + 600_000 } });
+      await svc.addDevice('4242');
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(svc.status().device?.ended).toMatch(/5 wrong PINs/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancel closes the window on the Worker and here', async () => {
+    const { svc } = await make(A);
+    await svc.connect(true);
+    await flush();
+    await svc.addDevice('1111');
+    calls.length = 0;
+    const st = await svc.cancelDevice();
+    expect(paths()).toEqual(['/api/device/cancel']);
+    expect(calls[0].body).toEqual({ puuid: 'puuid-a', riotId: 'A#1' });
+    expect(st.device).toBeNull();
+  });
+
+  it('refuses when SexyVal has no Riot ID for the account', async () => {
+    const { svc } = await make({ ...A, puuid: 'puuid-x', label: '?#?' });
+    await svc.connect(true);
+    await flush();
+    await expect(svc.addDevice('1111')).rejects.toThrow(/Riot ID/);
+  });
+});
+
 describe('ValWebSync', () => {
   it('connect needs consent and sends link, key and the store on screen', async () => {
     const { svc, isOn } = await make(A);
@@ -57,7 +139,9 @@ describe('ValWebSync', () => {
     const st = await svc.connect(true);
     await flush();
     expect(st.linked).toBe(true);
-    expect(st.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    // 2.1: no one-time code any more; phones are added with Add device (Riot ID + PIN).
+    expect(st.device).toBeNull();
+    expect(calls.find((c) => c.url.endsWith('/api/link'))!.body.code).toBeUndefined();
     expect(st.url).toBe('https://yoshik.xyz/val');
     expect(isOn()).toBe(true);
     expect(paths()).toEqual(expect.arrayContaining(['/api/link', '/api/key', '/api/snapshot']));

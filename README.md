@@ -4,9 +4,21 @@ Personal, unofficial Valorant companion for Windows, in a normal desktop window,
 
 > Not affiliated with Riot Games. Uses unofficial endpoints (valapidocs.techchrism.me / valorant-api-types) that can change or break at any time. Personal use only. No instalock, no gameplay automation; the only overlay is the optional agent-select pill (map + starting side) described below. Agent select/lock endpoints are deliberately not implemented. Party, queue and loadout changes only happen when you press a button.
 
-## What's new in 2.0.1
+## What's new in 2.1
 
 Installed copies update themselves; the installer below is only for a first install.
+
+### Web store: add your phone with a PIN you pick
+- **Add device.** Settings → Network → Web store → **Add device**, then pick any 4-digit PIN (1111 is fine). On your phone, open **yoshik.xyz/val** and enter your Riot ID and that PIN. SexyVal says **Phone added** the moment it works. No more random codes.
+- **Your Riot ID has to match.** The PIN only works together with the Riot ID of the account linked in SexyVal (capital letters and spaces don't matter), for 10 minutes and one phone. Five wrong PINs cancel it.
+- Phones that are already signed in stay signed in.
+
+### yoshik.xyz/val is smooth now
+- **Opening a skin no longer stutters.** The gun flies from its tile into the detail while the sheet slides up, and the detail is never blank while it loads. It runs at your screen's own refresh rate: 60, 90, 120, 144 Hz and up.
+- **Loads faster.** Switching between Daily, Bundles and Night Market is instant, and their images are ready before you tap.
+- **Drag the sheet down, or flick it, to close it.**
+
+## What's new in 2.0.1
 
 ### You stay signed in
 - **Saved Riot accounts no longer sign out on their own.** Riot only keeps a sign-in when "Stay signed in" is ticked, and SexyVal lost unticked ones every time it restarted (each auto-update, every reboot). It now keeps your sign-in across restarts either way. Accounts already signed out show **Sign in again** (they used to look "Ready"); sign in once more and it sticks.

@@ -3,8 +3,8 @@ import {
   cookieHeader,
   hasPasswordField,
   isUploadableCookie,
-  makeLinkCode,
-  normalizeCode,
+  isValidPin,
+  normalizeRiotId,
   parseSetCookie,
   snapshotReject,
 } from '../shared/valWeb';
@@ -45,14 +45,19 @@ describe('parseSetCookie', () => {
   });
 });
 
-describe('link codes', () => {
-  it('is 8 letters grouped XXXX-XXXX from the readable alphabet', () => {
-    const code = makeLinkCode(() => [0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    expect(code).not.toMatch(/[ILO01]/);
+describe('Add device PIN + Riot ID', () => {
+  it('a PIN is exactly four digits, any digits (1111 is fine)', () => {
+    expect(isValidPin('1111')).toBe(true);
+    expect(isValidPin('0420')).toBe(true);
+    for (const bad of ['111', '11111', '12a4', ' 1111', '', 1111]) expect(isValidPin(bad)).toBe(false);
   });
-  it('normalizes what the user types', () => {
-    expect(normalizeCode('k7p - 4qr')).toBe('K7P4QR');
+  it('matches Riot IDs case- and space-insensitively, like the Worker', () => {
+    expect(normalizeRiotId('Yoshik#767')).toBe('yoshik#767');
+    expect(normalizeRiotId('  Yo Shik #767 ')).toBe('yoshik#767');
+    expect(normalizeRiotId('ＹＯＳＨＩＫ#７６７')).toBe('yoshik#767'); // full-width typing on a phone
+  });
+  it('rejects anything that is not Name#Tag', () => {
+    for (const bad of ['yoshik', '#767', 'yoshik#', 'a#b#c', '', null, 'x'.repeat(30) + '#tag']) expect(normalizeRiotId(bad)).toBeNull();
   });
 });
 

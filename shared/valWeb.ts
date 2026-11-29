@@ -88,14 +88,35 @@ export interface ValSnapshot {
   source?: string;
 }
 
-/** SexyVal → Worker: register a one-time link code the browser will claim. */
+/**
+ * SexyVal → Worker: register the account binding (the upload secret). Phones get in afterwards through Add
+ * device (Riot ID + PIN, see DeviceAddBody). `code` is only sent by desktops before 2.1.
+ */
 export interface LinkCreateBody {
-  code: string;
+  code?: string;
   puuid: string;
   region: string;
   label: string;
   /** Per-link upload secret; proves this uploader owns this puuid on later key/snapshot posts. */
   uploadSecret: string;
+}
+
+/**
+ * SexyVal → Worker: "Add device". Opens a 10-minute window in which one phone gets in by typing this
+ * account's Riot ID and the 4-digit PIN the user picked. Authenticated by the upload secret.
+ */
+export interface DeviceAddBody {
+  puuid: string;
+  /** The Riot ID SexyVal got from Riot (Name#TAG), never something typed on the phone. */
+  riotId: string;
+  pin: string;
+}
+
+/** Worker → SexyVal: the Add device window, polled so the desktop can say "Phone added". */
+export interface DeviceWindowStatus {
+  pending: boolean;
+  expiresAt: number | null;
+  claimedAt: number | null;
 }
 
 /** SexyVal → Worker: a fresh SSO cookie set for one account. */
@@ -118,9 +139,8 @@ export interface ValWebStatus {
   linked: boolean;
   label: string | null;
   puuid: string | null;
-  /** The current one-time link code, or null when none is active. */
-  code: string | null;
-  codeExpiresAt: number | null;
+  /** The open Add device window (the PIN lives only in memory, never on disk), or null. */
+  device: ValDevice | null;
   lastKeyAt: number | null;
   lastSnapshotAt: number | null;
   /** Date the stored cookies expire, as the Worker last reported it. */
@@ -128,6 +148,16 @@ export interface ValWebStatus {
   lastError: string | null;
   /** The public page URL to open. */
   url: string;
+}
+
+export interface ValDevice {
+  riotId: string;
+  pin: string;
+  expiresAt: number;
+  /** When a phone got in; the window closes then. */
+  claimedAt: number | null;
+  /** Why it closed without a phone, e.g. too many wrong PINs. */
+  ended: string | null;
 }
 
 /** Worker → page. Never carries a cookie, a token, or the upload secret. */
@@ -171,23 +201,19 @@ export function hasPasswordField(v: unknown, depth = 0): boolean {
   return false;
 }
 
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I/L/O/0/1 — easy to read and type
+/** The Add device PIN: exactly four digits, picked by the user (e.g. 1111). */
+export const isValidPin = (pin: unknown): pin is string => typeof pin === 'string' && /^\d{4}$/.test(pin);
 
-/** A human-typeable one-time link code, grouped as XXXX-XXXX. `rand` injectable for tests. */
-export function makeLinkCode(rand: (n: number) => number[] = randomBytes): string {
-  const bytes = rand(8);
-  const body = bytes.map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-  return `${body.slice(0, 4)}-${body.slice(4, 8)}`;
-}
-
-/** Normalises a code the user typed on the web (strip spaces/dashes, uppercase). */
-export function normalizeCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-function randomBytes(n: number): number[] {
-  // Overridden in the service with node crypto; this fallback keeps the module dependency-free for tests.
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) out.push(Math.floor(Math.random() * 256));
-  return out;
+/**
+ * A Riot ID as a lookup key: case-insensitive, width-normalised, spaces ignored ("Name #Tag" = "name#tag").
+ * Mirrored in the Worker (src/shared.ts); both must agree or a phone can't find its window.
+ */
+export function normalizeRiotId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const parts = s.split('#');
+  if (parts.length !== 2) return null;
+  const [name, tag] = parts;
+  if (name.length < 1 || name.length > 24 || tag.length < 1 || tag.length > 8) return null;
+  return `${name}#${tag}`;
 }

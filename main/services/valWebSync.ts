@@ -1,8 +1,9 @@
 // yoshik.xyz/val web store sync — the desktop side of the hand-off.
 //
 // When the user turns this on (consent-gated, Settings > Network), SexyVal:
-//   1. mints a per-link upload secret + a one-time link code, registers them with the Worker, and shows
-//      the code so the user can claim the page at yoshik.xyz/val once;
+//   1. mints a per-link upload secret and registers it with the Worker; phones are then added with
+//      "Add device": the user picks a 4-digit PIN here and types it on the phone with their Riot ID
+//      (the Worker checks both, for 10 minutes, 5 wrong PINs max, one phone per Add device);
 //   2. on every app open / silent re-auth of the linked account, uploads a FRESH Riot SSO cookie set and
 //      the current parsed store to the Worker over direct HTTPS, so the page is fresh and the Worker can
 //      refresh the store itself on days the PC is closed.
@@ -17,9 +18,13 @@ import { readJson, writeJson } from '../paths';
 import { log } from '../log';
 import {
   cookieHeader as _ch, // referenced only to keep the shared module the single source of the name set
-  makeLinkCode,
+  isValidPin,
+  normalizeRiotId,
+  type DeviceAddBody,
+  type DeviceWindowStatus,
   type KeyUploadBody,
   type LinkCreateBody,
+  type ValDevice,
   type SnapshotUploadBody,
   type ValCookie,
   type ValSnapshot,
@@ -39,7 +44,8 @@ void _ch; // (kept imported so a rename in shared/valWeb.ts surfaces here too)
 const BASE = process.env.SEXYVAL_VAL_BASE || 'https://sexyval-val.weirdaxf.workers.dev';
 /** What the user opens on their phone (the proxy route in front of the same Worker). */
 const PAGE = process.env.SEXYVAL_VAL_PAGE || 'https://yoshik.xyz/val';
-const CODE_TTL_MS = 15 * 60_000;
+/** How often the open Add device window is checked for "phone added". */
+const DEVICE_POLL_MS = 2500;
 /** Don't re-upload the key more than this often on repeated account events (reauth is ~50 min anyway). */
 const KEY_MIN_INTERVAL_MS = 5 * 60_000;
 
@@ -50,9 +56,6 @@ interface LocalState {
   label: string;
   /** Bearer secret for this puuid's own key/snapshot/revoke posts. Not a Riot credential. */
   uploadSecret: string;
-  /** The current one-time link code and when it stops working (display only). */
-  code?: string;
-  codeExpiresAt?: number;
   lastKeyAt?: number;
   lastSnapshotAt?: number;
   /** Latest value the Worker reported for when the stored cookies expire (date only). */
@@ -79,6 +82,9 @@ export interface ValWebDeps {
 export class ValWebSync {
   private state: LocalState | null = null;
   private pushing = false;
+  /** The open Add device window. Memory only: the PIN is never written to disk or logged. */
+  private device: ValDevice | null = null;
+  private devicePoll: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly d: ValWebDeps) {}
 
@@ -99,8 +105,7 @@ export class ValWebSync {
       linked: !!s?.linked,
       label: s?.label ?? null,
       puuid: s?.puuid ?? null,
-      code: s?.code && (s.codeExpiresAt ?? 0) > Date.now() ? s.code : null,
-      codeExpiresAt: s?.codeExpiresAt ?? null,
+      device: this.device,
       lastKeyAt: s?.lastKeyAt ?? null,
       lastSnapshotAt: s?.lastSnapshotAt ?? null,
       keyValidUntil: s?.keyValidUntil ?? null,
@@ -111,8 +116,8 @@ export class ValWebSync {
 
   /**
    * Consent-gated connect: `consented` must be true (the UI only sends it from the consent screen).
-   * Links the active signed-in account, registers a one-time code with the Worker, and does the first
-   * key + snapshot upload. Returns the status (with the code to show), or throws a user-facing error.
+   * Links the active signed-in account (registers its upload secret with the Worker) and does the first
+   * key + snapshot upload. Phones are added afterwards with addDevice(). Throws a user-facing error.
    */
   async connect(consented: boolean): Promise<ValWebStatus> {
     if (!consented) throw new Error('Consent is required to turn on /val sync.');
@@ -124,9 +129,7 @@ export class ValWebSync {
     // there (and keep being refreshed by the cron) with no local secret left to revoke it.
     if (this.state?.linked && this.state.puuid !== acct.puuid) await this.revokeRemote(this.state);
     const uploadSecret = this.state?.puuid === acct.puuid && this.state.uploadSecret ? this.state.uploadSecret : crypto.randomBytes(32).toString('base64url');
-    const code = makeLinkCode((n) => Array.from(crypto.randomBytes(n)));
-    const codeExpiresAt = Date.now() + CODE_TTL_MS;
-    const body: LinkCreateBody = { code, puuid: acct.puuid, region: acct.region, label: acct.label, uploadSecret };
+    const body: LinkCreateBody = { puuid: acct.puuid, region: acct.region, label: acct.label, uploadSecret };
     // Bearer lets us re-link an account we already own (the Worker protects an active binding from takeover).
     const res = await this.post('/api/link', body, uploadSecret);
     if (res.status !== 200) throw new Error(httpMsg('Couldn’t reach the /val service', res));
@@ -136,8 +139,6 @@ export class ValWebSync {
       region: acct.region,
       label: acct.label,
       uploadSecret,
-      code,
-      codeExpiresAt,
       lastKeyAt: this.state?.puuid === acct.puuid ? this.state.lastKeyAt : undefined,
       lastSnapshotAt: this.state?.puuid === acct.puuid ? this.state.lastSnapshotAt : undefined,
       keyValidUntil: undefined,
@@ -150,6 +151,79 @@ export class ValWebSync {
     void this.pushKey('connect').catch((e) => log.warn('val: first key push failed', e));
     this.pushCurrentShop();
     return this.status();
+  }
+
+  /**
+   * "Add device": the user picked a 4-digit PIN; open a 10-minute window in which one phone gets in with
+   * this account's Riot ID + that PIN. The Riot ID is the one SexyVal got from Riot for the linked account.
+   * Polls the Worker until a phone gets in, the window expires, or it's cancelled (5 wrong PINs).
+   */
+  async addDevice(pin: string): Promise<ValWebStatus> {
+    const s = this.state;
+    if (!s?.linked) throw new Error('Turn on the web store first.');
+    if (!isValidPin(pin)) throw new Error('The PIN must be 4 digits.');
+    const riotId = this.d.signInByPuuid(s.puuid)?.label ?? s.label;
+    if (!normalizeRiotId(riotId) || riotId.includes('?')) {
+      throw new Error('SexyVal doesn’t know this account’s Riot ID yet. Settings → Accounts → Sign in again, then try Add device.');
+    }
+    const body: DeviceAddBody = { puuid: s.puuid, riotId, pin };
+    const res = await this.post('/api/device', body, s.uploadSecret);
+    if (res.status !== 200) throw new Error(httpMsg('Couldn’t start Add device', res));
+    const expiresAt = typeof res.json?.expiresAt === 'number' ? res.json.expiresAt : Date.now() + 10 * 60_000;
+    this.device = { riotId, pin, expiresAt, claimedAt: null, ended: null };
+    if (s.label !== riotId) {
+      s.label = riotId;
+      await this.save();
+    }
+    this.startDevicePoll();
+    this.d.onChange();
+    return this.status();
+  }
+
+  /** Close the Add device window (Cancel / Done). Best effort on the server; always clears it here. */
+  async cancelDevice(): Promise<ValWebStatus> {
+    const s = this.state;
+    const dev = this.device;
+    const open = dev && !dev.claimedAt && !dev.ended;
+    this.stopDevicePoll();
+    this.device = null;
+    if (open && s?.linked) await this.post('/api/device/cancel', { puuid: s.puuid, riotId: dev.riotId }, s.uploadSecret).catch((e) => log.warn('val: device cancel failed', e));
+    this.d.onChange();
+    return this.status();
+  }
+
+  private startDevicePoll(): void {
+    this.stopDevicePoll();
+    this.devicePoll = setInterval(() => void this.checkDevice(), DEVICE_POLL_MS);
+  }
+
+  private stopDevicePoll(): void {
+    if (this.devicePoll) clearInterval(this.devicePoll);
+    this.devicePoll = null;
+  }
+
+  /** One poll of the Add device window. */
+  private async checkDevice(): Promise<void> {
+    const s = this.state;
+    const dev = this.device;
+    if (!s?.linked || !dev || dev.claimedAt || dev.ended) return this.stopDevicePoll();
+    if (Date.now() > dev.expiresAt) {
+      dev.ended = 'The 10 minutes ran out before a phone got in.';
+      this.stopDevicePoll();
+      return this.d.onChange();
+    }
+    const q = `puuid=${encodeURIComponent(s.puuid)}&riotId=${encodeURIComponent(dev.riotId)}`;
+    const res = await httpRequest(`${BASE}/api/device?${q}`, { headers: { Authorization: `Bearer ${s.uploadSecret}` }, timeoutMs: 8000 }).catch(() => null);
+    if (!res || res.status !== 200 || this.device !== dev) return; // network hiccup: try again next tick
+    const w = res.json as DeviceWindowStatus;
+    if (w.claimedAt) {
+      dev.claimedAt = w.claimedAt;
+      log.info('val: a phone was added');
+    } else if (!w.pending) {
+      dev.ended = 'It was cancelled after 5 wrong PINs.';
+    } else return;
+    this.stopDevicePoll();
+    this.d.onChange();
   }
 
   /**
@@ -170,6 +244,8 @@ export class ValWebSync {
       }
     }
     this.state = null;
+    this.stopDevicePoll();
+    this.device = null;
     this.d.setEnabled(false);
     await writeJson(this.d.file, null);
     this.d.onChange();
