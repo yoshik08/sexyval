@@ -4,6 +4,7 @@ import { readJson, writeJson } from '../paths';
 import { log } from '../log';
 import { toMinimap } from '../../shared/replay';
 import { masteryCardsByDeveloperName } from '../../shared/mastery';
+import { skinArt } from '../../shared/skinArt';
 import type { Catalog, CatalogExtra, CatalogSkin, CatalogTier, CatalogWeapon, SkinSource } from '../../shared/features';
 
 const BASE = 'https://valorant-api.com/v1';
@@ -11,8 +12,11 @@ const BASE = 'https://valorant-api.com/v1';
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 /** Even with an unchanged version, rebuild after this long (new weekly/event content lands without a patch). */
 const HARD_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
-/** Bump when the cached catalog gains fields (2: skin.source, version; 3: map coordinate transforms). */
-const SCHEMA = 3;
+/**
+ * Bump when the cached catalog gains fields or a field changes meaning (2: skin.source, version; 3: map coordinate
+ * transforms; 4: skin.icon from the base level, cached catalogs held Riot's X placeholder for Luxe Knife & co.).
+ */
+const SCHEMA = 4;
 const TIER_RANK: Record<string, number> = { Select: 0, Deluxe: 1, Premium: 2, Exclusive: 3, Ultra: 4 };
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
@@ -171,7 +175,8 @@ export class CatalogService {
           weaponId: lc(w.uuid),
           tierId: lc(s.contentTierUuid) || undefined,
           themeId: lc(s.themeUuid) || undefined,
-          icon: str(s.displayIcon) ?? str(s.levels?.[0]?.displayIcon) ?? str(s.chromas?.[0]?.fullRender),
+          // Base level first: the skin's own displayIcon is Riot's grey X on some skins (Luxe Knife).
+          icon: skinArt(s),
           wallpaper: str(s.wallpaper),
           order: order++,
           firstSeen: firstSeen[id],

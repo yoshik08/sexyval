@@ -2,6 +2,7 @@ import { httpRequest } from '../riot/http';
 import { readJson, writeJson } from '../paths';
 import { log } from '../log';
 import type { AgentInfo, MapInfo, RankInfo } from '../../shared/types';
+import { skinArt } from '../../shared/skinArt';
 import path from 'node:path';
 
 const BASE = 'https://valorant-api.com/v1';
@@ -80,7 +81,7 @@ export class AssetService {
         // Map every level UUID (store offers use level ids) to its parent skin.
         const out: [string, SkinEntry][] = [];
         for (const s of d) {
-          const icon = s.levels?.[0]?.displayIcon ?? s.displayIcon ?? s.chromas?.[0]?.fullRender ?? undefined;
+          const icon = skinArt(s); // never the skin's own displayIcon first: Riot's grey X on some skins (shared/skinArt.ts)
           const entry: SkinEntry = { skinId: String(s.uuid).toLowerCase(), name: s.displayName, icon, tierId: s.contentTierUuid?.toLowerCase() };
           out.push([String(s.uuid).toLowerCase(), entry]);
           for (const l of s.levels ?? []) out.push([String(l.uuid).toLowerCase(), entry]);
