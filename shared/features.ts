@@ -632,8 +632,14 @@ export interface SpendingState {
   battlePassError?: string;
   /** Riot region of the active account (sets the default currency). */
   region?: string;
-  /** Riot's purchase-history window is open (scan is possible). */
+  /** Riot's purchase-history sign-in window is open. */
   riotWindowOpen: boolean;
+  /** Last good fetch of Riot's purchase history for this account (ms). */
+  riotFetchedAt?: number;
+  riotFetching: boolean;
+  riotError?: string;
+  /** The last fetch failed because Riot wants a sign-in on its page. */
+  riotNeedsSignIn?: boolean;
 }
 
 // ---------- Replays ----------

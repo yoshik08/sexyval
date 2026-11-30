@@ -1,6 +1,7 @@
-// VP purchase history, spend estimates and an account value. Riot has no API for VP purchases: they live on
-// Riot's support site ("Purchase history"), so purchases come from that page (scanned or pasted) or are added
-// by hand. The estimate from your collection needs nothing. Pure: no I/O, no clocks.
+// VP purchase history, spend totals and an account value. Purchases come from Riot's own purchase history
+// (the JSON behind support.riotgames.com's "Get my purchase history" button: real payments with amount,
+// currency and method, plus VP wallet credits), from pasted text, or by hand. The estimate from your
+// collection is only shown when there are no purchases. Pure: no I/O, no clocks.
 
 export type Currency = 'USD' | 'INR';
 export const DISPLAY_CURRENCIES: Currency[] = ['USD', 'INR'];
@@ -9,7 +10,14 @@ export interface VpPurchase {
   id: string;
   /** ms epoch (midnight local when the source had no time). */
   at: number;
+  /** VP bought. 0 = not known (an old Riot payment with no wallet record and an off-list price). */
   vp: number;
+  /** Where `vp` came from on a Riot payment: Riot's VP wallet log, or the official pack price list. */
+  vpFrom?: 'wallet' | 'price-list';
+  /** Riot payment method id (epay, riotaccess, paypal, …). */
+  method?: string;
+  /** Riot account the payment belongs to (Riot rows only). */
+  puuid?: string;
   /** What was paid, in `currency` (ISO 4217). */
   amount?: number;
   currency?: string;
@@ -68,7 +76,113 @@ export function fmtMoney(v: number, c: string): string {
   }
 }
 
-// ---------------- parsing Riot's purchase history (scanned page text or a paste) ----------------
+// ---------------- Riot's purchase history (JSON) ----------------
+
+/** Wallet delta type for VALORANT Points. */
+export const VP_CURRENCY_ID = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741';
+
+/**
+ * Official VP packs (base + bonus VP) by exact price. Only used for Riot payments older than Riot's VP wallet
+ * log; a price that isn't on the list leaves the VP unknown rather than guessed.
+ */
+export const VP_PACKS: Record<string, Record<string, number>> = {
+  USD: { '4.99': 475, '9.99': 1000, '19.99': 2050, '34.99': 3650, '49.99': 5350, '99.99': 11000 },
+  INR: { '415.00': 475, '830.00': 1000, '1660.00': 2050, '2905.00': 3650, '4150.00': 5350, '8300.00': 11000 },
+};
+
+/** "2026-11-01T07:58:55Z" (payments) -> ms. Parsed by position, like Riot's own page does. */
+function isoUtc(s: string): number {
+  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0, +s.slice(17, 19) || 0);
+}
+/** "20261101T075856.000Z" (wallet) -> ms. */
+function compactUtc(s: string): number {
+  return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11) || 0, +s.slice(11, 13) || 0, +s.slice(13, 15) || 0);
+}
+
+export interface RiotHistoryResult {
+  purchases: VpPurchase[];
+  /** Riot's own "Total Spent" basis: VALORANT payments on the account. */
+  payments: number;
+  /** VP credits in the wallet log that no payment explains (gifts, compensation): not counted as spending. */
+  unmatchedCredits: number;
+}
+
+/**
+ * Riot's purchase-history JSON -> purchases. Payments (account.billing.paymentHistory, VALORANT storefront
+ * only) are the purchases; each takes its VP from the wallet credit (account.ares.walletTransactions) made
+ * within minutes of it, else from another payment of the same price that had one, else from the pack list.
+ */
+export function parseRiotHistory(json: unknown, puuid?: string): RiotHistoryResult {
+  const acct = (json as any)?.account;
+  const pay: any[] = Array.isArray(acct?.billing?.paymentHistory) ? acct.billing.paymentHistory : [];
+  const wallet: any[] = Array.isArray(acct?.ares?.walletTransactions) ? acct.ares.walletTransactions : [];
+  if (!acct || (!Array.isArray(acct?.billing?.paymentHistory) && !Array.isArray(acct?.ares?.walletTransactions))) throw new Error('Riot’s purchase history came back in a format SexyVal doesn’t know');
+
+  const credits = wallet
+    .map((t) => {
+      const d = (Array.isArray(t?.deltas) ? t.deltas : []).find((x: any) => x?.type === VP_CURRENCY_ID);
+      const at = typeof t?.createdTime === 'string' ? compactUtc(t.createdTime) : NaN;
+      return d && Number(d.amount) > 0 && Number.isFinite(at) ? { at, vp: Math.round(Number(d.amount)), used: false } : null;
+    })
+    .filter((c): c is { at: number; vp: number; used: boolean } => !!c)
+    .sort((a, b) => a.at - b.at);
+
+  const rows = pay
+    .filter((p) => typeof p?.storefrontAccountCode === 'string' && p.storefrontAccountCode.startsWith('valorant-') && typeof p.dateCreatedStr === 'string')
+    .map((p) => ({ at: isoUtc(p.dateCreatedStr), amount: Number(p.amount), currency: typeof p.currency === 'string' ? p.currency.toUpperCase() : undefined, method: typeof p.paymentMethodId === 'string' ? p.paymentMethodId : undefined, raw: String(p.dateCreatedStr) }))
+    .filter((p) => Number.isFinite(p.at) && Number.isFinite(p.amount) && p.amount >= 0)
+    .sort((a, b) => a.at - b.at);
+
+  // 1. The wallet credit nearest to each payment, from 2 min before to 30 min after.
+  const vpOf = new Map<number, { vp: number; from: 'wallet' | 'price-list' }>();
+  rows.forEach((p, i) => {
+    let best: (typeof credits)[number] | undefined;
+    for (const c of credits) {
+      if (c.used || c.at < p.at - 2 * 60_000 || c.at > p.at + 30 * 60_000) continue;
+      if (!best || Math.abs(c.at - p.at) < Math.abs(best.at - p.at)) best = c;
+    }
+    if (best) {
+      best.used = true;
+      vpOf.set(i, { vp: best.vp, from: 'wallet' });
+    }
+  });
+  // 2. Same price + currency as a payment the wallet explained (e.g. a Riot Access card), else the pack list.
+  const learned = new Map<string, number>();
+  rows.forEach((p, i) => {
+    const v = vpOf.get(i);
+    if (v) learned.set(`${p.currency}|${p.amount.toFixed(2)}`, v.vp);
+  });
+  rows.forEach((p, i) => {
+    if (vpOf.has(i)) return;
+    const k = p.amount.toFixed(2);
+    const vp = learned.get(`${p.currency}|${k}`) ?? (p.currency ? VP_PACKS[p.currency]?.[k] : undefined);
+    if (vp) vpOf.set(i, { vp, from: 'price-list' });
+  });
+
+  const purchases = rows
+    .map((p, i): VpPurchase => ({
+      id: `riot-${p.raw}-${p.amount}${p.currency ?? ''}`,
+      at: p.at,
+      vp: vpOf.get(i)?.vp ?? 0,
+      vpFrom: vpOf.get(i)?.from,
+      amount: p.amount,
+      currency: p.currency,
+      method: p.method,
+      source: 'riot',
+      puuid,
+    }))
+    .sort((a, b) => b.at - a.at);
+  return { purchases, payments: purchases.length, unmatchedCredits: credits.filter((c) => !c.used).length };
+}
+
+/** "riotaccess" -> "Riot Access code" style labels for the methods Riot uses most; anything else is shown as Riot names it. */
+export function methodLabel(id?: string): string | undefined {
+  if (!id) return undefined;
+  const known: Record<string, string> = { riotaccess: 'Riot Access code', epay: 'Online payment', paypal: 'PayPal', creditcard: 'Card', 'credit-card': 'Card', paysafecard: 'paysafecard', googleplay: 'Google Play', applepay: 'Apple Pay', xsolla: 'Xsolla', codapay: 'Codashop', razer: 'Razer Gold' };
+  return known[id.toLowerCase()] ?? id;
+}
+
+// ---------------- parsing pasted purchase history text ----------------
 
 const SYMBOLS: [RegExp, string][] = [
   [/R\$/, 'BRL'],
@@ -232,6 +346,8 @@ export interface SpendSummary {
   pricedFromVp: number;
   /** Converted from another currency (e.g. a US VP card on an Indian account). */
   converted: number;
+  /** Purchases whose VP isn't known (counted in `spent`, not in `vp`). */
+  vpUnknown: number;
   byYear: { year: number; spent: number; vp: number }[];
 }
 
@@ -249,7 +365,7 @@ export function summarize(list: VpPurchase[], currency: Currency, fx: FxRates): 
     }
     if (v == null) {
       v = p.vp * VP_PRICE[currency].perVp;
-      pricedFromVp++;
+      if (p.vp) pricedFromVp++;
     }
     spent += v;
     const y = new Date(p.at).getFullYear();
@@ -262,6 +378,7 @@ export function summarize(list: VpPurchase[], currency: Currency, fx: FxRates): 
     currency,
     count: live.length,
     vp: live.reduce((s, p) => s + p.vp, 0),
+    vpUnknown: live.filter((p) => !p.vp).length,
     spent,
     pricedFromVp,
     converted,

@@ -502,7 +502,10 @@ async function startServices(): Promise<void> {
   const lineupLibrary = new LineupLibrary(dataDir('lineup-library'));
   const encounters = new EncounterService(dataDir('matches'), () => session.puuid);
   const replays = new ReplayService(api, assets, catalog, history, names, dataDir('replays'));
-  const spending = new SpendingService(api, catalog, dataDir('spending.json'), dataDir('fx.json'), () => send('spending', Date.now()));
+  const spending = new SpendingService(api, catalog, dataDir('spending.json'), dataDir('fx.json'), () => send('spending', Date.now()), (puuid) => {
+    const a = accounts?.signInByPuuid(puuid);
+    return a ? `persist:riot-${a.id}` : null;
+  }, MOCK ? () => import('../mock/spending').then((m) => m.MOCK_RIOT_HISTORY) : undefined);
   handleLocal(dataDir('lineups'));
   const acts = (): Act[] => {
     const all: any[] = catalog.browse.seasons ?? [];
@@ -888,7 +891,7 @@ async function startServices(): Promise<void> {
     'spending:preview': (text: unknown, dayFirst: unknown) => spending.preview(str(text, 500_000), dayFirst === true),
     'spending:commit': (rows: unknown) => spending.commit(rows as any),
     'spending:openRiot': () => spending.openRiot(win),
-    'spending:scanRiot': (dayFirst: unknown) => spending.scanRiot(dayFirst === true),
+    'spending:fetchRiot': () => spending.fetchRiot(),
     'encounters:get': (ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 40) throw new Error('bad argument');
       return encounters.get(ids.map((x) => str(x, 64)).filter((p) => !hiddenInMatch(p)));

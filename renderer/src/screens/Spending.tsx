@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SpendingState } from '../../../shared/features';
 import { isSkinOwned } from '../../../shared/collection';
-import { accountValue, collectionVp, convert, defaultCurrency, fmtMoney, summarize, VP_PRICE, type Currency, type VpPurchase } from '../../../shared/spending';
+import { accountValue, collectionVp, convert, defaultCurrency, fmtMoney, methodLabel, summarize, VP_PRICE, type Currency, type VpPurchase } from '../../../shared/spending';
 import { api } from '../lib/api';
-import { cx, fmtNum } from '../lib/format';
-import { ArrowSquareOut, ClipboardText, Info, MagnifyingGlass, Plus, Receipt, Trash, X } from '../lib/icons';
+import { ago, cx, fmtNum, useNow } from '../lib/format';
+import { ArrowSquareOut, ArrowsClockwise, CircleNotch, ClipboardText, Info, Plus, Receipt, Trash, X } from '../lib/icons';
 import { ownedSets, useCatalog, useOwned, usePrices } from '../lib/store';
 import { Panel, Segmented, Skeleton, showToast } from '../components/ui';
 import { act, Btn, ErrorNote, Note } from '../components/kit';
@@ -19,6 +19,8 @@ const readCur = (): Currency | null => {
   }
 };
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+/** Riot's history is re-fetched on opening the tab when the last fetch is older than this. */
+const STALE_MS = 6 * 60 * 60 * 1000;
 const CURRENCIES = ['USD', 'INR', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'PHP', 'IDR', 'MYR', 'THB', 'JPY', 'KRW', 'BRL', 'TRY', 'MXN'];
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: React.ReactNode; tone?: string }) {
@@ -54,7 +56,7 @@ function PreviewSheet({ rows, onClose, onAdd }: { rows: VpPurchase[]; onClose: (
           ))}
           {!rows.length && (
             <div className="px-6 py-6 text-sm text-muted">
-              Nothing that looks like a VP purchase (a date and a VP amount). On Riot’s page, sign in and press “Get my purchase history” first, then scan again once the list shows.
+              Nothing that looks like a VP purchase (a date and a VP amount). Try the other date order, or check that the text you pasted has the dates and VP in it.
             </div>
           )}
         </div>
@@ -80,11 +82,30 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
   const owned = useOwned();
   const prices = usePrices();
 
+  const now = useNow(30_000);
+  const autoFetched = useRef(false);
   const load = () => void act<SpendingState>('spending:get').then((r) => (r.ok ? setS(r.data) : setErr(r.error)));
   useEffect(() => {
     load();
     return api.on('spending', load);
   }, []);
+  const fetchRiot = async (quiet = false) => {
+    const r = await act<SpendingState>('spending:fetchRiot');
+    if (r.ok) {
+      setS(r.data);
+      if (!quiet) showToast('Purchase history updated from Riot', 'info');
+    } else {
+      load();
+      if (!quiet) showToast(r.error, 'error');
+    }
+  };
+  // Opening the tab refreshes Riot's history when it's old (once per visit; errors stay on the bar, no toast).
+  useEffect(() => {
+    if (!s || autoFetched.current || s.riotFetching || !s.region) return;
+    autoFetched.current = true;
+    if (!s.riotFetchedAt || Date.now() - s.riotFetchedAt > STALE_MS) void fetchRiot(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per visit, fetchRiot only uses setters
+  }, [s]);
   const currency: Currency = cur ?? defaultCurrency(s?.region);
   const pick = (c: Currency) => {
     setCur(c);
@@ -122,11 +143,6 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
       showToast(r.data.added ? `Added ${r.data.added} purchase${r.data.added === 1 ? '' : 's'}` : 'All of them were already in your list', 'info');
     } else showToast(r.error, 'error');
   };
-  const scan = async () => {
-    const r = await act<VpPurchase[]>('spending:scanRiot', dayFirst);
-    if (r.ok) setPreview(r.data);
-    else showToast(r.error, 'error');
-  };
   const addManual = async () => {
     const r = await act<SpendingState>('spending:add', { at: new Date(draft.date + 'T12:00:00').getTime(), vp: Number(draft.vp), amount: draft.amount === '' ? undefined : Number(draft.amount), currency: draft.currency || currency });
     if (r.ok) {
@@ -143,7 +159,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-sm text-muted">
-          Riot doesn’t expose VP purchases to apps. Pull them from Riot’s own purchase history (you sign in there, SexyVal only reads the list), paste them, or add them by hand. Everything stays on this PC.
+          Your real VALORANT payments, from Riot’s own purchase history (the list behind “Get my purchase history” on Riot Support). SexyVal fetches it with your saved Riot sign-in and keeps it on this PC.
         </p>
         <Segmented<Currency> value={currency} onChange={pick} options={[['USD', 'US $'], ['INR', 'India ₹']]} />
       </div>
@@ -152,13 +168,21 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         <Stat
           label="Spent on VP"
           value={fromPurchases ? fmtMoney(sum.spent, currency) : '—'}
-          sub={fromPurchases ? <>{fmtNum(sum.vp)} VP over {sum.count} purchase{sum.count === 1 ? '' : 's'}{sum.converted ? ` · ${sum.converted} converted` : ''}{sum.pricedFromVp ? ` · ${sum.pricedFromVp} priced from VP` : ''}</> : 'Add your purchases to see this'}
+          sub={fromPurchases ? <>{sum.count} payment{sum.count === 1 ? '' : 's'}{sum.converted ? ` · ${sum.converted} converted from another currency` : ''}{sum.pricedFromVp ? ` · ${sum.pricedFromVp} priced from VP` : ''}</> : s.riotFetching ? 'Fetching from Riot…' : 'No purchases yet'}
         />
-        <Stat
-          label="Estimated spend from your collection"
-          value={coll ? fmtMoney(collMoney + (wallet ?? 0) * perVp, currency) : '—'}
-          sub={coll ? <>{fmtNum(coll.vp)} VP of skins{wallet ? ` + ${fmtNum(wallet)} VP unspent` : ''} · {VP_PRICE[currency].pack}{coll.unpriced ? ` · ${coll.unpriced} owned skins have no price` : ''}</> : owned.status === 'loading' ? 'Reading what you own…' : 'Needs the Riot Client to read what you own'}
-        />
+        {fromPurchases ? (
+          <Stat
+            label="VP bought"
+            value={fmtNum(sum.vp)}
+            sub={<>{sum.vpUnknown ? `${sum.vpUnknown} older payment${sum.vpUnknown === 1 ? ' has' : 's have'} no VP on record` : 'Every payment matched to its VP'}{wallet != null ? ` · ${fmtNum(wallet)} VP unspent` : ''}</>}
+          />
+        ) : (
+          <Stat
+            label="Estimated spend from your collection"
+            value={coll ? fmtMoney(collMoney + (wallet ?? 0) * perVp, currency) : '—'}
+            sub={coll ? <>{fmtNum(coll.vp)} VP of skins{wallet ? ` + ${fmtNum(wallet)} VP unspent` : ''} · {VP_PRICE[currency].pack}{coll.unpriced ? ` · ${coll.unpriced} owned skins have no price` : ''}</> : owned.status === 'loading' ? 'Reading what you own…' : 'Needs the Riot Client to read what you own'}
+          />
+        )}
         <Stat
           label="Estimated account value"
           tone="text-win"
@@ -176,20 +200,33 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
 
       <Panel className="flex flex-wrap items-center gap-3 px-5 py-4">
         <Receipt size={18} className="text-muted" />
-        <span className="text-sm text-ink">Import</span>
-        <Btn size="sm" onClick={() => void act('spending:openRiot')}>
-          Open Riot purchase history <ArrowSquareOut size={12} weight="bold" />
-        </Btn>
-        <Btn size="sm" tone={s.riotWindowOpen ? 'primary' : 'default'} disabled={!s.riotWindowOpen} onClick={() => void scan()} title={s.riotWindowOpen ? 'Read the purchases shown in Riot’s window' : 'Open Riot’s purchase history first'}>
-          <MagnifyingGlass size={13} weight="bold" /> Scan the page
-        </Btn>
-        <Btn size="sm" tone="ghost" onClick={() => setPaste('')}>
-          <ClipboardText size={14} /> Paste text
-        </Btn>
-        <label className="ml-auto flex items-center gap-2 text-xs text-muted" title="How dates like 03/04/2025 are read">
-          Dates
-          <Segmented<'md' | 'dm'> size="sm" value={dayFirst ? 'dm' : 'md'} onChange={(v) => setDayFirst(v === 'dm')} options={[['md', 'M/D/Y'], ['dm', 'D/M/Y']]} />
-        </label>
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sm text-ink">Riot purchase history</span>
+          <span className={cx('text-xs', s.riotError && !s.riotFetching ? 'text-loss' : 'text-faint')}>
+            {s.riotFetching
+              ? 'Fetching your payments from Riot…'
+              : s.riotError
+                ? s.riotError
+                : s.riotFetchedAt
+                  ? `Updated ${ago(s.riotFetchedAt, now)} · ${s.purchases.filter((p) => p.source === 'riot').length} payments`
+                  : s.region
+                    ? 'Not fetched yet'
+                    : 'Needs the Riot Client or a sign-in'}
+          </span>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {s.riotNeedsSignIn && !s.riotFetching && (
+            <Btn size="sm" tone="primary" onClick={() => void act('spending:openRiot')} title="Sign in on Riot’s page; SexyVal fetches the list as soon as you’re in">
+              Sign in on Riot’s page <ArrowSquareOut size={12} weight="bold" />
+            </Btn>
+          )}
+          <Btn size="sm" tone={s.riotNeedsSignIn ? 'default' : 'primary'} disabled={s.riotFetching || !s.region} onClick={() => void fetchRiot()}>
+            {s.riotFetching ? <CircleNotch size={13} className="animate-spin" /> : <ArrowsClockwise size={13} weight="bold" />} {s.riotFetchedAt ? 'Refresh' : 'Fetch from Riot'}
+          </Btn>
+          <Btn size="sm" tone="ghost" onClick={() => setPaste('')}>
+            <ClipboardText size={14} /> Paste text
+          </Btn>
+        </div>
       </Panel>
 
       <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-5">
@@ -232,9 +269,13 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
               <div key={p.id} className={cx('group grid grid-cols-[110px_1fr_auto_auto] items-center gap-4 border-b border-line px-5 py-2.5 text-sm last:border-b-0', p.refunded && 'opacity-45')}>
                 <span className="text-muted">{day(p.at)}</span>
                 <span className="num text-ink">
-                  {fmtNum(p.vp)} VP
+                  {p.vp ? (
+                    <span title={p.vpFrom === 'price-list' ? 'VP from the price of this pack (Riot’s VP log doesn’t go back this far)' : p.vpFrom === 'wallet' ? 'VP from Riot’s wallet log' : undefined}>{fmtNum(p.vp)} VP</span>
+                  ) : (
+                    <span className="text-faint" title="Riot has the payment but no VP record this old, and the price isn’t a standard pack">VP not on record</span>
+                  )}
                   {p.refunded && <span className="ml-2 text-2xs font-semibold uppercase text-loss">refunded</span>}
-                  <span className="ml-2 text-2xs text-faint">{p.source === 'riot' ? 'Riot' : p.source === 'paste' ? 'pasted' : 'manual'}</span>
+                  <span className="ml-2 text-2xs text-faint">{p.source === 'riot' ? methodLabel(p.method) ?? 'Riot' : p.source === 'paste' ? 'pasted' : 'manual'}</span>
                 </span>
                 <span className="num text-right">
                   {p.amount != null && p.currency ? (
@@ -257,7 +298,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
               </div>
             );
           })}
-          {!s.purchases.length && <div className="px-5 py-6 text-sm text-muted">No purchases yet. Import them from Riot’s purchase history, or add one on the right.</div>}
+          {!s.purchases.length && <div className="px-5 py-6 text-sm text-muted">{s.riotFetching ? 'Fetching your payments from Riot…' : s.riotFetchedAt ? 'Riot has no VALORANT payments on this account.' : 'No purchases yet. Fetch them from Riot, or add one on the right.'}</div>}
         </Panel>
 
         <div className="flex flex-col gap-5">
@@ -336,7 +377,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         <span className="inline-flex items-start gap-2">
           <Info size={15} className="mt-0.5 shrink-0" />
           <span>
-            Other currencies are converted with ECB reference rates{s.fx.fallback ? ' (built-in rates: live ones couldn’t load)' : ` from ${s.fx.date}`}. Account value is a rule of thumb: what went into the account, minus Battle Passes, divided by 3. The collection estimate prices owned skins at their store price (Battle Pass and other rewards left out) and doesn’t see bundle discounts or Night Market deals.
+            Other currencies are converted with ECB reference rates{s.fx.fallback ? ' (built-in rates: live ones couldn’t load)' : ` from ${s.fx.date}`}. Amounts are exactly what Riot charged. VP comes from Riot’s wallet log; payments older than that log take the VP of the standard pack at that price. Account value is a rule of thumb: what went into the account, minus Battle Passes, divided by 3.
           </span>
         </span>
       </Note>
@@ -345,7 +386,11 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={() => setPaste(null)}>
           <div className="sheet-in flex w-full max-w-[640px] flex-col gap-3 rounded-[24px] bg-[#101012] p-6 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
             <h2 className="t-head text-lg text-ink">Paste your purchase history</h2>
-            <p className="text-sm text-muted">Select the list on Riot’s purchase-history page (or a receipt email), copy, and paste it here. Each purchase needs a date and a VP amount; the price and currency are read when they’re there.</p>
+            <p className="text-sm text-muted">For purchases Riot’s list doesn’t have (another account, a receipt email): copy them and paste here. Each purchase needs a date and a VP amount; the price and currency are read when they’re there.</p>
+            <label className="flex items-center gap-2 text-xs text-muted" title="How dates like 03/04/2025 are read">
+              Dates
+              <Segmented<'md' | 'dm'> size="sm" value={dayFirst ? 'dm' : 'md'} onChange={(v) => setDayFirst(v === 'dm')} options={[['md', 'M/D/Y'], ['dm', 'D/M/Y']]} />
+            </label>
             <textarea autoFocus rows={10} value={paste} onChange={(e) => setPaste(e.target.value)} className="field-area font-mono text-xs" placeholder={'Nov 14, 2026   1,000 VP   $9.99\n2026-10-02   5,350 VP   ₹3,999'} />
             <div className="flex justify-end gap-2">
               <Btn tone="ghost" onClick={() => setPaste(null)}>Cancel</Btn>
