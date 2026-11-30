@@ -1104,7 +1104,9 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     nativeTheme.themeSource = 'dark';
-    app.setAppUserModelId(APP_ID);
+    // Dev and mock runs are electron.exe: give them their own app ID, or Windows caches the Electron
+    // atom as the taskbar icon for the installed app's ID.
+    app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
     // Vault first: after a reinstall or a lost file, bring back what's missing before anything reads it.
     // Mock runs keep their own vault so they never touch the real one.
     if (!process.argv.includes('--sexyval-uninstall')) {
