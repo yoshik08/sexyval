@@ -4,6 +4,14 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.4
+
+### Spending: real payments from Riot
+- **Store → Spending fetches your real payments** from Riot's purchase history (the list behind **Get my purchase history** on Riot Support): exact amount, currency, payment method and date for every VALORANT purchase. Totals, the per-year bars and the account value use these amounts. The collection estimate only shows when there are no purchases.
+- **Uses your saved Riot sign-in**, in a hidden window, with nothing to log into. The list refreshes when you open the tab (if it's older than 6 hours) and with **Refresh**. Without a saved sign-in, **Sign in on Riot's page** opens Riot's page and the list is fetched once you're signed in.
+- **VP per purchase** comes from Riot's VP wallet log (about the last 3 months). Older purchases take the VP of a same-price purchase or of the standard pack at that price; anything else says "VP not on record" instead of guessing.
+- **Scan the page** is gone. **Paste text** (date order now in its dialog) and adding a purchase by hand are still there.
+
 ## What's new in 2.3
 
 ### Web store: sign out, switch, iPhone

@@ -35,15 +35,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.3.0</a>, see <a href="#whats-new-in-23">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.4.0</a>, see <a href="#whats-new-in-24">what's new</a></td></tr>
 </table>
 
-## What's new in 2.3
+## What's new in 2.4
 
-- **Sign out all phones.** Settings → Network → Web store → **Sign out all phones** signs out every phone at yoshik.xyz/val, the Android widget and every iPhone widget in one click. This PC stays linked.
-- **Account menu on yoshik.xyz/val.** Tap your Riot ID to **Log out** or **Switch account**. The page remembers the Riot IDs you used, so switching back takes two taps.
-- **iPhone widget.** Tap **iPhone?** at the bottom of yoshik.xyz/val for the steps. It shows today's four skins and refreshes after the daily reset.
-- **Refresh now** (Android widget 1.3.0 and the iPhone widget). A ↻ button on the widget, and in the Android app, fetches your store straight away.
+- **Spending shows what you really paid.** Store → Spending now fetches your VALORANT payments from Riot's own purchase history (the same list as **Get my purchase history** on Riot Support): the exact amount, currency, payment method and date of every purchase. It used to estimate from your collection.
+- **No extra sign-in.** SexyVal fetches the list with the Riot sign-in it already saved, refreshes it when you open the tab, and has a **Refresh** button. If the account has no saved sign-in, **Sign in on Riot's page** appears and the list is fetched as soon as you're in.
+- **VP per purchase** comes from Riot's VP log. Purchases older than that log show the VP of the standard pack at that price.
 
 Every earlier release is in the [changelog](CHANGELOG.md).
 
@@ -146,7 +145,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.3.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.4.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.
