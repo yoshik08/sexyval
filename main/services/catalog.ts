@@ -175,7 +175,8 @@ export class CatalogService {
           weaponId: lc(w.uuid),
           tierId: lc(s.contentTierUuid) || undefined,
           themeId: lc(s.themeUuid) || undefined,
-          // Base level first: the skin's own displayIcon is Riot's grey X on some skins (Luxe Knife).
+          // Base level first: the skin's own displayIcon is Riot's grey X on some skins (Luxe Knife). Screens fall
+          // back to the base level icon and base variant render (shared/skinArt.ts catalogSkinArt).
           icon: skinArt(s),
           wallpaper: str(s.wallpaper),
           order: order++,

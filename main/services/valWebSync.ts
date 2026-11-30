@@ -34,6 +34,7 @@ import {
 } from '../../shared/valWeb';
 import { shopDateKey } from '../../shared/storeArchive';
 import type { ShopItem, ShopView } from '../../shared/types';
+import { pickRealArt, type ArtBytes } from '../artGuard';
 import crypto from 'node:crypto';
 
 void _ch; // (kept imported so a rename in shared/valWeb.ts surfaces here too)
@@ -107,6 +108,11 @@ export interface ValWebDeps {
   /** The store currently on screen (any account); uploaded at once when it belongs to the linked account. */
   currentShop: () => ShopView | null;
   onChange: () => void;
+  /**
+   * Reads a picture's bytes (disk cache first, then the network), so every picture in an uploaded snapshot is
+   * checked: Riot's placeholder art is replaced by the skin's next picture and never reaches the page or widgets.
+   */
+  artBytes?: ArtBytes;
 }
 
 export class ValWebSync {
@@ -469,7 +475,7 @@ export class ValWebSync {
   private async pushSnapshot(view: ShopView): Promise<void> {
     const s = this.state;
     if (!s?.linked) return;
-    const snapshot = toSnapshot(view, s.puuid);
+    const snapshot = this.d.artBytes ? await toVerifiedSnapshot(view, s.puuid, this.d.artBytes) : toSnapshot(view, s.puuid);
     if (!snapshot) return;
     const body: SnapshotUploadBody = { puuid: s.puuid, snapshot };
     const res = await this.post('/api/snapshot', body, s.uploadSecret);
@@ -524,7 +530,35 @@ export function webArtUrl(u: string | undefined): string | undefined {
   }
 }
 
-const webItem = (i: ShopItem): ShopItem => ({ ...i, icon: webArtUrl(i.icon), tier: i.tier ? { ...i.tier, icon: webArtUrl(i.tier.icon) } : undefined });
+/** An item as the page gets it: https art only, and no fallback list (iconAlts never leave the PC). */
+const webItem = ({ iconAlts: _alts, ...i }: ShopItem): ShopItem => ({ ...i, icon: webArtUrl(i.icon), tier: i.tier ? { ...i.tier, icon: webArtUrl(i.tier.icon) } : undefined });
+
+/**
+ * toSnapshot, with every picture checked first: an item's art is the first of its pictures (icon, then iconAlts)
+ * that is a real image, never Riot's placeholder; a tier or bundle picture that is a placeholder is dropped.
+ * Pictures that can't be checked (offline) are kept, so a network blink never strips the art.
+ */
+export async function toVerifiedSnapshot(view: ShopView, puuid: string, bytes: ArtBytes): Promise<ValSnapshot | null> {
+  const checked = new Map<string, Promise<string | undefined>>();
+  const pick = (candidates: (string | undefined)[]): Promise<string | undefined> => {
+    const web = candidates.map(webArtUrl).filter((u): u is string => !!u);
+    const key = web.join('\n');
+    let p = checked.get(key);
+    if (!p) checked.set(key, (p = pickRealArt(web, bytes)));
+    return p;
+  };
+  const item = async (i: ShopItem): Promise<ShopItem> => {
+    const [icon, tierIcon] = await Promise.all([pick([i.icon, ...(i.iconAlts ?? [])]), i.tier?.icon ? pick([i.tier.icon]) : undefined]);
+    return { ...i, icon, iconAlts: undefined, tier: i.tier ? { ...i.tier, icon: tierIcon } : undefined };
+  };
+  const items = (list: ShopItem[]) => Promise.all(list.map(item));
+  const [daily, night, bundles] = await Promise.all([
+    items(view.daily),
+    view.night ? items(view.night.items) : undefined,
+    view.bundles ? Promise.all(view.bundles.map(async (b) => ({ ...b, icon: b.icon ? await pick([b.icon]) : undefined, items: await items(b.items) }))) : undefined,
+  ]);
+  return toSnapshot({ ...view, daily, night: view.night && night ? { ...view.night, items: night } : view.night, bundles }, puuid);
+}
 
 /** ShopView → the snapshot the page shows. Returns null when there's nothing worth sending yet. */
 export function toSnapshot(view: ShopView, puuid: string): ValSnapshot | null {

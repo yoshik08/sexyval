@@ -193,6 +193,8 @@ export interface ShopItem {
   watched?: boolean;
   name: string;
   icon?: string;
+  /** Fallback pictures (svasset://) when `icon` fails or is Riot's placeholder. Kept on the PC: never uploaded. */
+  iconAlts?: string[];
   tier?: { name: string; icon?: string; color?: string };
   cost: number;
   baseCost?: number;

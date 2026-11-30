@@ -74,8 +74,8 @@ export async function httpRequest(url: string, opts: HttpOptions = {}): Promise<
 }
 
 /** Fetches binary (used for asset images). */
-export async function httpBinary(url: string): Promise<{ status: number; type: string; data: Buffer }> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+export async function httpBinary(url: string, opts: { timeoutMs?: number } = {}): Promise<{ status: number; type: string; data: Buffer }> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 20000) });
   const data = Buffer.from(await res.arrayBuffer());
   return { status: res.status, type: res.headers.get('content-type') ?? 'application/octet-stream', data };
 }

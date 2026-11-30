@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TIER_REWARD, TIER_STANDARD, type CatalogExtra, type CatalogSkin, type CatalogTier, type ExtraKind, type OwnedFilter, type PriceMap, type SkinFilter, type SkinSort } from '../../../shared/features';
 import { countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, previewVideo } from '../../../shared/collection';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { cx, fmtNum } from '../lib/format';
 import { img } from '../lib/media';
@@ -240,10 +241,12 @@ export function CollectionScreen() {
   const tileFor = (s: CatalogSkin): TileData => {
     const tier = tierBy.get(s.tierId ?? '');
     const pv = previewVideo(s);
+    const [art, ...artAlts] = catalogSkinArt(s);
     return {
       id: s.id,
       name: s.name,
-      art: s.icon,
+      art,
+      artAlts,
       sub: [weaponBy.get(s.weaponId)?.name, tier?.name].filter(Boolean).join(' · '),
       tierColor: tier?.color,
       owned: sets ? isSkinOwned(s, sets) : null,

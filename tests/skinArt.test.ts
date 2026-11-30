@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { skinArt } from '../shared/skinArt';
+import { catalogSkinArt, firstWorking, mayBePlaceholderArt, PLACEHOLDER_ART, skinArt, skinArtCandidates } from '../shared/skinArt';
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getVersion: () => '0.0.0' } }));
 
@@ -104,6 +104,37 @@ describe('skinArt', () => {
     expect(skinArt({ displayIcon: null, levels: [], chromas: [] })).toBeUndefined();
     expect(skinArt(null)).toBeUndefined();
   });
+  it('lists every base-look picture in order, once each, so a refused one has a next', () => {
+    expect(skinArtCandidates(LUXE_KNIFE)).toEqual([KNIFE, LUXE_KNIFE.chromas[0].fullRender, X]);
+    expect(skinArtCandidates({ displayIcon: 'a.png', levels: [{ displayIcon: 'a.png' }], chromas: [{ fullRender: 'a.png' }] })).toEqual(['a.png']);
+    expect(skinArtCandidates({ displayIcon: 'c.png', levels: [{ displayIcon: 'a.png' }, { displayIcon: 'l2.png' }], chromas: [{ fullRender: 'b.png' }, { fullRender: 'v1.png' }] })).toEqual(['a.png', 'b.png', 'c.png']);
+    expect(skinArtCandidates({ displayIcon: 42 as unknown as string, levels: [{ displayIcon: {} as unknown as string }], chromas: [] })).toEqual([]);
+    expect(skinArtCandidates(undefined)).toEqual([]);
+  });
+  it('a catalog skin: icon, then base level and base variant (an icon cached by 2.4.1 still has fallbacks)', () => {
+    expect(catalogSkinArt({ icon: 'a', levels: [{ icon: 'a' }, { icon: 'l2' }], chromas: [{ render: 'd' }, { render: 'v1' }] })).toEqual(['a', 'd']);
+    expect(catalogSkinArt({ icon: X, levels: [{ icon: KNIFE }], chromas: [{ render: 'r' }] })).toEqual([X, KNIFE, 'r']);
+    expect(catalogSkinArt({ levels: [{}], chromas: [{ render: 'r' }] })).toEqual(['r']);
+    expect(catalogSkinArt({ levels: [], chromas: [] })).toEqual([]);
+    expect(catalogSkinArt(undefined)).toEqual([]);
+  });
+  it('firstWorking: the next source that is set and hasn’t failed', () => {
+    expect(firstWorking(['a', 'b', 'c'], new Set())).toBe('a');
+    expect(firstWorking(['a', 'b', 'c'], new Set(['a']))).toBe('b');
+    expect(firstWorking([undefined, '', null, 'c'], new Set())).toBe('c');
+    expect(firstWorking(['a', 'b'], new Set(['a', 'b']))).toBeUndefined();
+    expect(firstWorking([], new Set())).toBeUndefined();
+  });
+  it('the placeholder table: exact sizes and SHA-256 fingerprints', () => {
+    expect(PLACEHOLDER_ART.length).toBeGreaterThan(0);
+    for (const p of PLACEHOLDER_ART) {
+      expect(p.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(Number.isInteger(p.bytes) && p.bytes > 0).toBe(true);
+      expect(mayBePlaceholderArt(p.bytes)).toBe(true);
+    }
+    expect(PLACEHOLDER_ART.find((p) => p.bytes === 14515)?.sha256).toBe('6e236924d463ed12aba89c6b5c3dec87f35aeb57aac8b9068fe96377d113de8f');
+    expect(mayBePlaceholderArt(40810)).toBe(false); // the knife
+  });
 });
 
 describe('Luxe Knife in the daily store', () => {
@@ -118,7 +149,7 @@ describe('Luxe Knife in the daily store', () => {
       },
     };
     const parsed = parseStorefront(sf, assets);
-    expect(parsed.daily[0]).toMatchObject({ name: 'Luxe Knife', cost: 1750, icon: assetUrl(KNIFE) });
+    expect(parsed.daily[0]).toMatchObject({ name: 'Luxe Knife', cost: 1750, icon: assetUrl(KNIFE), iconAlts: [assetUrl(LUXE_KNIFE.chromas[0].fullRender), assetUrl(X)] });
     const snap = toSnapshot({ status: 'done', ...parsed, wallet: null, fetchedAt: Date.now() }, 'puuid-1')!;
     expect(snap.daily[0].icon).toBe(KNIFE);
     expect(JSON.stringify(snap)).not.toContain(X);
@@ -131,7 +162,12 @@ describe('Luxe Knife in the daily store', () => {
     await fs.writeFile(path.join(dir, 'catalog.json'), JSON.stringify(cached));
     const catalog = new CatalogService(dir, () => undefined);
     await catalog.load();
-    expect(catalog.catalog.skins.find((s) => s.id === LUXE_KNIFE.uuid)?.icon).toBe(KNIFE);
+    const skin = catalog.catalog.skins.find((s) => s.id === LUXE_KNIFE.uuid);
+    expect(skin?.icon).toBe(KNIFE);
+    expect(catalogSkinArt(skin)).toEqual([KNIFE, LUXE_KNIFE.chromas[0].fullRender]);
+    expect(catalog.catalog.schema).toBe(4);
     expect(catalog.rewardName('EquippableSkinLevel', LEVEL).icon).toBe(KNIFE);
+    // The Melee's standard look (shown in Loadout) is the render, never its X icons.
+    expect(catalog.catalog.weapons[0].defaultSkin?.icon).toBe(STANDARD_MELEE.chromas[0].fullRender);
   });
 });

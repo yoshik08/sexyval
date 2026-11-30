@@ -38,6 +38,10 @@ export interface CatalogSkin {
   weaponId: string;
   tierId?: string;
   themeId?: string;
+  /**
+   * Base-look picture (shared/skinArt.ts): base level icon, else base variant render, else Riot's skin icon.
+   * Screens pass catalogSkinArt(skin) to <Img>, so a picture that fails or is a placeholder falls back.
+   */
   icon?: string;
   wallpaper?: string;
   order: number;

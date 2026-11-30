@@ -29,7 +29,7 @@ function secs(v: unknown): number | undefined {
 
 function item(assets: AssetService, offerId: string, levelId: string, extra: Partial<ShopItem>): ShopItem {
   const skin = assets.skin(levelId);
-  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'Unknown item', icon: skin?.icon, tier: skin?.tier, cost: 0, ...extra };
+  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'Unknown item', icon: skin?.icon, iconAlts: skin?.iconAlts, tier: skin?.tier, cost: 0, ...extra };
 }
 
 export function parseStorefront(sf: any, assets: AssetService): Pick<ShopView, 'daily' | 'dailyEndsAt' | 'night' | 'bundles'> {

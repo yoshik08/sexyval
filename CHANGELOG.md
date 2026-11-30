@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.4.2
+
+- **Skins never show Riot's grey X.** Riot's own picture for Luxe Knife (and Prime Guardian, Sovereign Guardian, Sovereign Marshal and every Standard gun) is a grey "X" placeholder. The Store, Collection, search, store history, the skin page and Loadout now show the skin's real base-level picture.
+- **The X can't come back.** SexyVal recognises Riot's placeholder by its exact file and never shows it, wherever it turns up: that skin's next real picture is shown instead. Copies cached by older versions are deleted.
+- **Real pictures on your phone.** Every picture SexyVal sends to yoshik.xyz/val (daily store, Night Market, bundles) is checked first; a placeholder is replaced by the skin's next real picture.
+- **Luxe Judge shows its blue base look** in the Collection (Riot's own picture of it is red).
+
 ## What's new in 2.4.1
 
 - **Spending: no more false "sign in".** With VALORANT running, Riot's sign-in on its purchase-history page could take longer than SexyVal waited, so the fetch said you were signed out. It now waits up to 40 seconds, uses the support token Riot's page gets for itself, and retries the sign-in exchange until Riot answers.

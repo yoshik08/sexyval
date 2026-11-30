@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { api } from '../lib/api';
 import type { CatalogChroma, CatalogLevel, CatalogSkin } from '../../../shared/features';
 import { chromaOwned, isSkinOwned, levelOwned } from '../../../shared/collection';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import { cx, fmtNum } from '../lib/format';
 import { img } from '../lib/media';
 import { morphArt } from '../lib/motion';
@@ -127,6 +128,8 @@ function Body({ skin, ctx }: { skin: CatalogSkin; ctx?: SkinContext }) {
   const chroma = sel.kind === 'chroma' ? skin.chromas[sel.index] : undefined;
   const videoSrc = chroma ? chroma.video : level?.video;
   const still = chroma ? (chroma.render ?? chroma.icon) : (level?.icon ?? skin.chromas[0]?.render ?? skin.icon);
+  // If that picture fails or is Riot's placeholder (refused by svasset://), show the skin's base look instead.
+  const stillAlts = [...(chroma ? [chroma.icon] : []), ...catalogSkinArt(skin)].map((u) => img(u));
   const videoLevels = skin.levels.map((l, i) => (l.video ? i : -1)).filter((i) => i >= 0);
   const isOwned = sets ? isSkinOwned(skin, sets) : null;
 
@@ -183,7 +186,7 @@ function Body({ skin, ctx }: { skin: CatalogSkin; ctx?: SkinContext }) {
       <div ref={stage} onPointerMove={onMove} onPointerLeave={onLeave} className="relative min-h-[320px] overflow-hidden bg-[#050506]">
         <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 60% at 50% 58%, ${tint(color, 0.3)}, ${tint(color, 0.07)} 55%, transparent 78%)` }} />
         <div ref={art} className="absolute inset-0 transition-transform duration-[420ms] ease-out">
-          <Img data-art-dest src={img(still)} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
+          <Img data-art-dest src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
         </div>
         {videoSrc ? (
           <VideoPlayer key={`${sel.kind}-${sel.index}`} src={videoSrc} alt={skin.name} autoPlay sound={settings?.soundOn ?? true} onSoundChange={(on) => void saveSettings({ soundOn: on })} onEnded={next} className="absolute inset-0" />

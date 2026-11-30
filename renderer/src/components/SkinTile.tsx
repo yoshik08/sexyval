@@ -10,6 +10,8 @@ export interface TileData {
   name: string;
   /** Remote art url (or an svasset: url); passed through img(). */
   art?: string;
+  /** Fallback pictures, tried in order when `art` fails or is Riot's placeholder. */
+  artAlts?: string[];
   /** Second line, e.g. "Rifle · Ultra". */
   sub?: ReactNode;
   tierColor?: string;
@@ -57,6 +59,7 @@ export const SkinTile = memo(function SkinTile({ t, onOpen, previews = true, cla
         <Img
           data-art={t.id}
           src={img(t.art)}
+          alts={t.artAlts?.map((u) => img(u))}
           alt={t.name}
           className="absolute inset-x-[7%] top-[10%] h-[70%] w-[86%] object-contain drop-shadow-[0_16px_24px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover/tile:-translate-y-1 [@media(hover:hover)]:group-hover/tile:scale-[1.045]"
         />

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CatalogSkin, CatalogWeapon, LoadoutGun, LoadoutPreset, LoadoutView } from '../../../shared/features';
 import { chromaOwned, isSkinOwned, levelOwned, tierRank } from '../../../shared/collection';
 import { EFFECT_STILL, gunArt, isTopLevel, levelIndex, moveToLevel } from '../../../shared/loadoutArt';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
 import { ArrowClockwise, Check, FloppyDisk, Play, Trash, X } from '../lib/icons';
@@ -219,6 +220,8 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
   const ownedBuddies = catalog.buddies.filter((b) => b.levelId && owned.buddyInstances[b.levelId]?.length);
 
   const art = (w: CatalogWeapon, g?: LoadoutGun) => gunArt(w, g ? skinById.get(g.skinId) : undefined, g, isGunRender);
+  /** If the gun's picture fails or is Riot's placeholder: the skin's base look, then the weapon's standard look. */
+  const artAlts = (w: CatalogWeapon, g?: LoadoutGun) => [...catalogSkinArt(g ? skinById.get(g.skinId) : undefined), w.defaultSkin?.icon, w.icon].map((u) => img(u));
 
   /** Below the top level only the base variant exists: dropping a level parks the variant, the top level puts it back. */
   const pickLevel = (wid: string, skin: CatalogSkin, li: number) => {
@@ -279,7 +282,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                       >
                         <div className="absolute inset-0" style={{ background: color ? `radial-gradient(ellipse 80% 60% at 50% 62%, ${tint(color, 0.24)}, transparent 72%)` : undefined }} />
                         <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pt-3">
-                          <Img src={img(art(w, gn))} alt={s?.name ?? w.name} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover:scale-[1.05]" />
+                          <Img src={img(art(w, gn))} alts={artAlts(w, gn)} alt={s?.name ?? w.name} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover:scale-[1.05]" />
                         </div>
                         <div className="relative px-4 pb-3">
                           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
@@ -363,7 +366,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
               ) : (
                 <>
                   <div className="relative flex h-[190px] items-center justify-center" style={{ background: `radial-gradient(ellipse 70% 62% at 50% 60%, ${tint(tierBy.get(selSkin?.tierId ?? '')?.color, 0.26)}, transparent 74%)` }}>
-                    <Img src={img(art(weapon, gun))} alt={selSkin?.name ?? weapon.name} className="max-h-[132px] max-w-[84%] object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,0.6)]" />
+                    <Img src={img(art(weapon, gun))} alts={artAlts(weapon, gun)} alt={selSkin?.name ?? weapon.name} className="max-h-[132px] max-w-[84%] object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,0.6)]" />
                     <button
                       data-close-panel
                       onClick={closePanel}

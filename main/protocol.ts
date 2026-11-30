@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { httpBinary } from './riot/http';
 import { log } from './log';
+import { assetCacheFile, isPlaceholderArt } from './artGuard';
 import { parseRange } from '../shared/range';
 
 export const CSP = [
@@ -64,54 +65,73 @@ export function handleApp(rendererDir: string): void {
   });
 }
 
-const inflight = new Map<string, Promise<{ data: Buffer; type: string } | null>>();
+const inflight = new Map<string, Promise<{ data: Buffer; type: string } | 'placeholder' | null>>();
+/** Placeholder URLs already logged this run (one line per URL, not one per tile). */
+const placeholderLogged = new Set<string>();
+
+/**
+ * Riot's placeholder art (shared/skinArt.ts) is answered with 404 and no image, never cached: <Img> then moves on
+ * to the skin's next candidate picture instead of showing a grey X.
+ */
+function placeholderResponse(remote: URL): Response {
+  if (!placeholderLogged.has(remote.pathname)) {
+    placeholderLogged.add(remote.pathname);
+    log.info('asset image is Riot’s placeholder art, not shown', remote.pathname);
+  }
+  return new Response('placeholder art', { status: 404, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+}
 
 /** svasset://img/<base64url> -> media.valorant-api.com image, cached on disk. */
 export function handleAssets(cacheDir: string): void {
-  protocol.handle('svasset', async (req) => {
-    let remote: URL;
-    try {
-      const id = new URL(req.url).pathname.slice(1);
-      remote = new URL(Buffer.from(id, 'base64url').toString('utf8'));
-    } catch {
-      return new Response('bad', { status: 400 });
-    }
-    // valorant-api.com game art; blitz-cdn.blitz.gg for lineup thumbnails and map layouts (Lineups screen).
-    if (remote.protocol !== 'https:' || !(remote.hostname === 'valorant-api.com' || remote.hostname.endsWith('.valorant-api.com') || remote.hostname === 'blitz-cdn.blitz.gg')) {
-      return new Response('forbidden host', { status: 403 });
-    }
-    const key = crypto.createHash('sha1').update(remote.href).digest('hex');
-    const ext = path.extname(remote.pathname) || '.bin';
-    const file = path.join(cacheDir, key + ext);
-    const type = MIME[ext] ?? 'image/png';
-    try {
-      const data = await fs.readFile(file);
-      return new Response(data, { headers: { 'Content-Type': type, 'Cache-Control': 'max-age=31536000' } });
-    } catch {
-      /* not cached */
-    }
-    let p = inflight.get(key);
-    if (!p) {
-      p = (async () => {
-        // One retry: the CDN occasionally resets a connection under a burst of grid thumbnails.
-        let r = await httpBinary(remote.href).catch(() => null);
-        if (!r || r.status >= 500) r = await httpBinary(remote.href);
-        if (r.status !== 200) return null;
-        await fs.mkdir(cacheDir, { recursive: true });
-        await fs.writeFile(file, r.data);
-        return { data: r.data, type: r.type };
-      })()
-        .catch((e) => {
-          log.warn('asset image failed', remote.pathname, e);
-          return null;
-        })
-        .finally(() => inflight.delete(key));
-      inflight.set(key, p);
-    }
-    const got = await p;
-    if (!got) return new Response('unavailable', { status: 502 });
-    return new Response(got.data, { headers: { 'Content-Type': got.type, 'Cache-Control': 'max-age=31536000' } });
-  });
+  protocol.handle('svasset', (req) => serveAsset(req, cacheDir));
+}
+
+/** The svasset:// handler (exported for tests). */
+export async function serveAsset(req: Request, cacheDir: string): Promise<Response> {
+  let remote: URL;
+  try {
+    const id = new URL(req.url).pathname.slice(1);
+    remote = new URL(Buffer.from(id, 'base64url').toString('utf8'));
+  } catch {
+    return new Response('bad', { status: 400 });
+  }
+  // valorant-api.com game art; blitz-cdn.blitz.gg for lineup thumbnails and map layouts (Lineups screen).
+  if (remote.protocol !== 'https:' || !(remote.hostname === 'valorant-api.com' || remote.hostname.endsWith('.valorant-api.com') || remote.hostname === 'blitz-cdn.blitz.gg')) {
+    return new Response('forbidden host', { status: 403 });
+  }
+  const key = crypto.createHash('sha1').update(remote.href).digest('hex');
+  const ext = path.extname(remote.pathname) || '.bin';
+  const file = assetCacheFile(cacheDir, remote);
+  const type = MIME[ext] ?? 'image/png';
+  const cached = await fs.readFile(file).catch(() => null);
+  if (cached) {
+    if (!isPlaceholderArt(cached)) return new Response(cached, { headers: { 'Content-Type': type, 'Cache-Control': 'max-age=31536000' } });
+    await fs.rm(file, { force: true }).catch(() => undefined); // cached before 2.4.2: drop it
+    return placeholderResponse(remote);
+  }
+  let p = inflight.get(key);
+  if (!p) {
+    p = (async () => {
+      // One retry: the CDN occasionally resets a connection under a burst of grid thumbnails.
+      let r = await httpBinary(remote.href).catch(() => null);
+      if (!r || r.status >= 500) r = await httpBinary(remote.href);
+      if (r.status !== 200) return null;
+      if (isPlaceholderArt(r.data)) return 'placeholder' as const;
+      await fs.mkdir(cacheDir, { recursive: true });
+      await fs.writeFile(file, r.data);
+      return { data: r.data, type: r.type };
+    })()
+      .catch((e) => {
+        log.warn('asset image failed', remote.pathname, e);
+        return null;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, p);
+  }
+  const got = await p;
+  if (got === 'placeholder') return placeholderResponse(remote);
+  if (!got) return new Response('unavailable', { status: 502 });
+  return new Response(got.data, { headers: { 'Content-Type': got.type, 'Cache-Control': 'max-age=31536000' } });
 }
 
 // ---------- videos ----------

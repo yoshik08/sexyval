@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import { useCatalog } from '../lib/store';
 import { MagnifyingGlass } from '../lib/icons';
 import { Img } from './ui';
@@ -13,7 +14,7 @@ export interface PaletteNav {
   sub?: string;
 }
 
-type Item = { key: string; label: string; hint?: string; icon?: string; run: () => void };
+type Item = { key: string; label: string; hint?: string; icon?: string; iconAlts?: (string | undefined)[]; run: () => void };
 
 /**
  * Ctrl+K: jump anywhere. Screens and their tabs, a Name#Tag to open (profile or MMR), and any skin in the
@@ -48,7 +49,8 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
         if (n >= 30) break;
         if (hit(s.name)) {
           n++;
-          out.push({ key: `s:${s.id}`, label: s.name, hint: 'Skin', icon: img(s.icon), run: () => openSkin(s.id) });
+          const [icon, ...alts] = catalogSkinArt(s).map((u) => img(u));
+          out.push({ key: `s:${s.id}`, label: s.name, hint: 'Skin', icon, iconAlts: alts, run: () => openSkin(s.id) });
         }
       }
     }
@@ -102,7 +104,7 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
               onClick={() => run(it)}
               className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm', k === i ? 'bg-white/[0.1] text-ink' : 'text-ink/85')}
             >
-              {it.icon ? <Img src={it.icon} alt="" className="h-6 w-12 object-contain" /> : <span className="w-0" />}
+              {it.icon ? <Img src={it.icon} alts={it.iconAlts} alt="" className="h-6 w-12 object-contain" /> : <span className="w-0" />}
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
               {it.hint && <span className="text-xs text-faint">{it.hint}</span>}
             </button>

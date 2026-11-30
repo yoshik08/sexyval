@@ -2,7 +2,7 @@ import { httpRequest } from '../riot/http';
 import { readJson, writeJson } from '../paths';
 import { log } from '../log';
 import type { AgentInfo, MapInfo, RankInfo } from '../../shared/types';
-import { skinArt } from '../../shared/skinArt';
+import { skinArtCandidates } from '../../shared/skinArt';
 import path from 'node:path';
 
 const BASE = 'https://valorant-api.com/v1';
@@ -12,6 +12,8 @@ interface SkinEntry {
   skinId?: string;
   name: string;
   icon?: string;
+  /** The skin's other base-look pictures (shared/skinArt.ts), for when `icon` fails or is a placeholder. */
+  alts?: string[];
   tierId?: string;
 }
 interface TierEntry {
@@ -77,12 +79,14 @@ export class AssetService {
       this.cached('maps', `${BASE}/maps`, (d: any[]) =>
         d.map((m) => ({ id: m.mapUrl, name: m.displayName, splash: m.splash ?? undefined, listIcon: m.listViewIcon ?? undefined })),
       ),
-      this.cached('skins2', `${BASE}/weapons/skins`, (d: any[]) => {
+      // skins3: entries carry fallback pictures (alts), so the skins2 copy cached before 2.4.2 is not read.
+      this.cached('skins3', `${BASE}/weapons/skins`, (d: any[]) => {
         // Map every level UUID (store offers use level ids) to its parent skin.
         const out: [string, SkinEntry][] = [];
         for (const s of d) {
-          const icon = skinArt(s); // never the skin's own displayIcon first: Riot's grey X on some skins (shared/skinArt.ts)
-          const entry: SkinEntry = { skinId: String(s.uuid).toLowerCase(), name: s.displayName, icon, tierId: s.contentTierUuid?.toLowerCase() };
+          // Never the skin's own displayIcon first: it is Riot's grey X on some skins (shared/skinArt.ts).
+          const [icon, ...alts] = skinArtCandidates(s);
+          const entry: SkinEntry = { skinId: String(s.uuid).toLowerCase(), name: s.displayName, icon, alts: alts.length ? alts : undefined, tierId: s.contentTierUuid?.toLowerCase() };
           out.push([String(s.uuid).toLowerCase(), entry]);
           for (const l of s.levels ?? []) out.push([String(l.uuid).toLowerCase(), entry]);
         }
@@ -134,11 +138,12 @@ export class AssetService {
     return { ...r, icon: assetUrl(r.icon) };
   }
 
-  skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; tier?: TierEntry } | undefined {
+  skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; iconAlts?: string[]; tier?: TierEntry } | undefined {
     if (!levelId) return undefined;
     const s = this.skins.get(String(levelId).toLowerCase());
     if (!s) return undefined;
     const tier = s.tierId ? this.tiers.get(s.tierId) : undefined;
-    return { skinId: s.skinId, name: s.name, icon: assetUrl(s.icon), tier: tier ? { ...tier, icon: assetUrl(tier.icon) } : undefined };
+    const iconAlts = s.alts?.map(assetUrl).filter((u): u is string => !!u);
+    return { skinId: s.skinId, name: s.name, icon: assetUrl(s.icon), iconAlts: iconAlts?.length ? iconAlts : undefined, tier: tier ? { ...tier, icon: assetUrl(tier.icon) } : undefined };
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
 import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import type { CatalogExtra, CatalogSkin } from '../../../shared/features';
 import { cx, fmtNum } from '../lib/format';
 import { CaretLeft, CaretRight, Check, MagnifyingGlass, Sparkle, Star, X } from '../lib/icons';
@@ -66,7 +67,7 @@ function BundleCard({ b, now }: { b: ArchivedBundle; now: number }) {
           const content = (
             <>
               <div className="flex h-16 items-center justify-center rounded-xl" style={{ background: tier ? tint(tier.color, 0.12) : 'rgba(255,255,255,0.03)' }}>
-                <Img src={img(skin?.icon ?? extra?.icon)} alt="" className="max-h-14 max-w-[85%] object-contain" />
+                <Img src={img(skin ? catalogSkinArt(skin)[0] : extra?.icon)} alts={skin ? catalogSkinArt(skin).slice(1).map((u) => img(u)) : undefined} alt="" className="max-h-14 max-w-[85%] object-contain" />
               </div>
               <div className="mt-2 truncate text-sm text-ink">{skin?.name ?? extra?.name ?? i.kind}</div>
               <div className="mt-0.5 flex items-baseline gap-2 text-sm">
@@ -122,9 +123,10 @@ const addMonths = (date: string, n: number) => {
 };
 
 function Thumb({ skin, tierColor, small }: { skin?: CatalogSkin; tierColor?: string; small?: boolean }) {
+  const art = catalogSkinArt(skin);
   return (
     <div className={cx('flex items-center justify-center overflow-hidden rounded-md', small ? 'h-[26px]' : 'h-16')} style={{ background: tint(tierColor, small ? 0.2 : 0.14) }} title={skin?.name}>
-      <Img src={img(skin?.icon)} alt="" className={cx('object-contain', small ? 'max-h-[22px] max-w-[90%]' : 'max-h-14 max-w-[85%]')} />
+      <Img src={img(art[0])} alts={art.slice(1).map((u) => img(u))} alt="" className={cx('object-contain', small ? 'max-h-[22px] max-w-[90%]' : 'max-h-14 max-w-[85%]')} />
     </div>
   );
 }

@@ -4,36 +4,43 @@ import type { PriceQuote } from '../../../shared/features';
 import { describeQuote } from '../../../shared/pricing';
 import type { Connection, Last5State, MatchSummary, RankInfo, SideInfo, Toast } from '../../../shared/types';
 import { UNVERIFIED_NOTE } from '../../../shared/side';
+import { firstWorking } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { cx, kd } from '../lib/format';
 import { Check, CheckCircle, CaretDown, WarningCircle, Info, X } from '../lib/icons';
 import { reveal } from '../lib/motion';
 
-/** Image with fade-in and graceful fallback (assets can be missing). */
-export function Img({ src, alt, className, fallback, ...rest }: { src?: string; alt: string; className?: string; fallback?: ReactNode } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'className'>) {
+/**
+ * Image with fade-in that never shows a broken file: when `src` fails (missing, or Riot's placeholder art, which
+ * svasset:// refuses), the `alts` are tried in order, then `fallback`. Failures are kept by URL, so the same list
+ * never retries a dead one and a new `src` starts fresh.
+ */
+export function Img({ src, alts, alt, className, fallback, ...rest }: { src?: string; alts?: (string | undefined)[]; alt: string; className?: string; fallback?: ReactNode } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'className'>) {
   // Track by src (no reset effect): a cached image can finish loading before effects run.
   const [loaded, setLoaded] = useState<string>();
-  const [failed, setFailed] = useState<string>();
-  if (!src || failed === src) return <>{fallback ?? <div className={cx(className, 'rounded-md bg-white/5')} aria-label={alt} />}</>;
+  const [failed, setFailed] = useState<ReadonlySet<string>>(NO_FAILURES);
+  const cur = firstWorking([src, ...(alts ?? [])], failed);
+  if (!cur) return <>{fallback ?? <div className={cx(className, 'rounded-md bg-white/5')} aria-label={alt} />}</>;
   return (
     <img
-      key={src}
-      src={src}
+      key={cur}
+      src={cur}
       alt={alt}
       draggable={false}
       // Decode off the main thread and leave off-screen art until it scrolls near (callers can override).
       decoding="async"
       loading="lazy"
       ref={(el) => {
-        if (el?.complete && el.naturalWidth > 0 && loaded !== src) setLoaded(src);
+        if (el?.complete && el.naturalWidth > 0 && loaded !== cur) setLoaded(cur);
       }}
-      onLoad={() => setLoaded(src)}
-      onError={() => setFailed(src)}
-      className={cx(className, 'transition-opacity duration-240 ease-out', loaded === src ? 'opacity-100' : 'opacity-0')}
+      onLoad={() => setLoaded(cur)}
+      onError={() => setFailed((f) => new Set(f).add(cur))}
+      className={cx(className, 'transition-opacity duration-240 ease-out', loaded === cur ? 'opacity-100' : 'opacity-0')}
       {...rest}
     />
   );
 }
+const NO_FAILURES: ReadonlySet<string> = new Set();
 
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cx('skeleton', className)} />;

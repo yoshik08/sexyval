@@ -590,7 +590,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
 
   function storefront() {
     // Fixture shop mixes skins with and without streamedVideo (see scripts/make-mock-fixtures.mjs).
-    const daily: string[] = mockFixtures.shop.daily;
+    // MOCK_DAILY=<levelId,...> puts chosen skins in the daily store (e.g. the ones whose Riot icon is a placeholder).
+    const daily: string[] = process.env.MOCK_DAILY ? process.env.MOCK_DAILY.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : mockFixtures.shop.daily;
     const price = (id: string) => mockFixtures.prices[id] ?? 1775;
     // Riot's daily store resets at 00:00 UTC.
     const now = new Date();

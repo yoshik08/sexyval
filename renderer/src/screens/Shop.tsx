@@ -2,6 +2,7 @@ import { cacheLabel } from '../../../shared/netRoute';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSkin } from '../../../shared/features';
 import { previewVideo } from '../../../shared/collection';
+import { catalogSkinArt } from '../../../shared/skinArt';
 import type { ShopItem, ShopView } from '../../../shared/types';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
@@ -97,6 +98,8 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
       id: i.skinId ?? i.offerId,
       name: i.name,
       art: i.icon,
+      // A store cached before 2.4.2 has no iconAlts: the catalog's pictures of the same skin back it up.
+      artAlts: [...(i.iconAlts ?? []), ...catalogSkinArt(sk)],
       sub: [sk ? weaponName.get(sk.weaponId) : undefined, i.tier?.name].filter(Boolean).join(' · '),
       tierColor: i.tier?.color,
       owned: i.owned,

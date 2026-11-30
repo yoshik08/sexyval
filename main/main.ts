@@ -31,6 +31,7 @@ import { LifetimeService } from './services/lifetime';
 import { StoreArchive } from './services/bundles';
 import { StoreSync } from './services/storeSync';
 import { ValWebSync } from './services/valWebSync';
+import { artBytesFrom } from './artGuard';
 import { PriceScrapeService } from './services/priceScrape';
 import { createSystemServices, uninstallCleanup, type SystemServices } from './services/gameSystem';
 import os from 'node:os';
@@ -486,6 +487,8 @@ async function startServices(): Promise<void> {
     ssoCookies: (id) => accounts!.ssoCookies(id),
     currentShop: () => shop?.view ?? null,
     onChange: () => send('val', valWebSync?.status()),
+    // The svasset:// disk cache (handleAssets below): pictures already on screen are checked without a download.
+    artBytes: artBytesFrom(dataDir('assets', 'img')),
   });
   await valWebSync.load();
   valWebSync.start();
