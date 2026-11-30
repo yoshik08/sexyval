@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.4.1
+
+- **Spending: no more false "sign in".** With VALORANT running, Riot's sign-in on its purchase-history page could take longer than SexyVal waited, so the fetch said you were signed out. It now waits up to 40 seconds, uses the support token Riot's page gets for itself, and retries the sign-in exchange until Riot answers.
+- **Everything in rupees.** The US $ / India ₹ switch is gone; dollar payments show their original amount next to the ₹ value at today's rate.
+- **Payment methods** use the names from Riot's own purchase-history page (Riot gift card, Riot Access code, …).
+- **"Estimated spend from your collection"** shows "—" instead of ₹0.00 while your collection hasn't loaded.
+
 ## What's new in 2.4
 
 ### Spending: real payments from Riot

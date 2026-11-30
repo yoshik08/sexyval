@@ -175,11 +175,19 @@ export function parseRiotHistory(json: unknown, puuid?: string): RiotHistoryResu
   return { purchases, payments: purchases.length, unmatchedCredits: credits.filter((c) => !c.used).length };
 }
 
-/** "riotaccess" -> "Riot Access code" style labels for the methods Riot uses most; anything else is shown as Riot names it. */
+/** Riot's own English names for payment method ids (from Riot Support's purchase-history page). */
+const METHOD_NAMES: Record<string, string> = {
+  epay: 'Riot gift card', blackhawk: 'Riot gift card', incomm: 'Riot gift card', riotaccess: 'Riot Access code', riotpin: 'Riot PIN code', eprepag: 'Riot PIN code',
+  adyen: 'Credit/Debit card', payon: 'Credit/Debit card', 'inicis-creditcard': 'Credit card', paypal: 'PayPal', paysafecard: 'Paysafecard', payu: 'PayU',
+  boku: 'Carrier billing', 'codapay-carrierbilling': 'Carrier billing', 'codapay-gcash': 'GCash', 'codapay-gopay': 'GoPay', 'codapay-truemoney': 'TrueMoney',
+  'codapay-banktransfer-idn': 'Bank transfer', 'codapay-banktransfer-phl': 'Bank transfer', 'codapay-7eleven-phl': '7-Eleven', 'codapay-conveniencestore': 'Convenience store',
+  sofort: 'Sofort', neosurf: 'Neosurf', 'yandex-bankcard': 'Credit/Debit card', 'softbank-creditcard': 'Credit/Debit card', 'softbank-mobile': 'Carrier billing',
+};
+
+/** A payment method id as Riot's purchase-history page names it; unknown ids are shown as they are. */
 export function methodLabel(id?: string): string | undefined {
   if (!id) return undefined;
-  const known: Record<string, string> = { riotaccess: 'Riot Access code', epay: 'Online payment', paypal: 'PayPal', creditcard: 'Card', 'credit-card': 'Card', paysafecard: 'paysafecard', googleplay: 'Google Play', applepay: 'Apple Pay', xsolla: 'Xsolla', codapay: 'Codashop', razer: 'Razer Gold' };
-  return known[id.toLowerCase()] ?? id;
+  return METHOD_NAMES[id] ?? METHOD_NAMES[id.toLowerCase()] ?? id;
 }
 
 // ---------------- parsing pasted purchase history text ----------------

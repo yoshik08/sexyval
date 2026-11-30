@@ -23,7 +23,7 @@ interface Stored {
 }
 
 /** What the in-page fetch hands back (runs inside support.riotgames.com, so Riot's own cookies and CORS apply). */
-type PageResult = { ok: true; puuid?: string; body: unknown } | { ok: false; code: 'signin' | 'email' | 'http' | 'timeout'; status?: number };
+type PageResult = { ok: true; puuid?: string; body: unknown; why?: string } | { ok: false; code: 'signin' | 'email' | 'http' | 'timeout'; status?: number; why?: string };
 
 /**
  * Riot's purchase history, fetched the way its support page does it: wait for Riot's cross-site sign-in
@@ -31,30 +31,45 @@ type PageResult = { ok: true; puuid?: string; body: unknown } | { ok: false; cod
  * with that token. Plain JS string so it runs in the page, not in Node.
  */
 const PAGE_FETCH = `(async () => {
-  // Signed in, xsso reaches 'set' within a few seconds; signed out it can stay at 'init', so after 12 s
-  // the token exchange is tried anyway and its failure means "sign in".
-  const until = Date.now() + 12000;
-  while (Date.now() < until) {
-    const st = window.xsso && typeof window.xsso.state === 'function' ? window.xsso.state() : null;
-    if (st === 'login_required') return { ok: false, code: 'signin' };
-    if (st === 'set' || st === 'unchanged' || st === 'limited') break;
-    await new Promise((r) => setTimeout(r, 300));
+  // Riot's page signs itself in through xsso and stores its support token in sessionStorage; that can take a
+  // while on a busy PC (a game running). Take the page's own token when it appears, and from 6 s on also try
+  // the exchange ourselves every 2.5 s. Only xsso's 'login_required' (or 40 s with nothing) means "sign in".
+  const t0 = Date.now();
+  const read = (k) => { try { const v = sessionStorage.getItem(k); if (!v) return null; try { const j = JSON.parse(v); return typeof j === 'string' ? j : v; } catch (e) { return v; } } catch (e) { return null; } };
+  let jwt = null, puuid = null, st = null, ls = 0, lastTry = 0, tries = 0;
+  while (Date.now() - t0 < 40000) {
+    st = window.xsso && typeof window.xsso.state === 'function' ? window.xsso.state() : null;
+    const own = read('__support-token');
+    if (own) { jwt = own; puuid = read('__support-puuid'); break; }
+    if (st === 'login_required' && Date.now() - t0 > 3000) return { ok: false, code: 'signin', why: 'xsso login_required' };
+    const settled = st === 'set' || st === 'unchanged' || st === 'limited';
+    if ((settled || Date.now() - t0 > 6000) && Date.now() - lastTry > 2500) {
+      lastTry = Date.now();
+      tries++;
+      try {
+        const login = await fetch('${SUPPORT_API}/api/v2/auth/login', { method: 'POST', credentials: 'include' });
+        ls = login.status;
+        if (login.ok) {
+          const auth = await login.json().catch(() => null);
+          if (auth && typeof auth.jwt === 'string' && auth.jwt) { jwt = auth.jwt; puuid = auth.user && auth.user.puuid; break; }
+        }
+      } catch (e) { ls = -1; }
+    }
+    await new Promise((r) => setTimeout(r, 400));
   }
-  let auth = null;
-  try {
-    const login = await fetch('${SUPPORT_API}/api/v2/auth/login', { method: 'POST', credentials: 'include' });
-    if (login.status >= 500) return { ok: false, code: 'http', status: login.status };
-    if (login.ok) auth = await login.json().catch(() => null);
-  } catch (e) {
-    return { ok: false, code: 'signin' };
+  const why = 'xsso=' + st + ' login=' + ls + ' tries=' + tries + ' ' + Math.round((Date.now() - t0) / 1000) + 's';
+  if (!jwt) return { ok: false, code: ls >= 500 ? 'http' : 'signin', status: ls > 0 ? ls : undefined, why };
+  let res = null;
+  for (let i = 0; i < 2 && !(res && res.ok); i++) {
+    res = await fetch('${SUPPORT_API}/api/v1/sspd/valorant_purchase_history', { credentials: 'omit', headers: { 'X-Riot-Support-Token': jwt } }).catch(() => null);
+    if (!res || res.status >= 500) await new Promise((r) => setTimeout(r, 1500));
   }
-  if (!auth || typeof auth.jwt !== 'string') return { ok: false, code: 'signin' };
-  const res = await fetch('${SUPPORT_API}/api/v1/sspd/valorant_purchase_history', { credentials: 'omit', headers: { 'X-Riot-Support-Token': auth.jwt } });
+  if (!res) return { ok: false, code: 'http', why: why + ' history threw' };
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    return { ok: false, code: e && e.errorCode === 'EMAIL_NOT_VERIFIED' ? 'email' : 'http', status: res.status };
+    return { ok: false, code: e && e.errorCode === 'EMAIL_NOT_VERIFIED' ? 'email' : 'http', status: res.status, why: why + ' history ' + res.status + ' ' + (e && e.errorCode) };
   }
-  return { ok: true, puuid: auth.user && auth.user.puuid, body: await res.json() };
+  return { ok: true, puuid, body: await res.json(), why };
 })()`;
 
 /**
@@ -261,22 +276,32 @@ export class SpendingService {
       if (this.mockHistory) {
         await new Promise((res) => setTimeout(res, 1200));
         r = { ok: true, puuid, body: await this.mockHistory() };
-      } else r = this.win && !this.win.isDestroyed() ? await this.runIn(this.win) : await this.hidden(this.partitionFor(puuid) ?? 'persist:riot-support');
-      // A saved sign-in that Riot no longer accepts: the sign-in window's jar may still be signed in.
-      if (!r.ok && r.code === 'signin' && !(this.win && !this.win.isDestroyed()) && this.partitionFor(puuid)) r = await this.hidden('persist:riot-support');
+      } else if (this.win && !this.win.isDestroyed()) {
+        r = await this.runIn(this.win);
+        log.info('riot purchase history (sign-in window):', r.ok ? 'ok' : `${r.code} ${r.why ?? ''}`);
+      } else {
+        const own = this.partitionFor(puuid);
+        r = await this.hidden(own ?? 'persist:riot-support');
+        log.info(`riot purchase history (${own ? 'saved sign-in' : 'sign-in window jar'}):`, r.ok ? 'ok' : `${r.code} ${r.why ?? ''}`);
+        // A saved sign-in that Riot no longer accepts: the sign-in window's jar may still be signed in.
+        if (!r.ok && r.code === 'signin' && own) {
+          r = await this.hidden('persist:riot-support');
+          log.info('riot purchase history (sign-in window jar):', r.ok ? 'ok' : `${r.code} ${r.why ?? ''}`);
+        }
+      }
     } catch (e) {
       log.warn('riot purchase history failed', e);
       r = { ok: false, code: 'http' };
     }
-    if (r.ok && r.puuid && r.puuid !== puuid) r = { ok: false, code: 'signin' }; // signed in as someone else there
+    if (r.ok && r.puuid && r.puuid !== puuid) r = { ok: false, code: 'signin', why: 'signed in as another account' }; // signed in as someone else there
     if (!r.ok) {
       const message =
-        r.code === 'signin' ? 'Riot wants you to sign in on its purchase-history page first'
+        r.code === 'signin' ? (r.why === 'signed in as another account' ? 'Riot’s page is signed in to a different Riot account than the one in the Riot Client' : 'Riot didn’t accept the saved sign-in. Sign in on Riot’s page (SexyVal fetches as soon as you’re in)')
         : r.code === 'email' ? 'Riot only shows purchase history once your account email is verified'
         : r.code === 'timeout' ? 'Riot’s sign-in didn’t answer. Try again in a minute'
         : `Riot’s purchase history didn’t load${r.status ? ` (${r.status})` : ''}. Try again in a few minutes`;
       this.riotError = { puuid, code: r.code, message };
-      log.warn('riot purchase history', r.code, r.status ?? '');
+      log.warn('riot purchase history failed:', r.code, r.status ?? '', r.why ?? '');
       throw new Error(message);
     }
     const parsed = parseRiotHistory(r.body, puuid);
@@ -304,10 +329,10 @@ export class SpendingService {
     const w = new BrowserWindow({ show: false, width: 1000, height: 800, webPreferences: { partition, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.setAudioMuted(true);
-    const kill = setTimeout(() => !w.isDestroyed() && w.destroy(), 60_000);
+    const kill = setTimeout(() => !w.isDestroyed() && w.destroy(), 120_000);
     try {
-      await w.loadURL(RIOT_PURCHASE_HISTORY);
-      return await Promise.race([this.runIn(w), new Promise<PageResult>((res) => setTimeout(() => res({ ok: false, code: 'timeout' }), 45_000))]);
+      await w.loadURL(RIOT_PURCHASE_HISTORY).catch(() => undefined); // a redirect can abort the first load; runIn checks the URL
+      return await Promise.race([this.runIn(w), new Promise<PageResult>((res) => setTimeout(() => res({ ok: false, code: 'timeout' }), 75_000))]);
     } finally {
       clearTimeout(kill);
       if (!w.isDestroyed()) w.destroy();

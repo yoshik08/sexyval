@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SpendingState } from '../../../shared/features';
 import { isSkinOwned } from '../../../shared/collection';
-import { accountValue, collectionVp, convert, defaultCurrency, fmtMoney, methodLabel, summarize, VP_PRICE, type Currency, type VpPurchase } from '../../../shared/spending';
+import { accountValue, collectionVp, convert, fmtMoney, methodLabel, summarize, VP_PRICE, type Currency, type VpPurchase } from '../../../shared/spending';
 import { api } from '../lib/api';
 import { ago, cx, fmtNum, useNow } from '../lib/format';
 import { ArrowSquareOut, ArrowsClockwise, CircleNotch, ClipboardText, Info, Plus, Receipt, Trash, X } from '../lib/icons';
@@ -9,15 +9,8 @@ import { ownedSets, useCatalog, useOwned, usePrices } from '../lib/store';
 import { Panel, Segmented, Skeleton, showToast } from '../components/ui';
 import { act, Btn, ErrorNote, Note } from '../components/kit';
 
-const CUR_KEY = 'sexyval.spending.currency';
-const readCur = (): Currency | null => {
-  try {
-    const v = localStorage.getItem(CUR_KEY);
-    return v === 'USD' || v === 'INR' ? v : null;
-  } catch {
-    return null;
-  }
-};
+/** Everything is shown in rupees; dollar payments (Riot Access codes, US cards) are converted at today's rate. */
+const CURRENCY: Currency = 'INR';
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 /** Riot's history is re-fetched on opening the tab when the last fetch is older than this. */
 const STALE_MS = 6 * 60 * 60 * 1000;
@@ -72,7 +65,6 @@ function PreviewSheet({ rows, onClose, onAdd }: { rows: VpPurchase[]; onClose: (
 export function SpendingPanel({ wallet }: { wallet?: number }) {
   const [s, setS] = useState<SpendingState | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [cur, setCur] = useState<Currency | null>(readCur());
   const [dayFirst, setDayFirst] = useState(false);
   const [preview, setPreview] = useState<VpPurchase[] | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
@@ -106,15 +98,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
     if (!s.riotFetchedAt || Date.now() - s.riotFetchedAt > STALE_MS) void fetchRiot(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per visit, fetchRiot only uses setters
   }, [s]);
-  const currency: Currency = cur ?? defaultCurrency(s?.region);
-  const pick = (c: Currency) => {
-    setCur(c);
-    try {
-      localStorage.setItem(CUR_KEY, c);
-    } catch {
-      // private mode: the default still works
-    }
-  };
+  const currency = CURRENCY;
 
   const sum = useMemo(() => (s ? summarize(s.purchases, currency, s.fx) : null), [s, currency]);
   const coll = useMemo(() => {
@@ -158,17 +142,16 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[640px] text-sm text-muted">
+        <p className="max-w-[720px] text-sm text-muted">
           Your real VALORANT payments, from Riot’s own purchase history (the list behind “Get my purchase history” on Riot Support). SexyVal fetches it with your saved Riot sign-in and keeps it on this PC.
         </p>
-        <Segmented<Currency> value={currency} onChange={pick} options={[['USD', 'US $'], ['INR', 'India ₹']]} />
       </div>
 
       <div className="grid grid-cols-3 gap-4">
         <Stat
           label="Spent on VP"
           value={fromPurchases ? fmtMoney(sum.spent, currency) : '—'}
-          sub={fromPurchases ? <>{sum.count} payment{sum.count === 1 ? '' : 's'}{sum.converted ? ` · ${sum.converted} converted from another currency` : ''}{sum.pricedFromVp ? ` · ${sum.pricedFromVp} priced from VP` : ''}</> : s.riotFetching ? 'Fetching from Riot…' : 'No purchases yet'}
+          sub={fromPurchases ? <>{sum.count} payment{sum.count === 1 ? '' : 's'}{sum.converted ? ` · ${sum.converted} paid in another currency, counted in ₹ at today’s rate` : ''}{sum.pricedFromVp ? ` · ${sum.pricedFromVp} priced from VP` : ''}</> : s.riotFetching ? 'Fetching from Riot…' : 'No purchases yet'}
         />
         {fromPurchases ? (
           <Stat
@@ -179,8 +162,8 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         ) : (
           <Stat
             label="Estimated spend from your collection"
-            value={coll ? fmtMoney(collMoney + (wallet ?? 0) * perVp, currency) : '—'}
-            sub={coll ? <>{fmtNum(coll.vp)} VP of skins{wallet ? ` + ${fmtNum(wallet)} VP unspent` : ''} · {VP_PRICE[currency].pack}{coll.unpriced ? ` · ${coll.unpriced} owned skins have no price` : ''}</> : owned.status === 'loading' ? 'Reading what you own…' : 'Needs the Riot Client to read what you own'}
+            value={coll && coll.vp ? fmtMoney(collMoney + (wallet ?? 0) * perVp, currency) : '—'}
+            sub={coll && coll.vp ? <>{fmtNum(coll.vp)} VP of skins{wallet ? ` + ${fmtNum(wallet)} VP unspent` : ''} · {VP_PRICE[currency].pack}{coll.unpriced ? ` · ${coll.unpriced} owned skins have no price` : ''}</> : owned.status === 'loading' ? 'Reading what you own…' : 'Needs the Riot Client to read what you own'}
           />
         )}
         <Stat
@@ -279,10 +262,14 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
                 </span>
                 <span className="num text-right">
                   {p.amount != null && p.currency ? (
-                    <>
+                    conv != null ? (
+                      <span title={`Paid ${fmtMoney(p.amount, p.currency)}, counted at today’s rate`}>
+                        <span className="mr-1.5 text-xs text-faint">{fmtMoney(p.amount, p.currency)} =</span>
+                        <span className="text-ink">{fmtMoney(conv, currency)}</span>
+                      </span>
+                    ) : (
                       <span className="text-ink">{fmtMoney(p.amount, p.currency)}</span>
-                      {conv != null && <span className="ml-1.5 text-xs text-faint">≈ {fmtMoney(conv, currency)}</span>}
-                    </>
+                    )
                   ) : (
                     <span className="text-faint" title={`No price recorded: counted at ${VP_PRICE[currency].pack}`}>≈ {fmtMoney(p.vp * perVp, currency)}</span>
                   )}
