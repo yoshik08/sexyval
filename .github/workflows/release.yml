@@ -4,6 +4,20 @@ on:
   push:
     tags:
       - 'v*'
+  # "Run workflow" (GitHub app or website: Actions → Release → Run workflow, on main): releases the version in
+  # package.json, tags the commit it built and publishes the release once every file is up. Works from a phone.
+  # A tag push still works as before and leaves a draft release.
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release when the build is done (untick to leave it as a draft)
+        type: boolean
+        default: true
+
+# One release at a time; a second run waits instead of racing the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -17,6 +31,33 @@ jobs:
         with:
           node-version: 20
 
+      - name: Check this version isn't released yet (Run workflow only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run the release on main (this run is on ${GITHUB_REF#refs/heads/})."
+            exit 1
+          fi
+          version=$(node -p "require('./package.json').version" | tr -d '\r')
+          tag="v$version"
+          existing=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
+          if [ -n "$existing" ] && [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "::error::$tag already exists on another commit. Bump the version in package.json, then run this again."
+            exit 1
+          fi
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\" and .draft == false)] | length" | tr -d '\r')
+          if [ "$published" != "0" ]; then
+            echo "::error::$tag is already published. Bump the version in package.json, then run this again."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "Releasing $tag from $GITHUB_SHA"
+
       - run: npm ci
 
       - run: npm run check
@@ -25,7 +66,41 @@ jobs:
 
       - run: npm run build
 
+      # Pushed with the workflow's own token, which never starts another run (no second build from the tag).
+      - name: Tag the commit being released (Run workflow only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+
       - name: Build and publish
         run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # electron-builder uploads to a draft. Installed copies only see a published release, so publish it, but
+      # only when the installer, its blockmap, the portable exe and latest.yml are all there.
+      - name: Publish the release (Run workflow only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")][0].id // empty" | tr -d '\r')
+          if [ -z "$id" ]; then
+            echo "::error::No $TAG release was created."
+            exit 1
+          fi
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[].name' | tr -d '\r')
+          for f in latest.yml "SexyVal-Setup-$VERSION.exe" "SexyVal-Setup-$VERSION.exe.blockmap" "SexyVal-Portable-$VERSION.exe"; do
+            if ! grep -qxF "$f" <<< "$assets"; then
+              echo "::error::$f is missing from the $TAG release, so it was left as a draft."
+              exit 1
+            fi
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --jq '"Published " + .html_url'
