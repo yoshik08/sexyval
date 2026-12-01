@@ -4,6 +4,21 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.6
+
+### Desktop
+- **Friends show what they're doing again.** Riot changed the format of Valorant's chat presence; friends now show "In game · Competitive 5–0", "In queue · Unrated" or "Agent select" again, with their party size, level and rank.
+- **Deathmatch on Live** is one list of players instead of everyone under "Your team".
+- **Daily checkpoints** in Missions: the four daily-ticket checkpoints, your progress on each and when they refill (Riot replaced daily missions with these).
+- **Estimated MMR for 5-stack players.** If you almost only play 5-stacks, there were no solo games to measure a 5-stack RR penalty against, so the estimate gave up. Stacks whose wins are normal-sized are now counted at face value. The MMR chip on profiles shows the same team-adjusted estimate as the MMR tab.
+- **Every rank and peak on Live** (2.5.1), and **round-by-round analysis** with praise, blame and ≈ Tracker Score (2.5): see the [changelog](#whats-new-in-25).
+
+### SexyVal for Android (new)
+- **The whole app on your phone:** store, collection with videos, loadout, missions, mastery, profiles with round-by-round analysis, MMR, lineups and replays, laid out for a phone.
+- **Friends from Riot's chat**, with what each is doing, straight from Riot (no PC needed).
+- **Live from your phone.** Start a match on your PC and agent select and the live match (ranks, SV Score, last five, ≈ Tracker Score) appear on your phone. While the game is closed, Live shows your recent matches and Party shows which friends are in Valorant.
+- Sign in with Riot inside the app. Get `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8+, sideloaded).
+
 ## What's new in 2.5.1
 
 - **Every rank and peak on Live.** Players who hide their name now show their current rank and peak like everyone else. Their name, match history, SV Score, Estimated MMR and lifetime stats stay hidden.

@@ -627,7 +627,13 @@ export async function createApp(shell: AppShell) {
       return out;
     },
     'mmr:get': (q: unknown, force: unknown) => mmrEstimate.get(str(q, 64), force === true),
-    'mmr:chip': (p: unknown) => mmrEstimate.chip(str(p, 64)),
+    // The chip agrees with the MMR tab: the team-adjusted estimate when it has enough games, else the solo one.
+    'mmr:chip': async (p: unknown) => {
+      const solo = await mmrEstimate.chip(str(p, 64));
+      const t = await squad.get(str(p, 64)).catch(() => null);
+      const e = t?.team.estimate;
+      return e && e.usable >= 5 && t.team.est ? { ...solo, est: t.team.est, label: e.label, gapDivisions: e.gapDivisions, confidence: e.confidence, usable: e.usable } : solo;
+    },
     'mmr:team': (q: unknown, force: unknown) => squad.get(str(q, 64), force === true),
     'perf:match': (id: unknown) => performance.match(str(id, 64)),
     'perf:form': (q: unknown, force: unknown) => performance.form(str(q, 64), force === true),

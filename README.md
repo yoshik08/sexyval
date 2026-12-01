@@ -14,6 +14,8 @@
   &nbsp;·&nbsp;
   <a href="#get-started">Get started</a>
   &nbsp;·&nbsp;
+  <a href="#sexyval-on-android">Android app</a>
+  &nbsp;·&nbsp;
   <a href="#your-store-on-your-phone">Phone widget</a>
   &nbsp;·&nbsp;
   <a href="#faq">FAQ</a>
@@ -21,7 +23,7 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**SexyVal is a free Valorant companion app for Windows.** It shows your daily store, Night Market and bundles with skin videos, every skin you own, your loadout, missions, ranks and match history. While you play, it shows a live view of the match: the starting side (attack or defense) and every visible player's rank. It also puts your daily store on your phone, as a web page and an Android or iPhone home-screen widget, so you can check it before the game is even open.
+**SexyVal is a free Valorant companion app for Windows and Android.** It shows your daily store, Night Market and bundles with skin videos, every skin you own, your loadout, missions, ranks and match history. While you play, it shows a live view of the match: the starting side (attack or defense) and every visible player's rank. It also puts your daily store on your phone, as a web page and an Android or iPhone home-screen widget, so you can check it before the game is even open.
 
 You don't need to open Valorant to see your store. SexyVal works with the Riot Client running, or on its own after you sign in with Riot.
 
@@ -30,43 +32,28 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 </p>
 
 <table>
-  <tr><td><b>Platform</b></td><td>Windows 10 and 11 (64-bit), plus a phone web page, an Android widget (Android 8+) and an iPhone widget</td></tr>
+  <tr><td><b>Platform</b></td><td>Windows 10 and 11 (64-bit), the SexyVal Android app (Android 8+), plus a phone web page, an Android widget (Android 8+) and an iPhone widget</td></tr>
   <tr><td><b>Price</b></td><td>Free. No ads, no account to create, no in-app purchases</td></tr>
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.4.2</a>, see <a href="#whats-new-in-242">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.6.0</a>, see <a href="#whats-new-in-26">what's new</a></td></tr>
 </table>
 
-## What's new in 2.5.1
+## What's new in 2.6
 
-- **Every rank and peak on Live.** Players who hide their name now show their current rank and peak like everyone else. Their name, match history, SV Score, Estimated MMR and lifetime stats stay hidden.
+### Desktop
+- **Friends show what they're doing again.** Riot changed the format of Valorant's chat presence; friends now show "In game · Competitive 5–0", "In queue · Unrated" or "Agent select" again, with their party size, level and rank.
+- **Deathmatch on Live** is one list of players instead of everyone under "Your team".
+- **Daily checkpoints** in Missions: the four daily-ticket checkpoints, your progress on each and when they refill (Riot replaced daily missions with these).
+- **Estimated MMR for 5-stack players.** If you almost only play 5-stacks, there were no solo games to measure a 5-stack RR penalty against, so the estimate gave up. Stacks whose wins are normal-sized are now counted at face value. The MMR chip on profiles shows the same team-adjusted estimate as the MMR tab.
+- **Every rank and peak on Live** (2.5.1), and **round-by-round analysis** with praise, blame and ≈ Tracker Score (2.5): see the [changelog](CHANGELOG.md).
 
-## What's new in 2.5
-
-- **Round by round.** Every round of your matches is replayed: each kill, death, plant and defuse is priced by how much it changed the round's win chance and shared among the players who caused it. You see who really won each round, not just who topped the scoreboard.
-- **Praise and blame with reasons.** Every player gets the reasons behind their impact, with numbers: opening duels, untraded deaths, clutches, exit frags, wasted buys, damage traded, utility used against their team's. Each match also says why you won or lost.
-- **Profiles › Rounds** replays your last 25 competitive matches: what wins you rounds, what loses them, and a report on every regular teammate.
-- **≈ Tracker Score** in match history, match details and Live (an estimate; tracker.gg's own formula is private).
-- **MMR counts how you play.** The estimate now moves by your round impact, the way Riot weighs performance into RR, and shows why.
-
-## What's new in 2.4.2
-
-- **No more grey X instead of a skin.** Riot's own picture for Luxe Knife and a few other skins is a placeholder X. SexyVal now shows the real skin everywhere, recognises Riot's placeholder by its exact file so it never shows it again, and checks every picture it sends to yoshik.xyz/val.
-
-## What's new in 2.4.1
-
-- **Spending fetches reliably while you play.** On a busy PC (VALORANT running) Riot's sign-in on its purchase-history page can take a while; SexyVal now waits for it and uses the page's own sign-in, so it no longer says you're signed out when you aren't.
-- **Everything in rupees.** Dollar payments (Riot Access codes, US cards) show as "$14.99 = ₹1,394" and count in ₹ at today's rate. The US $ / India ₹ switch is gone.
-- **Payment methods use Riot's own names** (Riot gift card, Riot Access code, …).
-
-## What's new in 2.4
-
-- **Spending shows what you really paid.** Store → Spending now fetches your VALORANT payments from Riot's own purchase history (the same list as **Get my purchase history** on Riot Support): the exact amount, currency, payment method and date of every purchase. It used to estimate from your collection.
-- **No extra sign-in.** SexyVal fetches the list with the Riot sign-in it already saved, refreshes it when you open the tab, and has a **Refresh** button. If the account has no saved sign-in, **Sign in on Riot's page** appears and the list is fetched as soon as you're in.
-- **VP per purchase** comes from Riot's VP log. Purchases older than that log show the VP of the standard pack at that price.
-
-Every earlier release is in the [changelog](CHANGELOG.md).
+### SexyVal for Android (new)
+- **The whole app on your phone:** store, collection with videos, loadout, missions, mastery, profiles with round-by-round analysis, MMR, lineups and replays, laid out for a phone.
+- **Friends from Riot's chat**, with what each is doing, straight from Riot (no PC needed).
+- **Live from your phone.** Start a match on your PC and agent select and the live match (ranks, SV Score, last five, ≈ Tracker Score) appear on your phone. While the game is closed, Live shows your recent matches and Party shows which friends are in Valorant.
+- Sign in with Riot inside the app. Get `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8+, sideloaded).
 
 ## Features
 
@@ -146,6 +133,10 @@ Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, 
 - **Vault.** A backup of your settings, watchlist, store history and match history that survives a reinstall.
 - **Light on your PC.** A lightweight mode turns off animations and background work while Valorant runs.
 
+## SexyVal on Android
+
+The full app on your phone: store, collection, loadout, missions, mastery, profiles, MMR, friends, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (allow installs from your browser when Android asks), open it and sign in with Riot.
+
 ## Your store on your phone
 
 Check today's store from your phone, even when your PC is off. SexyVal links your account to **[yoshik.xyz/val](https://yoshik.xyz/val)**, which shows your daily four, Night Market, bundles and wallet, with skin videos, levels and variants like the desktop app. It refreshes by itself at the daily reset (00:00 UTC), as long as you open SexyVal on your PC about once a month.
@@ -167,7 +158,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.4.2.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.6.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.
@@ -181,7 +172,7 @@ SexyVal starts with Windows and waits in the tray. It updates itself in the back
 | --- | --- |
 | Skin catalog, videos, agents, maps, weapons, lineups | Nothing but an internet connection (public game data) |
 | Store, wallet, collection, loadout, missions, profiles, history, leaderboard | A signed-in account **or** the Riot Client running. Valorant can be closed |
-| Friends and their status | The Riot Client running |
+| Friends and their status | The Riot Client running (desktop), or a signed-in account (Android) |
 | Party and matchmaking | Valorant running |
 | Live (queue, agent select, in game) and the overlay | Valorant running |
 
