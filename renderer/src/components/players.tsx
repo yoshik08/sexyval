@@ -213,12 +213,12 @@ function RankIcon({ rank, size, className }: { rank?: RankInfo; size: number; cl
 }
 
 /**
- * Current rank (icon) and peak (smaller icon with an up-arrow), names in the tooltip. Hidden players
- * keep only the badge the game sends in the match payload. Icons grow with a transform when the row opens.
+ * Current rank (icon) and peak (smaller icon with an up-arrow), names in the tooltip, for every player:
+ * hidden players included (owner decision 2026-12-01, CLAUDE.md rule 1). Icons grow when the row opens.
  */
 export function RankPair({ p, open }: { p: PlayerRow; open?: boolean }) {
   const grow = { transform: open ? 'scale(1.14)' : 'scale(1)', transition: 'transform 220ms var(--ease-out)' };
-  if (isHidden(p) || !p.mmr) {
+  if (!p.mmr) {
     return (
       <span className="flex items-center gap-1.5" title={p.rank && p.rank.tier > 2 ? p.rank.name : 'Unrated'}>
         <span style={grow} className="inline-flex origin-center">

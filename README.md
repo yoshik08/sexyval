@@ -38,6 +38,10 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.4.2</a>, see <a href="#whats-new-in-242">what's new</a></td></tr>
 </table>
 
+## What's new in 2.5.1
+
+- **Every rank and peak on Live.** Players who hide their name now show their current rank and peak like everyone else. Their name, match history, SV Score, Estimated MMR and lifetime stats stay hidden.
+
 ## What's new in 2.5
 
 - **Round by round.** Every round of your matches is replayed: each kill, death, plant and defuse is priced by how much it changed the round's win chance and shared among the players who caused it. You see who really won each round, not just who topped the scoreboard.

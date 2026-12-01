@@ -4,6 +4,10 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.5.1
+
+- **Every rank and peak on Live.** Players who hide their name now show their current rank and peak like everyone else. Their name, match history, SV Score, Estimated MMR and lifetime stats stay hidden.
+
 ## What's new in 2.5
 
 ### Round by round: who really won each round, and why

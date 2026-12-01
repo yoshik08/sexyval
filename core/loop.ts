@@ -23,7 +23,7 @@ export interface LoopDeps {
   toast: (level: 'info' | 'warn' | 'error', msg: string) => void;
   mock: boolean;
   pollMs: () => number;
-  /** Current + peak rank per player. Never called for hidden players. */
+  /** Current + peak rank per player. Hidden players too (owner decision 2026-12-01): their rank only, nothing else. */
   mmr: { ensure(puuid: string): void; get(puuid: string): MmrState | undefined };
   /** Riot Client WebSocket state, shown in the connection info. */
   eventsState?: () => 'connected' | 'connecting' | 'off';
@@ -352,10 +352,10 @@ export class GameLoop {
   private lookup(me: string, players: { puuid: string; incognito: boolean }[]): void {
     const allowed = players.filter((p) => p.puuid && (!p.incognito || p.puuid === me)).map((p) => p.puuid);
     this.d.names.request(allowed);
-    for (const p of allowed) {
-      this.d.history.ensure(p);
-      this.d.mmr.ensure(p);
-    }
+    for (const p of allowed) this.d.history.ensure(p);
+    // Rank and peak for everyone, hidden players included (CLAUDE.md rule 1): one mmr/v1/players read, the badge
+    // Riot's own scoreboard shows. Names, history, score, estimate and lifetime stay off for hidden players.
+    for (const p of players) if (p.puuid) this.d.mmr.ensure(p.puuid);
   }
 
   private afterPregame(me: string, json: any): void {
@@ -394,9 +394,9 @@ export class GameLoop {
       rank: this.d.assets.rank(p.tier),
       accountLevel: p.level,
       last5: hidden ? { status: 'skipped', matches: [] } : this.d.history.get(p.puuid),
-      // Hidden players: no score and no MMR, not even a cache read.
+      // Hidden players: no score (no history). Their current and peak rank do show (rule 1, 2026-12-01).
       svScore: hidden ? undefined : this.d.history.score(p.puuid),
-      mmr: hidden ? undefined : (this.d.mmr.get(p.puuid) ?? { status: 'loading' }),
+      mmr: this.d.mmr.get(p.puuid) ?? { status: 'loading' },
     };
   }
 

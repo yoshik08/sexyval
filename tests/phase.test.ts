@@ -116,7 +116,8 @@ function harness() {
 function looked(h: ReturnType<typeof harness>): Set<string> {
   const out = new Set<string>();
   for (const c of h.names.request.mock.calls) for (const p of c[0] as string[]) out.add(p);
-  for (const fn of [h.names.get, h.history.ensure, h.history.get, h.history.score, h.mmr.ensure, h.mmr.get]) for (const c of fn.mock.calls as unknown[][]) out.add(String(c[0]));
+  // Everything but the rank read (mmr.ensure/get), which hidden players get too.
+  for (const fn of [h.names.get, h.history.ensure, h.history.get, h.history.score]) for (const c of fn.mock.calls as unknown[][]) out.add(String(c[0]));
   return out;
 }
 
@@ -169,7 +170,7 @@ describe('GameLoop', () => {
     expect(emit.mock.calls.length).toBe(before + 1);
   });
 
-  it('never looks up a hidden (incognito) player: no names, history, score or MMR', async () => {
+  it('a hidden (incognito) player gets rank and peak only: no names, history or score', async () => {
     const h = harness();
     h.r.pregame = {
       ID: 'M1',
@@ -202,9 +203,13 @@ describe('GameLoop', () => {
     expect(seen.has(ALLY)).toBe(true);
     expect(seen.has(HIDDEN)).toBe(false);
     expect(seen.has(ENEMY_HIDDEN)).toBe(false);
+    // The rank read is the one lookup a hidden player gets (owner decision 2026-12-01).
+    const ranked = new Set([...h.mmr.ensure.mock.calls, ...h.mmr.get.mock.calls].map((c) => String(c[0])));
+    expect(ranked.has(HIDDEN)).toBe(true);
+    expect(ranked.has(ENEMY_HIDDEN)).toBe(true);
     const hiddenRow = pre.pregame!.allies.find((p) => p.puuid === HIDDEN)!;
-    expect(hiddenRow).toMatchObject({ name: undefined, last5: { status: 'skipped' }, svScore: undefined, mmr: undefined, accountLevel: 77 });
-    expect(core.coregame!.enemyTeam[0]).toMatchObject({ name: undefined, svScore: undefined, mmr: undefined });
+    expect(hiddenRow).toMatchObject({ name: undefined, last5: { status: 'skipped' }, svScore: undefined, mmr: { status: 'done' }, accountLevel: 77 });
+    expect(core.coregame!.enemyTeam[0]).toMatchObject({ name: undefined, svScore: undefined, mmr: { status: 'done' } });
     // The visible ally does get a score and MMR.
     expect(pre.pregame!.allies.find((p) => p.puuid === ALLY)!.mmr).toEqual({ status: 'done' });
     // Profiles / MMR / lifetime ask the loop before looking anyone up: hidden players are refused there too.

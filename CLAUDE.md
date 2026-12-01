@@ -52,7 +52,7 @@ Mock scenarios (`MOCK_PHASE`, `MOCK_FAST`, `MOCK_SQUAD`, `MOCK_STRESS`, …) are
 
 ## Hard rules (both apps)
 
-1. **Hidden players stay hidden.** `PlayerIdentity.Incognito === true` → no name-service, history, MMR, competitive updates, lifetime, score, tracker link. Enforced in `GameLoop.lookup()`/`row()` and `hiddenInMatch` in every service. Tests prove a hidden PUUID never reaches `api.mmr`, `api.competitiveUpdates`, `api.history` or `names`.
+1. **Hidden players stay hidden.** `PlayerIdentity.Incognito === true` → no name-service, history, competitive updates, Estimated MMR, lifetime, score, tracker link. Owner decision (2026-12-01): Live shows their current and peak rank, from one `mmr/v1/players` read; nothing else is looked up. Enforced in `GameLoop.lookup()`/`row()` and `hiddenInMatch` in every service. Tests prove a hidden PUUID never reaches `api.competitiveUpdates`, `api.history` or `names`, and reaches the rank read only from Live.
 2. **Never touch the game.** No injection, memory or screen reading, no agent select/lock endpoints, no gameplay automation. Agent Mastery (`bloomline`) is read-only.
 3. **No enemy info before the match starts.** Enemies are never looked up in agent select; the overlay (and its Android notification replacement) never shows enemy info.
 4. **Tokens live in memory only.** Never written to disk, logs (`shared/redact.ts`), the Vault, settings or crash output. Riot SSO cookies stay in the account's sign-in jar (desktop: its Electron partition; Android: the Keystore-encrypted account store) and leave it only for the consent-gated yoshik.xyz/val upload. Never in logs, backups or vault exports.
