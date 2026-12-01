@@ -427,7 +427,9 @@ export function showToast(message: string, level: LocalToast['level'] = 'ok', ms
   const t: LocalToast & { ms?: number } = { id: `l${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, level, message, at: Date.now(), ms };
   localToastSubs.forEach((fn) => fn(t));
 }
-export function Toasts() {
+/** Where the stack sits: bottom-right on desktop; the Android shell passes its own (above the bottom navigation). */
+const TOASTS_DESKTOP = 'pointer-events-none fixed bottom-5 right-5 z-[70] flex w-[360px] flex-col gap-2';
+export function Toasts({ className = TOASTS_DESKTOP }: { className?: string } = {}) {
   const [items, setItems] = useState<LocalToast[]>([]);
   useEffect(() => {
     const push = (t: LocalToast & { ms?: number }) => {
@@ -443,7 +445,7 @@ export function Toasts() {
     };
   }, []);
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-[70] flex w-[360px] flex-col gap-2">
+    <div className={className}>
       {items.map((t) => {
         const Icon = TOAST_ICON[t.level];
         return (

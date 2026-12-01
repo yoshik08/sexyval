@@ -167,7 +167,12 @@ export function createExtra(ctx: ExtraCtx) {
 
     // ---- sign-in flow (mock of auth.riotgames.com etc) ----
     if (p === '/__auth/authorize') {
-      res.writeHead(302, { Location: `https://playvalorant.com/opt_in#access_token=${SIGNIN_ACCESS}&scope=account+openid&iss=mock&id_token=mock-id-token&token_type=Bearer&session_state=x&expires_in=3600` });
+      // Like Riot, the sign-in hop also (re)sets SSO cookies, ssid rotating on every visit, so the Android build's
+      // encrypted cookie store and its Set-Cookie merge run against the mock too (desktop mock mode never reads them).
+      res.writeHead(302, {
+        Location: `https://playvalorant.com/opt_in#access_token=${SIGNIN_ACCESS}&scope=account+openid&iss=mock&id_token=mock-id-token&token_type=Bearer&session_state=x&expires_in=3600`,
+        'Set-Cookie': [`ssid=mock-ssid-${Date.now().toString(36)}; Path=/; HttpOnly`, 'tdid=mock-tdid; Path=/; HttpOnly'],
+      });
       res.end();
       return true;
     }

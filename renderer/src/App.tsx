@@ -26,6 +26,7 @@ import { HubScreen as HubScreenRaw } from './screens/Hub';
 import { LineupsScreen as LineupsScreenRaw } from './screens/Lineups';
 import { ReplaysScreen as ReplaysScreenRaw } from './screens/Replays';
 import { MasteryScreen as MasteryScreenRaw } from './screens/Mastery';
+import { Wordmark } from './components/Wordmark';
 
 // Game state arrives every few seconds. Only Live (and Settings' diagnostics) read it; every other
 // screen takes a few primitives, so memo keeps a state push from re-rendering a whole grid.
@@ -87,19 +88,6 @@ const PALETTE: PaletteNav[] = [
   { label: 'Network (store proxy)', hint: 'Settings', view: 'settings', sub: 'network' },
   { label: 'Performance (lightweight mode)', hint: 'Settings', view: 'settings', sub: 'performance' },
 ];
-
-function Wordmark() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex h-[22px] w-[22px] items-center justify-center rounded-[7px] bg-white text-black">
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" aria-hidden>
-          <path d="M18 18 6 6M17.5 7.5h-6M12.5 16.5h-6" />
-        </svg>
-      </span>
-      <span className="t-title text-[16px] tracking-[-0.02em] text-ink">SexyVal</span>
-    </div>
-  );
-}
 
 function ConnectionPill({ conn, onClick, warn }: { conn?: Connection; onClick: () => void; warn?: string }) {
   const status = conn?.status ?? 'connecting';

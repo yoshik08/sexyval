@@ -3,6 +3,7 @@
   "appName": "SexyVal",
   "webDir": "dist-mobile",
   "backgroundColor": "#000000",
+  "loggingBehavior": "none",
   "android": {
     "path": "android",
     "backgroundColor": "#000000",

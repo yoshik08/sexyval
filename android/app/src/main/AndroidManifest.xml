@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No Auto Backup: sign-in data must never reach a backup (CLAUDE.md rule 4). Revisited when the Keystore
-         account store lands (docs/android-port.md B3 RiotAuth, dataExtractionRules). -->
+    <!-- No Auto Backup: sign-in data must never reach a backup (CLAUDE.md rule 4). The SSO cookies are also sealed
+         with a Keystore key (SsoStore.kt), so a copied file is useless on another device. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -28,6 +28,14 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Riot's sign-in page (RiotNativePlugin.signIn). Not exported; config changes keep the page and its form. -->
+        <activity
+            android:name=".RiotSignInActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+            android:exported="false"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />

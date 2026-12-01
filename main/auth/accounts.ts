@@ -1,7 +1,7 @@
 import { BrowserWindow, session as electronSession } from 'electron';
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { AUTHORIZE_URL, normalizeRegion, parseAuthRedirect, type AuthRedirect } from '../../shared/connection';
+import { normalizeRegion, parseAuthRedirect, type AuthRedirect, type AuthUrls } from '../../shared/connection';
 import type { AccountInfo } from '../../shared/features';
 import { httpRequest } from '../riot/http';
 import type { SignInProvider } from '../riot/session';
@@ -36,19 +36,8 @@ interface Tokens {
   boot: string;
 }
 
-export interface AuthUrls {
-  authorize: string;
-  entitlements: string;
-  userinfo: string;
-  geo: string;
-}
-
-export const REAL_AUTH_URLS: AuthUrls = {
-  authorize: AUTHORIZE_URL,
-  entitlements: 'https://entitlements.auth.riotgames.com/api/token/v1',
-  userinfo: 'https://auth.riotgames.com/userinfo',
-  geo: 'https://riot-geo.pas.si.riotgames.com/pas/v1/product/valorant',
-};
+// The endpoints are shared with Android (shared/connection.ts); re-exported for main.ts and the tests.
+export { REAL_AUTH_URLS, type AuthUrls } from '../../shared/connection';
 
 const REAUTH_EVERY = 50 * 60 * 1000;
 /** After start, the active account is checked once this soon (instead of waiting the first 50 minutes). */

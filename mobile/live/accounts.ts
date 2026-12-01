@@ -1,0 +1,234 @@
+// Riot accounts on Android (docs/android-port.md B4). Riot's page runs in the RiotNative plugin, which also keeps
+// each account's SSO cookies, encrypted, out of JS. Tokens live in memory only (CLAUDE.md rule 4): every app start
+// mints fresh ones with a cookie-only re-auth, like desktop's silent re-auth and the yoshik.xyz/val Worker.
+// An account is never signed out on its own (rule 6): when Riot asks for a new login the account, its store and
+// its data stay, and the app offers "Sign in again".
+import { parseAuthRedirect, REAL_AUTH_URLS, type AuthUrls } from '../../shared/connection';
+import type { AccountInfo } from '../../shared/features';
+import { BROWSER_HEADERS, classifyAuthorize, completeSignIn, entitlementFor, redirectTarget } from '../../core/auth/signIn';
+import { pdBase } from '../../core/riot/headers';
+import type { Platform } from '../../core/platform';
+import { nativeCode, RiotNative } from '../plugins/riotNative';
+
+interface StoredAccount {
+  id: string;
+  puuid: string;
+  name?: string;
+  tag?: string;
+  region: string;
+  addedAt: number;
+  lastOkAt?: number;
+}
+
+export interface Tokens {
+  accessToken: string;
+  entitlement: string;
+  expiresAt: number;
+}
+
+/** Where sign-in and data requests go: Riot, or the PC's mock server in a debug build (`npm run mock:server`). */
+export interface RiotTargets {
+  auth: AuthUrls;
+  /** The origin Riot's sign-in cookies belong to. */
+  cookieUrl: string;
+  pd(region: string): string;
+  mock: string | null;
+}
+
+export function riotTargets(mock: string | null): RiotTargets {
+  if (!mock) return { auth: REAL_AUTH_URLS, cookieUrl: 'https://auth.riotgames.com/', pd: pdBase, mock: null };
+  const base = mock.replace(/\/+$/, '');
+  return {
+    auth: { authorize: `${base}/__auth/authorize`, entitlements: `${base}/__auth/entitlements`, userinfo: `${base}/__auth/userinfo`, geo: `${base}/__auth/geo` },
+    cookieUrl: `${base}/`,
+    pd: () => `${base}/pd`,
+    mock: base,
+  };
+}
+
+/** Riot's tokens last an hour; a new set is minted this long before they run out. */
+const REFRESH_BEFORE_MS = 10 * 60_000;
+const FILE = 'accounts.json';
+
+export const COPY = {
+  session: 'Riot asked for a new sign-in. Your account and its data are kept.',
+  network: 'Riot could not be reached. SexyVal tries again when you refresh.',
+  refused: 'Riot did not refresh the sign-in this time. SexyVal tries again when you refresh.',
+};
+
+function randomId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export class RiotAccounts {
+  private accounts: StoredAccount[] = [];
+  private activeId: string | null = null;
+  private tokens = new Map<string, Tokens>();
+  private status = new Map<string, AccountInfo['status']>();
+  private minting = new Map<string, Promise<Tokens | null>>();
+  /** Why the active account has no tokens right now (plain copy for the UI), or null. */
+  problem: string | null = null;
+  /** Bumped on every account change, so work started for one account never lands on another (rule 7). */
+  generation = 0;
+
+  /** `signInUa` is the S1 fallback knob (B10): 'chrome' drops the WebView marker from the sign-in page's UA. */
+  constructor(
+    private readonly platform: Platform,
+    readonly targets: RiotTargets,
+    private readonly onChange: () => void,
+    private readonly signInUa: 'default' | 'chrome' = 'default',
+  ) {}
+
+  async load(): Promise<void> {
+    const s = await this.platform.json.readJson<{ accounts?: StoredAccount[]; activeId?: string | null }>(FILE, {});
+    this.accounts = Array.isArray(s.accounts) ? s.accounts.filter((a) => a && typeof a.id === 'string' && typeof a.puuid === 'string' && typeof a.region === 'string') : [];
+    this.activeId = this.accounts.some((a) => a.id === s.activeId) ? s.activeId! : (this.accounts[0]?.id ?? null);
+  }
+
+  private save(): void {
+    void this.platform.json.writeJson(FILE, { accounts: this.accounts, activeId: this.activeId });
+  }
+
+  active(): StoredAccount | null {
+    return this.accounts.find((a) => a.id === this.activeId) ?? null;
+  }
+
+  label(a: StoredAccount | null = this.active()): string | undefined {
+    return a?.name ? `${a.name}#${a.tag ?? ''}` : undefined;
+  }
+
+  list(): AccountInfo[] {
+    return this.accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      tag: a.tag,
+      puuid: a.puuid,
+      region: a.region,
+      status: this.status.get(a.id) ?? 'pending',
+      active: a.id === this.activeId,
+      lastOkAt: a.lastOkAt,
+    }));
+  }
+
+  /**
+   * Opens Riot's page; resolves with the account, or null when the user closed the page. `replace` signs an existing
+   * account in again under the same id (its saved data stays).
+   */
+  async add(replace?: string): Promise<AccountInfo | null> {
+    const id = replace ?? randomId();
+    let redirect: string;
+    try {
+      ({ redirect } = await RiotNative.signIn({ url: this.targets.auth.authorize, cookieUrl: this.targets.cookieUrl, account: id, userAgent: this.signInUa }));
+    } catch (e) {
+      if (nativeCode(e) === 'cancelled') return null;
+      throw e;
+    }
+    const r = parseAuthRedirect(redirect);
+    if (!r) throw new Error('Riot did not finish the sign-in. Try again.');
+    let done;
+    try {
+      done = await completeSignIn(this.platform.http, this.targets.auth, r, this.platform.log);
+    } catch (e) {
+      if (!replace) await RiotNative.forget({ account: id }).catch(() => undefined);
+      throw e;
+    }
+    const previous = this.accounts.find((a) => a.id === id);
+    const region = done.region ?? previous?.region;
+    if (!region) {
+      if (!replace) await RiotNative.forget({ account: id }).catch(() => undefined);
+      throw new Error('Riot did not say which region the account plays on. Try again in a minute.');
+    }
+    const acct: StoredAccount = { id, puuid: done.puuid, name: done.name, tag: done.tag, region, addedAt: previous?.addedAt ?? Date.now(), lastOkAt: Date.now() };
+    // The same Riot account signed in twice keeps only the newest sign-in (desktop does the same).
+    for (const dupe of this.accounts.filter((a) => a.puuid === acct.puuid && a.id !== id)) await this.remove(dupe.id, false);
+    this.accounts = [...this.accounts.filter((a) => a.id !== id), acct];
+    this.activeId = id;
+    this.tokens.set(id, { accessToken: r.accessToken, entitlement: done.entitlement, expiresAt: Date.now() + r.expiresIn * 1000 });
+    this.status.set(id, 'ok');
+    this.problem = null;
+    this.generation++;
+    this.save();
+    this.platform.log.info(`signed in as ${this.label(acct) ?? '?'} (${region})`);
+    this.onChange();
+    return this.list().find((a) => a.id === id) ?? null;
+  }
+
+  async remove(id: string, notify = true): Promise<void> {
+    await RiotNative.forget({ account: id }).catch(() => undefined);
+    this.accounts = this.accounts.filter((a) => a.id !== id);
+    this.tokens.delete(id);
+    this.status.delete(id);
+    if (this.activeId === id) {
+      this.activeId = this.accounts[0]?.id ?? null;
+      this.problem = null;
+      this.generation++;
+    }
+    this.save();
+    if (notify) this.onChange();
+  }
+
+  switchTo(id: string): void {
+    if (id === this.activeId || !this.accounts.some((a) => a.id === id)) return;
+    this.activeId = id;
+    this.problem = null;
+    this.generation++;
+    this.save();
+    this.onChange();
+  }
+
+  /** Forget the active tokens (Riot answered 400/401 with them); the next call mints new ones. */
+  dropTokens(id: string): void {
+    this.tokens.delete(id);
+  }
+
+  /** Tokens for an account: the memory copy while it's young, else one cookie re-auth (shared by concurrent callers). */
+  tokensFor(id: string): Promise<Tokens | null> {
+    const t = this.tokens.get(id);
+    if (t && t.expiresAt - REFRESH_BEFORE_MS > Date.now()) return Promise.resolve(t);
+    let p = this.minting.get(id);
+    if (!p) {
+      p = this.reauth(id).finally(() => this.minting.delete(id));
+      this.minting.set(id, p);
+    }
+    return p;
+  }
+
+  private async reauth(id: string): Promise<Tokens | null> {
+    const fail = (status: AccountInfo['status'], why: string): null => {
+      this.status.set(id, status);
+      if (id === this.activeId) this.problem = why;
+      this.onChange();
+      return null;
+    };
+    this.status.set(id, 'recovering');
+    let res;
+    try {
+      res = await RiotNative.http({ url: this.targets.auth.authorize, headers: BROWSER_HEADERS, redirect: 'manual', cookiesFrom: id, timeoutMs: 15_000 });
+    } catch (e) {
+      this.platform.log.warn('re-auth: Riot unreachable', e);
+      return fail('offline', COPY.network);
+    }
+    const v = classifyAuthorize(res.status, res.headers.location);
+    this.platform.log.info(`re-auth ${v.kind}: ${v.kind === 'ok' ? redirectTarget(res.headers.location) : v.detail} (${res.sentCookies} cookies sent)`);
+    if (v.kind === 'session') return fail('error', COPY.session);
+    if (v.kind === 'network') return fail('offline', COPY.network);
+    if (v.kind === 'refused') return fail('error', COPY.refused);
+    let entitlement: string;
+    try {
+      entitlement = await entitlementFor(this.platform.http, this.targets.auth, v.accessToken);
+    } catch (e) {
+      this.platform.log.warn('re-auth: entitlement failed', e);
+      return fail('offline', COPY.network);
+    }
+    const t: Tokens = { accessToken: v.accessToken, entitlement, expiresAt: Date.now() + v.expiresIn * 1000 };
+    this.tokens.set(id, t);
+    this.status.set(id, 'ok');
+    const a = this.accounts.find((x) => x.id === id);
+    if (a) a.lastOkAt = Date.now();
+    if (id === this.activeId) this.problem = null;
+    this.save();
+    this.onChange();
+    return t;
+  }
+}

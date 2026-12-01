@@ -3,6 +3,7 @@ package xyz.yoshik.sexyval
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -24,6 +25,8 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        // App plugins register before the bridge starts (Capacitor reads them in BridgeActivity.onCreate).
+        registerPlugin(RiotNativePlugin::class.java)
         super.onCreate(savedInstanceState)
         // Light status and navigation bar icons over the black UI, whatever the system theme is.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -35,6 +38,10 @@ class MainActivity : BridgeActivity() {
         web.settings.textZoom = (resources.configuration.fontScale * 100).roundToInt().coerceIn(85, 130)
         bridge.setWebViewClient(SvWebViewClient(bridge, SvMedia(cacheDir)))
         onBackPressedDispatcher.addCallback(this, back)
+        // Riot's cookies live only in the encrypted store between sign-ins (docs/android-port.md B14). A sign-in cut
+        // short by a killed process could leave some in the WebView jar, so a fresh start empties it. Not on a
+        // re-creation: a sign-in may be finishing right then and still needs its cookies.
+        if (savedInstanceState == null) CookieManager.getInstance().removeAllCookies(null)
     }
 
     /** Back closes the newest web layer (sheet, then tab: renderer/src/shell/back.ts); with none left, Android's default runs. */

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <!-- Android CSP (docs/android-port.md B7): only the app's own files and the shell's /_sv/ media paths, all same origin. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self' https://valorant-api.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <!-- viewport-fit=cover: edge to edge; Capacitor's SystemBars hands the insets to CSS (--safe-area-inset-*). -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />

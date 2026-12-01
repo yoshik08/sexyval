@@ -127,3 +127,18 @@ export function parseAuthRedirect(url: string): AuthRedirect | null {
 
 export const AUTHORIZE_URL =
   'https://auth.riotgames.com/authorize?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in&client_id=play-valorant-web-prod&response_type=token%20id_token&nonce=1&scope=account%20openid';
+
+/** The Sign in with Riot endpoints (desktop and Android); mock mode points them at the mock server. */
+export interface AuthUrls {
+  authorize: string;
+  entitlements: string;
+  userinfo: string;
+  geo: string;
+}
+
+export const REAL_AUTH_URLS: AuthUrls = {
+  authorize: AUTHORIZE_URL,
+  entitlements: 'https://entitlements.auth.riotgames.com/api/token/v1',
+  userinfo: 'https://auth.riotgames.com/userinfo',
+  geo: 'https://riot-geo.pas.si.riotgames.com/pas/v1/product/valorant',
+};

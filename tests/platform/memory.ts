@@ -5,6 +5,8 @@ export interface MemoryPlatform extends Platform {
   files: Map<string, string>;
   /** Every HTTP request made, as "METHOD url". */
   requests: string[];
+  /** The same requests with their options (headers, body), for checking what was sent. */
+  calls: { url: string; opts?: HttpOptions }[];
   logs: string[];
 }
 
@@ -17,16 +19,19 @@ export function result(status: number, json: unknown, url = 'memory://'): HttpRe
 export function memoryPlatform(routes: Record<string, (opts?: HttpOptions) => HttpResult | Promise<HttpResult>> = {}): MemoryPlatform {
   const files = new Map<string, string>();
   const requests: string[] = [];
+  const calls: { url: string; opts?: HttpOptions }[] = [];
   const logs: string[] = [];
   const line = (level: string) => (...p: unknown[]) => void logs.push(`${level} ${p.map(String).join(' ')}`);
   return {
     kind: 'android',
     files,
     requests,
+    calls,
     logs,
     http: {
       async request(url, opts) {
         requests.push(`${opts?.method ?? 'GET'} ${url}`);
+        calls.push({ url, opts });
         const route = routes[url];
         return route ? route(opts) : result(404, undefined, url);
       },

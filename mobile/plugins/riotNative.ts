@@ -1,0 +1,41 @@
+// The RiotNative Capacitor plugin (android/.../RiotNativePlugin.kt): Riot's sign-in page, Riot HTTP without
+// CORS, and the encrypted per-account SSO cookie store. Cookie values never cross into JS.
+import { registerPlugin } from '@capacitor/core';
+
+export interface NativeHttpRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  /** Already encoded (JSON text for Riot). */
+  body?: string;
+  /** 'manual' hands a 3xx back as is (the cookie re-auth reads its Location). */
+  redirect?: 'follow' | 'manual';
+  timeoutMs?: number;
+  /** Attach this account's saved Riot cookies and merge Riot's Set-Cookie back (auth.riotgames.com only). */
+  cookiesFrom?: string;
+}
+
+export interface NativeHttpResponse {
+  status: number;
+  url: string;
+  /** Lower-case names. Set-Cookie is never included. */
+  headers: Record<string, string>;
+  body: string;
+  /** How many saved cookies went with a `cookiesFrom` request (0: the account has no saved sign-in). */
+  sentCookies: number;
+}
+
+export interface RiotNativePlugin {
+  /** Opens Riot's page. Rejects with code 'cancelled' when the user closes it. */
+  signIn(o: { url: string; cookieUrl: string; account: string; userAgent?: 'default' | 'chrome' }): Promise<{ redirect: string; cookies: number }>;
+  http(o: NativeHttpRequest): Promise<NativeHttpResponse>;
+  forget(o: { account: string }): Promise<void>;
+}
+
+export const RiotNative = registerPlugin<RiotNativePlugin>('RiotNative');
+
+/** The plugin rejects with `code` set: 'cancelled', 'network', 'bad_request', 'storage', 'error'. */
+export function nativeCode(e: unknown): string | undefined {
+  const c = (e as { code?: unknown })?.code;
+  return typeof c === 'string' ? c : undefined;
+}

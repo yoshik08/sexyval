@@ -31,3 +31,18 @@ describe('Android media rules match desktop', () => {
     expect(hostsOn(kotlin, /fun videoHostOk/)).toEqual(video);
   });
 });
+
+describe('Android sign-in rules match desktop', () => {
+  const riotWeb = read('../android/app/src/main/java/xyz/yoshik/sexyval/RiotWeb.kt');
+
+  it('keeps the same Riot SSO cookies (shared/valWeb.ts)', async () => {
+    const { RIOT_SSO_COOKIE_NAMES } = await import('../shared/valWeb');
+    const line = riotWeb.split('\n').find((l) => l.includes('SSO_COOKIE_NAMES = listOf('));
+    expect([...(line ?? '').matchAll(/"([a-z]+)"/g)].map((m) => m[1])).toEqual([...RIOT_SSO_COOKIE_NAMES]);
+  });
+
+  it('catches the same redirect host and path as parseAuthRedirect', () => {
+    expect(riotWeb).toContain('u.host.equals("playvalorant.com", true)');
+    expect(riotWeb).toContain('startsWith("/opt_in")');
+  });
+});
