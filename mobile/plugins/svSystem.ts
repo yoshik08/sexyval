@@ -10,4 +10,4 @@ export interface SvSystemPlugin {
   pickFile(o: { image?: boolean; maxBytes: number }): Promise<{ picked: boolean; name?: string; base64?: string }>;
 }
 
-export const SvSystem = registerPlugin<SvSystemPlugin>('SvSystem');
+export const SvSystem = registerPlugin<SvSystemPlugin>('SvSystem', { web: () => import('./svSystem.web').then((m) => new m.SvSystemWeb()) });

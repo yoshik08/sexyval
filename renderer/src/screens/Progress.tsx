@@ -80,7 +80,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
   if (!connected) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Progression" title="Missions & passes" /><ErrorNote>Needs tokens: start the Riot Client or sign in (Settings › Accounts). Valorant can stay closed.</ErrorNote></div>;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader
         label="Progression"
         title="Missions & passes"
@@ -103,7 +103,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
       {!p && loading && <Skeleton className="h-64" />}
       {p && (
         <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-5 m:grid-cols-1">
             <ContractCard c={p.battlepass} title="Battle pass" />
             {p.eventpass ? <ContractCard c={p.eventpass} title="Event pass" /> : <Panel className="p-5 text-sm text-muted">No event pass active.</Panel>}
           </div>
@@ -123,7 +123,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
             {p.weeklies.length ? p.weeklies.map((m) => <Mission key={m.id} m={m} />) : <div className="px-5 py-4 text-sm text-muted">No weekly missions active.</div>}
           </Panel>
 
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-5 m:grid-cols-1">
             <Panel>
               <div className="border-b border-line px-5 py-3 label">Queued weeklies (unlock later)</div>
               {p.queuedWeeklies.length ? (

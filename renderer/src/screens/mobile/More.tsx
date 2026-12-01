@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppState } from '../../../../shared/types';
 import type { AccountInfo } from '../../../../shared/features';
 import { api } from '../../lib/api';
-import { AppBar } from '../../components/mobile/AppBar';
 import { Btn, ErrorNote } from '../../components/kit';
 import { showToast } from '../../components/ui';
-import { DotsThree } from '../../lib/icons';
 
 const STATUS: Record<AccountInfo['status'], string> = {
   ok: 'Signed in',
@@ -17,11 +15,10 @@ const STATUS: Record<AccountInfo['status'], string> = {
 };
 
 /**
- * The More tab, first slice (docs/android-design.md C6 "More" and "Settings › Accounts"): the signed-in account with
- * Sign in again and Remove, the same `accounts:*` calls as desktop Settings. The other destinations follow in P2b.
+ * The account at the top of More (docs/android-design.md C6 "More" and "Settings › Accounts"): each signed-in
+ * account with Sign in again and Remove, the same `accounts:*` calls as desktop Settings.
  */
-export function MoreScreen({ state }: { state: AppState | null }) {
-  const title = useRef<HTMLHeadingElement>(null);
+export function AccountSection({ state }: { state: AppState | null }) {
   const [list, setList] = useState<AccountInfo[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,12 +47,7 @@ export function MoreScreen({ state }: { state: AppState | null }) {
   };
 
   return (
-    <div className="px-[var(--gutter)]">
-      <AppBar title="More" titleRef={title} />
-      <h1 ref={title} className="t-title text-page">
-        More
-      </h1>
-
+    <div>
       <h2 className="t-head mb-3 mt-7 text-lg">Account</h2>
       <div className="flex flex-col gap-2">
         {list.map((a) => (
@@ -91,11 +83,6 @@ export function MoreScreen({ state }: { state: AppState | null }) {
         </div>
       )}
 
-      <div className="mt-8 flex flex-col items-center rounded-[28px] bg-surface px-6 py-12 text-center ring-1 ring-inset ring-white/[0.06]">
-        <DotsThree size={36} weight="duotone" className="text-faint" />
-        <h2 className="t-head mt-4 text-lg">More is coming</h2>
-        <p className="text-pretty mt-1.5 max-w-sm text-sm text-muted">Missions, Mastery, Profiles, MMR, Party, Hub, Lineups, Replays and Settings will live here.</p>
-      </div>
     </div>
   );
 }

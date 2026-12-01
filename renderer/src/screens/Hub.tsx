@@ -76,7 +76,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
   const groups = PLATFORM_GROUPS.map((g) => ({ ...g, list: (data?.friends ?? []).filter((f) => (f.platform ?? (f.online ? 'client' : 'offline')) === g.key && match(f)).sort((a, b) => Number(watch.includes(b.puuid)) - Number(watch.includes(a.puuid))) }));
   const onlineCount = (data?.friends ?? []).filter((f) => f.online).length;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-4 xl:gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-4 xl:gap-5 m:grid-cols-1">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="field mr-2 h-8 w-48" />
@@ -291,7 +291,7 @@ export function HubScreen({ connected, riotClient, initialTab, onProfile }: { co
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader label="Hub" title="Hub" />
       <div className="mb-5">
         <TabBar

@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReplayListItem, ReplayView } from '../../../shared/features';
 import { frameAt, replayEvents, snapshots, type EventKind, type ReplayEvent, type ReplayKill } from '../../../shared/replay';
@@ -62,12 +63,16 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="flex items-start gap-3 rounded-2xl bg-white/[0.05] px-4 py-3 text-sm text-muted">
         <Info size={18} className="mt-0.5 shrink-0" />
         <div className="flex-1">
-          Valorant’s own replay files (.vrf) use Riot’s private format and only play inside the game. SexyVal redraws any match on the minimap instead, from Riot’s match data: where every player stood at each kill, plant and defuse.
+          {onPhone
+            ? 'Valorant’s own replay files live on your PC and only play inside the game. SexyVal redraws any recent match on the minimap instead, from Riot’s match data: where every player stood at each kill, plant and defuse.'
+            : 'Valorant’s own replay files (.vrf) use Riot’s private format and only play inside the game. SexyVal redraws any match on the minimap instead, from Riot’s match data: where every player stood at each kill, plant and defuse.'}
         </div>
         <div className="flex shrink-0 gap-2">
-          <Btn size="sm" tone="ghost" onClick={() => void act('replays:reveal')} title={data?.folder}>
-            <FolderOpen size={14} /> Replays folder
-          </Btn>
+          {!onPhone && (
+            <Btn size="sm" tone="ghost" onClick={() => void act('replays:reveal')} title={data?.folder}>
+              <FolderOpen size={14} /> Replays folder
+            </Btn>
+          )}
           <Btn size="sm" tone="ghost" onClick={() => void reload()} disabled={loading}>
             <ArrowClockwise size={14} weight="bold" />
           </Btn>
@@ -77,13 +82,16 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
       {!data && !error && <Skeleton className="h-64" />}
       {data && (
         <>
-          <Panel>
-            <div className="border-b border-line px-5 py-3 label">Saved on this PC · {files.length}</div>
-            {files.map((m) => (
-              <Row key={m.matchId} m={m} />
-            ))}
-            {!files.length && <div className="px-5 py-4 text-sm text-muted">{data.folderFound ? 'No replay files yet. Download one from a match in Valorant’s Career tab.' : 'Valorant hasn’t saved any replays on this PC.'}</div>}
-          </Panel>
+          {/* Replay files are on the PC: a phone lists recent matches only (docs/android-port.md B6). */}
+          {!onPhone && (
+            <Panel>
+              <div className="border-b border-line px-5 py-3 label">Saved on this PC · {files.length}</div>
+              {files.map((m) => (
+                <Row key={m.matchId} m={m} />
+              ))}
+              {!files.length && <div className="px-5 py-4 text-sm text-muted">{data.folderFound ? 'No replay files yet. Download one from a match in Valorant’s Career tab.' : 'Valorant hasn’t saved any replays on this PC.'}</div>}
+            </Panel>
+          )}
           {rest.length > 0 && (
             <Panel>
               <div className="border-b border-line px-5 py-3 label">Recent matches · {rest.length}</div>
@@ -525,7 +533,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
 export function ReplaysScreen({ connected }: { connected: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1400px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       {!open && <PageHeader title="Replays" right={<FilmStrip size={22} className="text-faint" />} />}
       {!connected && !open ? <ErrorNote>Needs tokens: start the Riot Client or sign in. Replays are rebuilt from Riot’s match data.</ErrorNote> : open ? <Viewer key={open} id={open} onBack={() => setOpen(null)} /> : <ReplayList onOpen={setOpen} />}
     </div>

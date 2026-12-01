@@ -26,7 +26,15 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
   installPlatform(androidPlatform(undefined, () => undefined, o.appVersion));
 
   const listeners = new Map<string, Set<(v: any) => void>>();
-  const emit = (event: string, v: unknown) => listeners.get(event)?.forEach((cb) => cb(v));
+  // Like Electron's IPC (and a Web Worker's postMessage): the UI gets a copy, never the core's live objects. React
+  // needs that too: the game loop updates its state object in place.
+  const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+  const emit = (event: string, v: unknown) => {
+    const set = listeners.get(event);
+    if (!set?.size) return;
+    const c = copy(v);
+    set.forEach((cb) => cb(c));
+  };
   const on = <T>(event: string, cb: (v: T) => void) => {
     let set = listeners.get(event);
     if (!set) listeners.set(event, (set = new Set()));
@@ -119,7 +127,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     const a = await ready;
     if (!Object.prototype.hasOwnProperty.call(a.rpc, method)) throw new Error(`${method} is not on Android`);
     try {
-      return await a.rpc[method](...args);
+      return copy(await a.rpc[method](...args));
     } catch (e) {
       log.warn(`rpc ${method} failed`, e);
       throw e;
@@ -127,16 +135,16 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
   };
 
   return {
-    getState: async () => (await ready).channels['state:get']() as AppState,
+    getState: async () => copy((await ready).channels['state:get']() as AppState),
     onState: (cb) => on('state', cb),
     onToast: (cb) => on('toast', cb),
     onNav: (cb) => on('nav', cb),
-    getShop: async () => (await ready).channels['shop:get']() as ShopView,
-    refreshShop: async () => (await ready).channels['shop:refresh']() as Promise<ShopView>,
+    getShop: async () => copy((await ready).channels['shop:get']() as ShopView),
+    refreshShop: async () => copy(await ((await ready).channels['shop:refresh']() as Promise<ShopView>)),
     onShop: (cb) => on('shop', cb),
-    getSettings: async () => (await ready).channels['settings:get']() as Settings,
-    setSettings: async (patch) => (await ready).channels['settings:set'](patch) as Settings,
-    getDebug: async () => (await ready).channels['debug:get'](),
+    getSettings: async () => copy((await ready).channels['settings:get']() as Settings),
+    setSettings: async (patch) => copy((await ready).channels['settings:set'](copy(patch)) as Settings),
+    getDebug: async () => copy((await ready).channels['debug:get']()),
     isMock: async () => mock != null,
     // The mock server's own control URL (debug builds only).
     mockSetPhase: async (p: Phase | 'auto' | 'offline' | 'noval') => {

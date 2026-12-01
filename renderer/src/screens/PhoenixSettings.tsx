@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useRef, useState } from 'react';
 import type { NetworkStatus, PerfStatus } from '../../../shared/features';
 import type { Settings } from '../../../shared/types';
@@ -36,6 +37,13 @@ export function NetworkTab() {
   const parsed = url.trim() ? parseProxy(url) : null;
   const saveUrl = () => (parsed?.ok || !url.trim() ? saveSettings({ proxyUrl: url.trim() }) : showToast(parsed && !parsed.ok ? parsed.error : 'Invalid', 'error'));
   const warpProxy = st?.warp.mode?.toLowerCase() === 'proxy';
+  // A phone has no WARP client and no local proxy route yet (docs/android-port.md B6, P5): only the web store.
+  if (onPhone)
+    return (
+      <div className="flex flex-col gap-6">
+        <ValWebPanel />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-6">
       <Panel className="divide-y divide-white/[0.06] px-6">
@@ -452,7 +460,7 @@ export function PerformanceTab() {
           />
         </Row>
         {st && (
-          <div className="grid grid-cols-4 gap-6 py-4 text-sm">
+          <div className="grid grid-cols-4 gap-6 py-4 text-sm m:grid-cols-2">
             {[
               ['Now', st.active ? 'Lightweight' : 'Normal'],
               ['Valorant', st.valorantRunning ? 'Running' : 'Not running'],

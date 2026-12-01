@@ -300,7 +300,7 @@ export function ShopCalendar({ myPuuid }: { myPuuid?: string }) {
       )}
       {q.trim().length >= 2 && !matches.length && <p className="text-xs text-faint">No captured shop had a skin matching “{q.trim()}”.</p>}
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-4 m:grid-cols-2">
         {[
           ['Days captured', String(stats.captured)],
           ['Most repeated', topSkin ? `${topSkin.name} · ${stats.mostRepeated!.count}×` : '–'],

@@ -147,7 +147,7 @@ function SessionStrip({ profile }: { profile: ProfileView }) {
     </div>
   );
   return (
-    <Panel className="grid grid-cols-4 gap-6 px-6 py-4">
+    <Panel className="grid grid-cols-4 gap-6 px-6 py-4 m:grid-cols-2">
       <Item k="Today (ranked)" v={today.length ? `${net > 0 ? '+' : ''}${net} RR` : '—'} tone={net > 0 ? 'text-win' : net < 0 ? 'text-loss' : undefined} sub={today.length ? `${w}W ${l}L · ${today.length} game${today.length === 1 ? '' : 's'}` : 'No ranked games yet today'} />
       <Item k="To next rank" v={toNext != null ? `${toNext} RR` : tier >= 24 ? 'Immortal+' : '—'} sub={tier >= 24 ? 'Leaderboard RR has no next rank' : profile.rank?.name} />
       <Item k="Wins needed" v={winsNeeded != null ? `~${winsNeeded}` : '—'} sub={avgWin ? `at your +${Math.round(avgWin)} average win` : undefined} />
@@ -234,7 +234,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
   if (!connected) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Profiles" title="Profiles & history" /><ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote></div>;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader
         label="Profiles"
         title="Profiles & history"
@@ -246,7 +246,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               void load(query.trim());
             }}
           >
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name#TAG" className="field w-44 xl:w-56" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name#TAG" className="field w-44 xl:w-56 m:w-0 m:min-w-0 m:flex-1" />
             <Btn type="submit" disabled={loading}>Look up</Btn>
             {myPuuid && <Btn onClick={() => void load(myPuuid)}>Me</Btn>}
           </form>
@@ -289,7 +289,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
 
           <SessionStrip profile={profile} />
 
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-5 m:grid-cols-1">
             <Panel className="p-5">
               <div className="label mb-2">Rank rating over time</div>
               <LineChart
@@ -349,7 +349,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               {!rows.length && <div className="px-5 py-6 text-sm text-muted">No matches for this filter.</div>}
             </Panel>
           ) : (
-            <div className="grid grid-cols-2 gap-5">
+            <div className="grid grid-cols-2 gap-5 m:grid-cols-1">
               <Panel className="p-5">
                 <div className="label mb-3">Win rate by agent</div>
                 <HBars rows={stats.byAgent.slice(0, 8).map((g) => ({ key: g.key, label: g.name, value: g.winRate, sub: `${g.games} game${g.games === 1 ? '' : 's'} · ${g.kd} K/D`, icon: g.icon ? <Img src={g.icon} alt="" className="h-5 w-5 rounded-sm" /> : undefined }))} />

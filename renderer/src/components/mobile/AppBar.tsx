@@ -7,7 +7,7 @@ import { useScrollState } from '../../shell/scroll';
  * has scrolled under the bar, the bar's material fades in with a compact copy of the title. Actions stay on the
  * right the whole time. Sits under the status bar (edge to edge), so it pads by the top inset.
  */
-export function AppBar({ title, titleRef, actions }: { title: string; titleRef: RefObject<HTMLElement>; actions?: ReactNode }) {
+export function AppBar({ title, titleRef, actions, leading }: { title: string; titleRef: RefObject<HTMLElement | null>; actions?: ReactNode; leading?: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   const collapsed = useScrollState(() => {
     const t = titleRef.current?.getBoundingClientRect();
@@ -18,9 +18,12 @@ export function AppBar({ title, titleRef, actions }: { title: string; titleRef: 
     <div ref={bar} className="sticky top-0 z-30 -mx-[var(--gutter)] px-[var(--gutter)] pt-[var(--sat)]">
       <div aria-hidden className={cx('material-thick absolute inset-0 transition-opacity duration-[240ms] ease-out', collapsed ? 'opacity-100' : 'opacity-0')} />
       <div className="relative flex h-[var(--appbar-h)] items-center justify-between gap-3">
-        <span aria-hidden={!collapsed} className={cx('t-head min-w-0 truncate text-md text-ink transition-opacity duration-[240ms] ease-out', collapsed ? 'opacity-100' : 'opacity-0')}>
-          {title}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          {leading}
+          <span aria-hidden={!collapsed} className={cx('t-head min-w-0 truncate text-md text-ink transition-opacity duration-[240ms] ease-out', collapsed ? 'opacity-100' : 'opacity-0')}>
+            {title}
+          </span>
+        </div>
         <div className="flex shrink-0 items-center gap-2">{actions}</div>
       </div>
     </div>

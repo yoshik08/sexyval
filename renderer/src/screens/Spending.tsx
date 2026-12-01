@@ -147,7 +147,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-4 m:grid-cols-2">
         <Stat
           label="Spent on VP"
           value={fromPurchases ? fmtMoney(sum.spent, currency) : '—'}
@@ -212,7 +212,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-5 m:grid-cols-1">
         <Panel>
           <div className="flex items-center justify-between border-b border-line px-5 py-3">
             <span className="label">Purchases · {s.purchases.length}</span>

@@ -41,9 +41,9 @@ void _ch; // (kept imported so a rename in shared/valWeb.ts surfaces here too)
  * desktop → Worker channel). The public *page* lives at this URL too, and at yoshik.xyz/val once the proxy
  * route is deployed. Overridable for tests / a future custom domain.
  */
-const BASE = config('SEXYVAL_VAL_BASE') || 'https://sexyval-val.weirdaxf.workers.dev';
+const base = () => config('SEXYVAL_VAL_BASE') || 'https://sexyval-val.weirdaxf.workers.dev';
 /** What the user opens on their phone (the proxy route in front of the same Worker). */
-const PAGE = config('SEXYVAL_VAL_PAGE') || 'https://yoshik.xyz/val';
+const page = () => config('SEXYVAL_VAL_PAGE') || 'https://yoshik.xyz/val';
 /** How often the open Add device window is checked for "phone added". */
 const DEVICE_POLL_MS = 2500;
 /** Don't re-upload the key more than this often on repeated account-switch events. */
@@ -314,7 +314,7 @@ export class ValWebSync {
       return this.d.onChange();
     }
     const q = `puuid=${encodeURIComponent(s.puuid)}&riotId=${encodeURIComponent(dev.riotId)}`;
-    const res = await httpRequest(`${BASE}/api/device?${q}`, { headers: { Authorization: `Bearer ${s.uploadSecret}` }, timeoutMs: 8000 }).catch(() => null);
+    const res = await httpRequest(`${base()}/api/device?${q}`, { headers: { Authorization: `Bearer ${s.uploadSecret}` }, timeoutMs: 8000 }).catch(() => null);
     if (!res || res.status !== 200 || this.device !== dev) return; // network hiccup: try again next tick
     const w = res.json as DeviceWindowStatus;
     if (w.claimedAt) {
@@ -487,7 +487,7 @@ export class ValWebSync {
 
   /** Direct HTTPS to the Worker. Never routed through the store proxy / WARP; never logs the body. */
   private post(path: string, body: unknown, bearer?: string) {
-    return httpRequest(`${BASE}${path}`, {
+    return httpRequest(`${base()}${path}`, {
       method: 'POST',
       headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
       body,
@@ -497,7 +497,7 @@ export class ValWebSync {
 }
 
 export function publicUrl(): string {
-  return PAGE;
+  return page();
 }
 
 function httpMsg(prefix: string, res: { status: number; json: any }): string {

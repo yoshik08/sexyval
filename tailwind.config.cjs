@@ -66,5 +66,9 @@ module.exports = {
       transitionDuration: { 120: '120ms', 180: '180ms', 240: '240ms', 320: '320ms' },
     },
   },
-  plugins: [],
+  plugins: [
+    // `m:` applies only inside the Android shell (html.m-shell, set by mobile/install.ts): phone layouts for the
+    // shared screens without changing a single desktop class (docs/android-design.md C4).
+    ({ addVariant }) => addVariant('m', 'html.m-shell &'),
+  ],
 };

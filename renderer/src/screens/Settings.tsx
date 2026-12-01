@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AppState, DebugDump, Settings, UpdateStatus } from '../../../shared/types';
 import type { AccountInfo, OffersStatus } from '../../../shared/features';
@@ -13,7 +14,7 @@ import { NetworkTab, PerformanceTab } from './PhoenixSettings';
 import { PlayerName } from '../components/PlayerName';
 
 type Tab = 'general' | 'accounts' | 'data' | 'network' | 'performance' | 'stretch' | 'boost' | 'debug';
-const TABS: [Tab, ReactNode][] = [
+const ALL_TABS: [Tab, ReactNode][] = [
   ['general', 'General'],
   ['accounts', 'Accounts'],
   ['data', 'Data & Recovery'],
@@ -28,12 +29,14 @@ const TABS: [Tab, ReactNode][] = [
   ['boost', 'Boost'],
   ['debug', 'Diagnostics'],
 ];
+/** Performance, Stretch and Boost are about the Windows PC and the game on it: not on a phone. */
+const TABS = ALL_TABS.filter(([t]) => !onPhone || !['performance', 'stretch', 'boost'].includes(t));
 
 export function SettingsScreen({ state, initialTab }: { state: AppState | null; initialTab: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   useEffect(() => setTab(initialTab), [initialTab]);
   return (
-    <div className="mx-auto max-w-[1100px] px-6 xl:px-10 pb-20 pt-6">
+    <div className="mx-auto max-w-[1100px] px-6 xl:px-10 pb-20 pt-6 m:px-4 m:pt-2">
       <PageHeader title="Settings" />
       <Segmented value={tab} options={TABS} onChange={setTab} className="mb-8" />
       {tab === 'general' && <General state={state} />}
@@ -60,7 +63,7 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-8 py-3.5">
+    <div className="flex items-center justify-between gap-8 py-3.5 m:gap-4">
       <div className="min-w-0">
         <div className="text-base text-ink">{title}</div>
         {hint && <div className="mt-0.5 text-sm text-muted">{hint}</div>}
@@ -160,6 +163,8 @@ function General({ state }: { state: AppState | null }) {
   const [displayMode, setDisplayMode] = useState<string | null>(null);
   useEffect(() => {
     void api.isMock().then(setMock);
+    // The overlay and the video cache are desktop pieces (a phone has neither).
+    if (onPhone) return;
     void api.rpc<{ id: number; label: string }[]>('overlay:displays').then(setDisplays);
     void api.rpc<string | null>('overlay:displayMode').then(setDisplayMode);
     refreshCache();
@@ -169,16 +174,22 @@ function General({ state }: { state: AppState | null }) {
   if (!s) return null;
   const limit = s.videoCacheMaxMb * 1024 * 1024;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-10">
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-10 m:grid-cols-1 m:gap-y-8">
       <Group title="App">
-        <Toggle checked={s.launchAtStartup} onChange={(v) => set({ launchAtStartup: v })} label="Launch at startup" hint="Start SexyVal when you sign in to Windows (installed build only)." />
-        <Toggle checked={s.closeToTray} onChange={(v) => set({ closeToTray: v })} label="Close to tray" hint="Closing the window keeps SexyVal running in the tray." />
-        <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label="Windows notifications" hint="A skin on your watchlist shows up in your store, or a session expires." />
+        {!onPhone && (
+          <>
+            <Toggle checked={s.launchAtStartup} onChange={(v) => set({ launchAtStartup: v })} label="Launch at startup" hint="Start SexyVal when you sign in to Windows (installed build only)." />
+            <Toggle checked={s.closeToTray} onChange={(v) => set({ closeToTray: v })} label="Close to tray" hint="Closing the window keeps SexyVal running in the tray." />
+          </>
+        )}
+        <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label={onPhone ? 'Notifications' : 'Windows notifications'} hint="A skin on your watchlist shows up in your store, or a session expires." />
       </Group>
 
-      <Updates s={s} set={set} />
+      {!onPhone && <Updates s={s} set={set} />}
 
 
+      {/* An always-on-top window over the PC game: the phone gets notifications instead (P4). */}
+      {!onPhone && (
       <Group title="Agent select overlay" note="A small always-on-top window, nothing more: no injection, no memory reading, no screen capture. It never takes focus and clicks pass through it. It shows only the map and your starting side, only during agent select.">
         {displayMode === 'fullscreen' && s.overlayEnabled && (
           <div data-fullscreen-note className="flex items-start gap-2.5 py-3.5 text-sm">
@@ -223,10 +234,14 @@ function General({ state }: { state: AppState | null }) {
           </Row>
         )}
       </Group>
+      )}
 
       <Group title="Skin videos" note="Videos are 1080p and range from about 3 to 150 MB. They stream while you watch; caching keeps the ones you play so they start instantly next time.">
-        <Toggle checked={s.hoverPreviews} onChange={(v) => set({ hoverPreviews: v })} label="Hover previews" hint="Rest the pointer on a skin for a moment to see a short muted clip." />
         <Toggle checked={s.soundOn} onChange={(v) => set({ soundOn: v })} label="Play with sound" hint="Skin videos in the detail view start with their weapon audio." />
+        {/* Hover previews and the video cache are desktop features. */}
+        {!onPhone && (
+          <>
+        <Toggle checked={s.hoverPreviews} onChange={(v) => set({ hoverPreviews: v })} label="Hover previews" hint="Rest the pointer on a skin for a moment to see a short muted clip." />
         <Toggle checked={s.cacheVideos} onChange={(v) => set({ cacheVideos: v })} label="Keep watched videos on this PC" hint="Only videos you open are kept, never hover previews." />
         <Row title="Cache limit" hint="The least recently watched videos are removed first.">
           <Select value={String(s.videoCacheMaxMb)} onChange={(v) => set({ videoCacheMaxMb: Number(v) })} options={CACHE_SIZES} align="right" width={150} />
@@ -249,6 +264,8 @@ function General({ state }: { state: AppState | null }) {
             </Btn>
           </div>
         </div>
+          </>
+        )}
       </Group>
 
       <Group title="Live and history">
@@ -313,7 +330,7 @@ function General({ state }: { state: AppState | null }) {
         </Group>
       )}
 
-      <p className="text-pretty col-span-2 max-w-3xl px-1 text-xs text-faint">
+      <p className="text-pretty col-span-2 max-w-3xl m:col-span-1 px-1 text-xs text-faint">
         Personal, unofficial tool. Not affiliated with Riot Games. The only overlay is the optional agent-select pill with the map and your starting side (a plain always-on-top window). No agent locking, no gameplay automation: party, queue and loadout changes only happen when you press a button. Tokens stay in memory in the main process.
       </p>
     </div>
@@ -557,7 +574,7 @@ function Debug() {
           )}
         </div>
       </Panel>
-      <div className="grid grid-cols-[210px_1fr] gap-6">
+      <div className="grid grid-cols-[210px_1fr] gap-6 m:grid-cols-1 m:gap-3">
         <Panel className="max-h-[520px] overflow-y-auto p-2">
           {keys.length ? (
             keys.map((k) => (

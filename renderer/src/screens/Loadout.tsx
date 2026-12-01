@@ -203,7 +203,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
 
   if (!connected)
     return (
-      <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-16 pt-6">
+      <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
         <PageHeader title="Loadout" />
         <Note>Your loadout needs tokens: start the Riot Client or sign in. Valorant can stay closed.</Note>
       </div>
@@ -241,7 +241,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
   const selLevel = selSkin ? levelIndex(selSkin, gun?.skinLevelId) : 0;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-6 xl:px-10 pb-32 pt-6">
+    <div className="mx-auto max-w-[1280px] px-6 xl:px-10 pb-32 pt-6 m:px-4 m:pt-2">
       <PageHeader
         title="Loadout"
         right={
@@ -253,19 +253,19 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
       {error && <ErrorNote>{error}</ErrorNote>}
       {server?.status === 'error' && <ErrorNote>{server.error}</ErrorNote>}
       {!draft && loading && (
-        <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] gap-6 xl:gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] gap-6 xl:gap-8 m:grid-cols-1">
           <Skeleton className="h-[520px] rounded-[28px]" />
           <Skeleton className="h-[520px] rounded-[28px]" />
         </div>
       )}
 
       {draft && (
-        <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] items-start gap-6 xl:gap-9">
+        <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] items-start gap-6 xl:gap-9 m:grid-cols-1">
           <div className="flex flex-col gap-10">
             {byGroup.map((g) => (
               <section key={g.label}>
                 <h2 className="t-head mb-3.5 text-md text-muted">{g.label}</h2>
-                <div className="grid grid-cols-3 gap-3 xl:gap-4">
+                <div className="grid grid-cols-3 gap-3 xl:gap-4 m:grid-cols-2">
                   {g.weapons.map((w) => {
                     const gn = gunOf(w.id);
                     const s = gn ? skinById.get(gn.skinId) : undefined;

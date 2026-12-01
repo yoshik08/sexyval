@@ -115,7 +115,7 @@ export function HistoryInsights() {
           <section>
             <h3 className="t-head mb-2 px-1 text-sm text-ink">Insights</h3>
             {v.insights.insights.length ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 m:grid-cols-1">
                 {v.insights.insights.map((i) => (
                   <Panel key={i.id} className="p-5">
                     <div className="flex items-center gap-2 text-2xs text-faint">

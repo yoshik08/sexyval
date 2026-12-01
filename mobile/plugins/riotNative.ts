@@ -36,7 +36,7 @@ export interface RiotNativePlugin {
   ssoCookies(o: { account: string }): Promise<{ cookies: { name: string; value: string }[] }>;
 }
 
-export const RiotNative = registerPlugin<RiotNativePlugin>('RiotNative');
+export const RiotNative = registerPlugin<RiotNativePlugin>('RiotNative', { web: () => import('./riotNative.web').then((m) => new m.RiotNativeWeb()) });
 
 /** The plugin rejects with `code` set: 'cancelled', 'network', 'bad_request', 'storage', 'error'. */
 export function nativeCode(e: unknown): string | undefined {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 // Android web build (docs/android-port.md B7): its own entry in mobile/, output in dist-mobile/ for Capacitor.
 // The desktop's vite.config.ts (Electron renderer, chrome128 target) is untouched.
-import { defineConfig, type Connect, type Plugin } from 'vite';
+import { defineConfig, type Connect, type Plugin, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -71,6 +71,27 @@ function svMediaDev(): Plugin {
   };
 }
 
+// The browser build against the PC's mock server (`?mock=http://127.0.0.1:5199`, mobile/plugins/*.web.ts):
+// same origin, so no CORS. A redirect comes back as 200 + x-sv-location, which the page can read (the
+// sign-in and the cookie re-auth need the Location the native plugin would hand over).
+const mockProxy: Record<string, ProxyOptions> = {
+  '/mock': {
+    target: `http://127.0.0.1:${process.env.SV_MOCK_PORT ?? '5199'}`,
+    rewrite: (p) => p.replace(/^\/mock/, ''),
+    configure: (proxy) => {
+      proxy.on('proxyRes', (res) => {
+        const loc = res.headers.location;
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && loc) {
+          res.headers['x-sv-location'] = loc;
+          res.headers['x-sv-status'] = String(res.statusCode);
+          delete res.headers.location;
+          res.statusCode = 200;
+        }
+      });
+    },
+  },
+};
+
 /** The APK's own versionName (android/app/build.gradle), so the app reports the version Android shows. */
 function apkVersion(): string {
   const gradle = readFileSync(resolve(__dirname, 'android/app/build.gradle'), 'utf8');
@@ -84,7 +105,9 @@ export default defineConfig({
   plugins: [react(), svMediaDev()],
   // The folder to find postcss.config.cjs in (the repo root, not mobile/): same Tailwind config as desktop.
   css: { postcss: __dirname },
-  server: { fs: { allow: [__dirname] } },
+  server: { fs: { allow: [__dirname] }, proxy: mockProxy },
+  // The production build in a desktop browser (the page's CSP blocks dev-mode style tags), same mock proxy.
+  preview: { proxy: mockProxy },
   build: {
     outDir: resolve(__dirname, 'dist-mobile'),
     emptyOutDir: true,

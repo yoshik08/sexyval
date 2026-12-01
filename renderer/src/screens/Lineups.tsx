@@ -282,7 +282,7 @@ function MyLineups() {
   };
   const sel = 'field';
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_clamp(290px,28vw,360px)] gap-4 xl:gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)_clamp(290px,28vw,360px)] gap-4 xl:gap-5 m:grid-cols-1">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <select className={sel} value={filter.agentId ?? ''} onChange={(e) => setFilter({ ...filter, agentId: e.target.value || undefined })}>
@@ -359,7 +359,7 @@ export function LineupsScreen({ initialTab }: { initialTab?: Tab }) {
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
   return (
-    <div className="mx-auto max-w-[1280px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1280px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader title="Lineups" right={<Segmented<Tab> value={tab} onChange={setTab} options={[['library', 'Library'], ['mine', 'My lineups']]} />} />
       {tab === 'library' ? <Library /> : <MyLineups />}
     </div>

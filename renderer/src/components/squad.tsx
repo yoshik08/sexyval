@@ -78,7 +78,7 @@ export function StackTiles({ team, livePenalty }: { team: TeamSummary; livePenal
         <h2 className="t-head text-lg text-ink">How you queue</h2>
         <span className="text-xs text-faint">Last {team.window} competitive matches this act</span>
       </div>
-      <div className={cx('grid gap-3', shown.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
+      <div className={cx('grid gap-3 m:!grid-cols-2', shown.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
         {shown.map((s) => (
           <StackTile key={String(s.stack)} s={s} best={s === best} five={team.stackPenalty.five} />
         ))}
@@ -181,8 +181,8 @@ function SharedGames({ r }: { r: SquadRowView }) {
     return bits.join(' · ') || '–';
   };
   return (
-    <div className="mt-4 overflow-hidden rounded-2xl bg-white/[0.03]">
-      <div className="grid grid-cols-[60px_minmax(0,1fr)_86px_64px_64px_96px_minmax(0,1.3fr)] gap-3 border-b border-line px-4 py-2 text-2xs text-faint">
+    <div className="mt-4 overflow-hidden rounded-2xl bg-white/[0.03] m:overflow-x-auto">
+      <div className="grid grid-cols-[60px_minmax(0,1fr)_86px_64px_64px_96px_minmax(0,1.3fr)] gap-3 m:min-w-[640px] border-b border-line px-4 py-2 text-2xs text-faint">
         <span>Date</span>
         <span>Map</span>
         <span>Result</span>
@@ -192,7 +192,7 @@ function SharedGames({ r }: { r: SquadRowView }) {
         <span title="Top and bottom ACS on your team">Frags</span>
       </div>
       {r.shared.map((g) => (
-        <div key={g.matchId} className="grid grid-cols-[60px_minmax(0,1fr)_86px_64px_64px_96px_minmax(0,1.3fr)] items-center gap-3 border-b border-line px-4 py-1.5 text-xs last:border-b-0">
+        <div key={g.matchId} className="grid grid-cols-[60px_minmax(0,1fr)_86px_64px_64px_96px_minmax(0,1.3fr)] items-center gap-3 m:min-w-[640px] border-b border-line px-4 py-1.5 text-xs last:border-b-0">
           <span className="num text-muted">{when(g.startTime)}</span>
           <span className="flex min-w-0 items-center gap-2">
             {g.agentIcon && <Img src={g.agentIcon} alt="" className="h-5 w-5 shrink-0 rounded-md bg-white/5" />}
@@ -272,7 +272,7 @@ function SquadCard({ r, youTier }: { r: SquadRowView; youTier: number }) {
             </div>
           )}
           {r.eligible && (
-            <div className="mt-4 grid grid-cols-3 gap-6">
+            <div className="mt-4 grid grid-cols-3 gap-6 m:grid-cols-2">
               <Metric label="Adjusted impact" value={r.beta != null ? `${signed(r.beta, 1)} RR/game` : '–'} hint="Ridge regression over your window: your RR per game with them, other premades, 5-stacks and lobby difficulty held fixed (our own estimate).">
                 <Diverging value={r.beta} />
               </Metric>

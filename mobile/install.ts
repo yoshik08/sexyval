@@ -23,10 +23,13 @@ function dev(key: string): string | null {
   }
 }
 
-const demo = !Capacitor.isNativePlatform() || dev('sv:dev:demo') === '1';
+// A desktop browser runs the full app only against the mock server (`?mock=http://127.0.0.1:5199`); else the demo.
+const urlMock = new URLSearchParams(location.search).get('mock');
+const mockServer = urlMock ?? dev('sv:dev:mock');
+const demo = dev('sv:dev:demo') === '1' || (!Capacitor.isNativePlatform() && !mockServer);
 window.sexyval = demo
   ? createMockBridge()
-  : createAndroidBridge({ mockServer: dev('sv:dev:mock'), signInUa: dev('sv:dev:ua') === 'chrome' ? 'chrome' : 'default', appVersion: __APP_VERSION__ });
+  : createAndroidBridge({ mockServer, signInUa: dev('sv:dev:ua') === 'chrome' ? 'chrome' : 'default', appVersion: __APP_VERSION__ });
 setMediaBase(MEDIA);
 // Scopes the Android-only CSS (renderer/src/styles.css, "Android shell").
 document.documentElement.classList.add('m-shell');

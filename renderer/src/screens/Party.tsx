@@ -29,7 +29,7 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
   const me = p?.members.find((m) => m.isMe);
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader label="Party" title="Party & matchmaking" right={<Untested what="Party endpoints are from valapidocs; not run against the live game" />} />
       {!connected && <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>}
       {connected && !valorant && <Note>Valorant is closed. Riot’s party service only tracks players who are online in Valorant, so there’s nothing to manage until the game is open.</Note>}
@@ -38,7 +38,7 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
       {connected && valorant && !p && loading && <Skeleton className="h-64" />}
       {p?.status === 'none' && valorant && <Note>{p.error ?? 'No party found.'}</Note>}
       {p?.status === 'ready' && (
-        <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-4 xl:gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-4 xl:gap-5 m:grid-cols-1">
           <div className="flex flex-col gap-5">
             <Panel className="p-5">
               <div className="flex flex-wrap items-end gap-4">
@@ -92,8 +92,8 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
                     <div className="truncate text-xs text-muted">Level {m.level ?? '–'} · best ping {m.pings.length ? `${Math.min(...m.pings.map((x) => x.ping))} ms` : '–'}</div>
                   </div>
                   <span className="shrink-0"><RankBadge rank={m.rank} /></span>
-                  <span className={cx('w-16 shrink-0 text-right font-display text-xs font-semibold uppercase tracking-label', m.isReady ? 'text-win' : 'text-faint')}>{m.isReady ? 'Ready' : 'Not ready'}</span>
-                  {p.isOwner && !m.isMe && <Btn tone="danger" onClick={() => void run('kick', m.puuid)} disabled={!!busy}>Kick</Btn>}
+                  <span className={cx('w-16 shrink-0 text-right font-display text-xs font-semibold uppercase tracking-label m:w-auto', m.isReady ? 'text-win' : 'text-faint')}>{m.isReady ? 'Ready' : 'Not ready'}</span>
+                  {p.isOwner && !m.isMe && <Btn tone="danger" size="sm" onClick={() => void run('kick', m.puuid)} disabled={!!busy}>Kick</Btn>}
                 </div>
               ))}
               <div className="flex justify-end px-5 py-3">

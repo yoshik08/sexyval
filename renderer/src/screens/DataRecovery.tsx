@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useState } from 'react';
 import type { VaultStatus } from '../../../shared/features';
 import { ago, cx, fmtBytes } from '../lib/format';
@@ -48,12 +49,14 @@ export function DataRecoveryTab() {
             <Btn size="sm" disabled={busy} onClick={() => run(async () => { const r = await act<VaultStatus>('vault:snapshot'); if (r.ok && r.data) { setS(r.data); showToast('Snapshot saved'); } })}>
               Snapshot now
             </Btn>
-            <Btn size="sm" tone="ghost" onClick={() => void act('vault:openFolder')}>
-              <FolderOpen size={14} /> Open folder
-            </Btn>
+            {!onPhone && (
+              <Btn size="sm" tone="ghost" onClick={() => void act('vault:openFolder')}>
+                <FolderOpen size={14} /> Open folder
+              </Btn>
+            )}
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-4 gap-6 text-sm">
+        <div className="mt-5 grid grid-cols-4 gap-6 text-sm m:grid-cols-2">
           {[
             ['Last snapshot', s.lastSnapshotAt ? `${ago(s.lastSnapshotAt)}` : '—'],
             ['Size', s.size ? fmtBytes(s.size) : '—'],

@@ -73,7 +73,7 @@ function SplitBars({ v }: { v: MmrView }) {
 function Signals({ v }: { v: MmrView }) {
   const e = v.estimate;
   return (
-    <div className="grid grid-cols-3 gap-5">
+    <div className="grid grid-cols-3 gap-5 m:grid-cols-2">
       <Panel className="p-5">
         <div className="text-xs text-faint">RR split</div>
         <p className="mt-1 text-sm text-muted">{e.method === 'regression' ? 'Cleaned of round margin and performance.' : 'Raw averages (not enough matches to clean them yet).'}</p>
@@ -195,8 +195,8 @@ function Forecast({ v }: { v: MmrView }) {
 
 function MatchTable({ v }: { v: MmrView }) {
   return (
-    <Panel>
-      <div className="grid grid-cols-[72px_minmax(0,1fr)_minmax(0,0.8fr)_84px_64px_92px_minmax(0,1.2fr)] gap-3 border-b border-line px-5 py-2.5 text-xs text-faint">
+    <Panel className="m:overflow-x-auto">
+      <div className="grid grid-cols-[72px_minmax(0,1fr)_minmax(0,0.8fr)_84px_64px_92px_minmax(0,1.2fr)] gap-3 m:min-w-[640px] border-b border-line px-5 py-2.5 text-xs text-faint">
         <span>Date</span>
         <span>Map</span>
         <span>Agent</span>
@@ -206,7 +206,7 @@ function MatchTable({ v }: { v: MmrView }) {
         <span>Why</span>
       </div>
       {v.matches.map((m) => (
-        <div key={m.matchId} className={cx('grid grid-cols-[72px_minmax(0,1fr)_minmax(0,0.8fr)_84px_64px_92px_minmax(0,1.2fr)] items-center gap-3 border-b border-line px-5 py-2 text-sm last:border-b-0', m.excluded && 'opacity-45')}>
+        <div key={m.matchId} className={cx('grid grid-cols-[72px_minmax(0,1fr)_minmax(0,0.8fr)_84px_64px_92px_minmax(0,1.2fr)] items-center gap-3 m:min-w-[640px] border-b border-line px-5 py-2 text-sm last:border-b-0', m.excluded && 'opacity-45')}>
           <span className="num text-muted">{when(m.startTime)}</span>
           <span className="truncate">{m.mapName ?? '–'}</span>
           <span className="flex min-w-0 items-center gap-2">
@@ -232,9 +232,9 @@ function MatchTable({ v }: { v: MmrView }) {
 
 /** Team view's table: the stack (premade names on hover) and both teams' average rank replace the lobby column. */
 function TeamMatchTable({ v }: { v: MmrView }) {
-  const cols = 'grid-cols-[64px_minmax(0,1fr)_minmax(0,0.75fr)_84px_52px_52px_84px_150px_minmax(0,1.2fr)]';
+  const cols = 'grid-cols-[64px_minmax(0,1fr)_minmax(0,0.75fr)_84px_52px_52px_84px_150px_minmax(0,1.2fr)] m:min-w-[820px]';
   return (
-    <Panel>
+    <Panel className="m:overflow-x-auto">
       <div className={cx('grid gap-3 border-b border-line px-5 py-2.5 text-xs text-faint', cols)}>
         <span>Date</span>
         <span>Map</span>
@@ -289,7 +289,7 @@ function Headline({ v, badge, children }: { v: MmrView; badge?: string; children
                 <PlayerName name={v.name} tag={v.tag} fallback="Player" />
               </div>
             )}
-            <div className="t-title mt-0.5 text-[34px] leading-none text-ink">{e.usable ? `Estimated MMR · ${tierName(e.estTier)}` : 'No estimate yet'}</div>
+            <div className="t-title mt-0.5 text-[34px] leading-none text-ink m:text-[24px] m:leading-tight">{e.usable ? `Estimated MMR · ${tierName(e.estTier)}` : 'No estimate yet'}</div>
             {badge && e.usable > 0 && <div className="mt-2 text-sm text-muted">{badge}</div>}
           </div>
         </div>
@@ -454,7 +454,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   const soloView = tv?.solo;
   const picks = players.filter((p) => !p.isMe && !(p.incognito && !p.isMe) && p.name);
   return (
-    <div className="mx-auto max-w-[1180px] px-6 pb-16 pt-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 pb-16 pt-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader
         title="Estimated MMR"
         right={
@@ -465,7 +465,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
               void load(query.trim());
             }}
           >
-            <input value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder="Name#TAG" className="field w-44 xl:w-56" />
+            <input value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder="Name#TAG" className="field w-44 xl:w-56 m:w-0 m:min-w-0 m:flex-1" />
             <Btn type="submit" disabled={loading}>
               Look up
             </Btn>
@@ -509,7 +509,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
       {!shown && loading && (
         <div className="flex flex-col gap-5">
           <Skeleton className="h-[188px] rounded-[20px]" />
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-4 gap-3 m:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-[150px] rounded-[20px]" />
             ))}

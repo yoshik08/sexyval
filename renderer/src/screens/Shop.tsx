@@ -222,7 +222,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
   }
 
   return (
-    <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-20 pt-6">
+    <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-20 pt-6 m:px-4 m:pt-2">
       <div className="flex items-end justify-between gap-8">
         <div>
           <h1 className="t-title text-page">{active === 'night' ? 'Night Market' : active === 'bundles' ? 'Bundles' : active === 'past' ? 'Past bundles' : active === 'history' ? 'Store history' : active === 'spending' ? 'Spending' : 'Daily Store'}</h1>

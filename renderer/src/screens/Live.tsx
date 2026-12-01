@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { AppState, CoreGameView, LiveDensity, PlayerRow, PregameView, QueueView } from '../../../shared/types';
 import { clock, cx, kd, useNow } from '../lib/format';
@@ -96,7 +97,7 @@ function Waiting({ message }: { message: string }) {
 function Idle({ state }: { state: AppState }) {
   const me = state.me;
   return (
-    <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6">
+    <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
       <div className="mb-8 flex items-end justify-between gap-8">
         <h1 className="t-title text-page">
           {me?.name ? <PlayerName name={me.name} tag={me.tag} tagClassName="ml-2 text-faint" /> : <Skeleton className="h-9 w-48" />}
@@ -104,7 +105,7 @@ function Idle({ state }: { state: AppState }) {
         <p className="max-w-xs text-right text-sm text-muted">{state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
       </div>
       {state.phase === 'queue' && state.queue && <QueueBanner q={state.queue} />}
-      <div className="grid grid-cols-[minmax(0,1fr)_clamp(260px,26vw,340px)] items-start gap-5 xl:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_clamp(260px,26vw,340px)] items-start gap-5 xl:gap-6 m:grid-cols-1">
         <Panel>
           <div className="flex items-center justify-between px-6 pb-2 pt-5">
             <h2 className="t-head text-md">Last five matches</h2>
@@ -273,7 +274,7 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
 
       <div className="px-6 xl:px-10 pb-10 pt-7">
         <SectionTitle right={<DensityToggle />}>Your team</SectionTitle>
-        <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4">
+        <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4 m:grid-cols-2">
           {v.allies.map((p) => (
             <AllyCard key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} />
           ))}
@@ -398,14 +399,14 @@ function InGame({ v }: { v: CoreGameView }) {
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-4 px-6 pt-5 xl:px-8">
-        <p className="text-xs text-faint">Click a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Hidden players are not looked up.</p>
+      <div className="flex items-center justify-between gap-4 px-6 pt-5 xl:px-8 m:flex-col m:items-stretch m:gap-3 m:px-4">
+        <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Hidden players are not looked up.</p>
         <div className="flex shrink-0 items-center gap-2">
           <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !(p.incognito && !p.isMe)).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
           <DensityToggle />
         </div>
       </div>
-      <div ref={wrap} className="grid grid-cols-2 items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8">
+      <div ref={wrap} className="grid grid-cols-2 items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8 m:grid-cols-1">
         <TeamColumn title="Your team" rows={v.myTeam} tone="ally" density={density} />
         <TeamColumn title="Enemy team" rows={v.enemyTeam} tone="enemy" density={density} />
       </div>

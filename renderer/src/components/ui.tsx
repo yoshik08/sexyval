@@ -140,7 +140,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
     };
   }, [measure]);
   return (
-    <div ref={wrap} role="tablist" className={cx('relative inline-flex rounded-full bg-white/[0.08] p-[3px]', size === 'sm' ? 'h-8' : 'h-9', className)}>
+    <div ref={wrap} role="tablist" className={cx('relative inline-flex rounded-full bg-white/[0.08] p-[3px] m:max-w-full m:overflow-x-auto', size === 'sm' ? 'h-8' : 'h-9', className)}>
       <span
         aria-hidden
         className={cx('absolute bottom-[3px] top-[3px] rounded-full bg-white/[0.16] transition-[transform,width] duration-[320ms] ease-out', !thumb && 'opacity-0')}
@@ -152,7 +152,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
           role="tab"
           aria-selected={v === value}
           onClick={() => onChange(v)}
-          className={cx('press relative z-10 whitespace-nowrap rounded-full px-3.5 text-sm font-medium', v === value ? 'text-ink' : 'text-muted hover:text-ink')}
+          className={cx('press relative z-10 whitespace-nowrap rounded-full px-3.5 text-sm font-medium m:shrink-0', v === value ? 'text-ink' : 'text-muted hover:text-ink')}
         >
           {label}
         </button>

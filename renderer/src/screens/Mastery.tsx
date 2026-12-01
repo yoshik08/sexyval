@@ -288,7 +288,7 @@ function Hero({ a, d, compact }: { a: AgentMasteryView; d: AgentMasteryDetail | 
         <div className={cx('relative pl-2', compact ? 'p-5' : 'p-6 pb-7')}>
           {!compact && <div className="text-sm text-muted">{a.role}</div>}
           <h2 className={cx('t-title text-ink', compact ? 'text-page' : 'text-hero')}>{a.name}</h2>
-          <div className={cx('grid grid-cols-3 gap-5', compact ? 'mt-3' : 'mt-6')}>
+          <div className={cx('grid grid-cols-3 gap-5 m:grid-cols-2', compact ? 'mt-3' : 'mt-6')}>
             <Stat label="Act Level" source="riot" value={a.actLevel ?? '–'} sub={d?.act?.label ?? (a.actLevel === null ? 'New Act since last sync' : undefined)} />
             <Stat label="Lifetime Level" source="riot" value={a.lifetimeLevel ?? '–'} sub="Never resets" />
             <Stat label="Mastery Points" source="riot" value={a.points === null ? '–' : fmtNum(a.points)} sub="This Act" />
@@ -333,7 +333,7 @@ function Overview({ a, d }: { a: AgentMasteryView; d: AgentMasteryDetail | null 
   const nextMilestone = TRACK_LEVELS.find((l) => (a.lifetimeLevel ?? 0) < l);
   const eligible = d?.rewards.filter((r) => r.state !== 'locked').length ?? 0;
   return (
-    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4 m:grid-cols-2">
       <Panel className="p-5">
         <Stat label="Portrait" value={a.portraitTier ? PORTRAIT_STEPS[a.portraitTier - 1].name : 'Standard'} sub={a.previousActLevel ? `Best of this Act and last Act (Level ${a.previousActLevel})` : 'Upgrades at Act Levels 4, 7 and 10'} />
       </Panel>
@@ -379,7 +379,7 @@ function ActTab({ a, d }: { a: AgentMasteryView; d: AgentMasteryDetail | null })
           <ActBar a={a} />
         </div>
       </Panel>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-4 m:grid-cols-1">
         <Panel className="p-5">
           <Stat label="Last Act" source="riot" value={a.previousActLevel === null ? '–' : a.previousActLevel} sub="Its portrait upgrades stay for this Act" />
         </Panel>
@@ -616,7 +616,7 @@ function RewardsTab({ a, d }: { a: AgentMasteryView; d: AgentMasteryDetail | nul
             <span className="t-head text-md text-ink">Lifetime {l}</span>
             {lt !== null && (lt >= l ? <span className="text-2xs text-win">Reached</span> : <span className="num text-2xs text-faint">{l - lt} to go</span>)}
           </div>
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-5 gap-3 m:grid-cols-3">
             {rows.map((r, i) => (
               <RewardTile key={i} r={r} a={a} />
             ))}
@@ -747,7 +747,7 @@ function StatsTab({ d }: { d: AgentMasteryDetail | null }) {
           {d.stats.at && <span className="text-xs text-muted">· {ago(d.stats.at)}</span>}
         </div>
         {d.stats.slots.length ? (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-3 m:grid-cols-2">
             {d.stats.slots.map((s, i) => (
               <div key={i} className="rounded-2xl bg-white/[0.05] p-4">
                 <div className="t-title num text-stat text-ink">{fmtNum(s.value)}</div>
@@ -780,7 +780,7 @@ function StatsTab({ d }: { d: AgentMasteryDetail | null }) {
           <Source kind="sexyval" />
         </div>
         {an.sinceLaunch.matches ? (
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-6 m:grid-cols-1">
             {block('Since Agent Mastery launched (13.06)', an.sinceLaunch)}
             {block(d.act ? d.act.label : 'This Act', an.thisAct)}
           </div>
@@ -838,7 +838,7 @@ export function MasteryScreen({ myPuuid }: { myPuuid?: string }) {
   const played = view?.agents.filter((a) => a.state === 'progress').length ?? 0;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8">
+    <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader
         title="Agent Mastery"
         right={
