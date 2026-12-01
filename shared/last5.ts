@@ -1,3 +1,4 @@
+import { analyzeMatch, trimRounds, type MatchExtras, type RoundRecord } from './rounds';
 import type { MatchResult, PlayerSummary } from './types';
 import { queueTag } from './queues';
 
@@ -39,6 +40,9 @@ export interface TrimmedDetails {
   roundResults: { roundNum: number; winningTeam?: string; bombPlanter?: string }[];
   /** 1.4+: whether Riot's details carried partyId. Undefined = cached by an older version that didn't keep it. */
   partyData?: boolean;
+  /** 2.5+: every round's kills, damage, economy, plant and defuse (shared/rounds.ts). Absent in older cached details. */
+  rounds?: RoundRecord[];
+  extras?: MatchExtras;
 }
 
 function num(v: unknown): number {
@@ -150,7 +154,16 @@ export function trimDetails(raw: any, fallbackId?: string): TrimmedDetails {
       bombPlanter: r?.bombPlanter ?? undefined,
     })),
     partyData: players.some((p) => typeof p?.partyId === 'string' && p.partyId),
+    ...(() => {
+      const r = hasRounds ? trimRounds(raw) : null;
+      return r ? { rounds: r.rounds, extras: r.extras } : {};
+    })(),
   };
+}
+
+/** Round-based match whose details were cached before rounds were kept (2.5): fetch once more to analyse it. */
+export function lacksRounds(d: TrimmedDetails): boolean {
+  return !d.rounds && d.roundResults.length >= 3;
 }
 
 /** Cached by a version that trimmed partyId away (before 1.3): a team match with no party data and no flag. */
@@ -177,6 +190,10 @@ export interface RawMatchSummary {
   adr?: number | null;
   hsPct?: number | null;
   firstBloods?: number | null;
+  /** 2.5: round analysis (shared/rounds.ts), when the match has round data. */
+  trs?: number;
+  rating?: number;
+  swing?: number;
 }
 
 /** Extracts one player's line from a match. Returns null if they aren't in it. */
@@ -217,7 +234,20 @@ export function summarizeMatch(d: TrimmedDetails, puuid: string): RawMatchSummar
     adr: p.adr ?? null,
     hsPct: p.hsPct ?? null,
     firstBloods: p.firstBloods ?? null,
+    ...roundLine(d, puuid),
   };
+}
+
+/** This player's ≈ Tracker Score, rating and round swing in a match with round data. */
+export function roundLine(d: TrimmedDetails, puuid: string): { trs?: number; rating?: number; swing?: number } {
+  if (!d.rounds?.length || !isRoundBased(d.players.find((x) => x.subject === puuid)?.roundsPlayed ?? 0)) return {};
+  try {
+    const m = analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams });
+    const me = m.players.find((x) => x.p === puuid);
+    return me ? { trs: me.trs, rating: Math.round(me.rating * 100) / 100, swing: me.swing } : {};
+  } catch {
+    return {};
+  }
 }
 
 export function summarizePlayer(rows: { result: MatchResult; kills: number; deaths: number; acs: number }[]): PlayerSummary {

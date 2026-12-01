@@ -90,6 +90,8 @@ export class ProfileService {
       hsPct: p?.hsPct ?? null,
       rrChange: rr?.delta,
       tierAfter: rr?.tier,
+      trs: s.trs,
+      rating: s.rating,
     };
   }
 
@@ -117,7 +119,7 @@ export class ProfileService {
       .sort((a, b) => a.t - b.t);
 
     const ids = pickHistoryIds(hist?.json, opts.count ?? 15);
-    const details = await Promise.all(ids.map((id) => this.history.getDetails(id).catch(() => null)));
+    const details = await Promise.all(ids.map((id) => this.history.getDetails(id, { needRounds: true }).catch(() => null)));
     for (const d of details) {
       if (!d) continue;
       const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
@@ -144,7 +146,7 @@ export class ProfileService {
   }
 
   async matchDetail(matchId: string): Promise<MatchDetailView> {
-    const d = await this.history.getDetails(matchId);
+    const d = await this.history.getDetails(matchId, { needRounds: true });
     if (!d) throw new Error('Match details not available yet');
     // Riot's match details now send empty gameName/tagLine for everyone; the name service has them.
     await this.names.waitFor(d.players.filter((p) => !p.gameName).map((p) => p.subject), 3000);

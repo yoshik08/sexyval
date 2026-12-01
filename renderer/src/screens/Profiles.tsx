@@ -12,6 +12,7 @@ import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection, MatchLine, MmrChip } from '../components/lifetime';
 import { CopyLobby, PlayerName } from '../components/PlayerName';
 import { EncounterChip } from '../components/Encounter';
+import { FormPanel, RoundBreakdown } from '../components/RoundBreakdown';
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -39,8 +40,8 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
   }, [onClose]);
   const cols = ['Player', 'Rank', 'Peak', 'K', 'D', 'A', 'ACS', 'ADR', 'HS%', 'FB', 'Avg loadout'];
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-8" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="drawer-in max-h-full w-full max-w-[1160px] overflow-auto rounded-sm border border-line2 bg-surface" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-8 m:z-[60] m:items-stretch m:bg-black m:p-0" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="drawer-in max-h-full w-full max-w-[1160px] overflow-auto rounded-sm border border-line2 bg-surface m:rounded-none m:border-0 m:bg-black m:pb-[var(--sab)] m:pt-[var(--sat)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
             <div className="label">Match · {d?.queueTag}</div>
@@ -56,7 +57,8 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
         {err && <div className="p-5"><ErrorNote>{err}</ErrorNote></div>}
         {!d && !err && <Skeleton className="m-5 h-64" />}
         {d && (
-          <table className="w-full text-sm">
+          <div className="m:overflow-x-auto">
+          <table className="w-full text-sm m:min-w-[720px]">
             <thead>
               <tr className="border-b border-line text-left">
                 {cols.map((h, i) => (
@@ -109,8 +111,15 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
               })}
             </tbody>
           </table>
+          </div>
         )}
         {d && <p className="px-5 py-3 text-xs text-faint">Click a name to copy it; the agent icon or arrow opens the profile. Peak is the player’s highest rank across acts. ADR, HS%, first bloods and economy come from per-round data; “–” means the match had none.</p>}
+        {/* 2.5: every round replayed, who swung it and why (components/RoundBreakdown.tsx). */}
+        {d && (
+          <div className="border-t border-line p-5 m:p-3">
+            <RoundBreakdown matchId={matchId} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -197,7 +206,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<'history' | 'stats' | 'lifetime' | 'people'>(initialTab ?? 'history');
+  const [tab, setTab] = useState<'history' | 'stats' | 'rounds' | 'lifetime' | 'people'>(initialTab ?? 'history');
   useEffect(() => {
     if (initialTab) setTab(initialTab);
   }, [initialTab, initialQuery]);
@@ -305,10 +314,12 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
             </Panel>
           </div>
 
-          <TabBar tabs={[['history', `Match history · ${profile.matches.length}`], ['stats', 'Analysis'], ['lifetime', 'Lifetime'], ...(profile.isMe ? [['people', 'Recent players'] as ['people', string]] : [])]} value={tab} onChange={setTab} />
+          <TabBar tabs={[['history', `Match history · ${profile.matches.length}`], ['stats', 'Analysis'], ['rounds', 'Rounds'], ['lifetime', 'Lifetime'], ...(profile.isMe ? [['people', 'Recent players'] as ['people', string]] : [])]} value={tab} onChange={setTab} />
 
           {tab === 'people' ? (
             <RecentPlayers onOpen={(p) => void load(p)} />
+          ) : tab === 'rounds' ? (
+            <FormPanel query={profile.puuid} />
           ) : tab === 'lifetime' ? (
             <LifetimeSection puuid={profile.puuid} onOpenMatch={setOpenMatch} />
           ) : (

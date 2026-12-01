@@ -1,3 +1,4 @@
+import { trsTone } from './RoundBreakdown';
 import { useEffect, useMemo, useState } from 'react';
 import type { LifetimeGroupView, LifetimeView, MatchRow, MmrChip as Chip } from '../../../shared/features';
 import { tierName } from '../../../shared/mmr';
@@ -46,7 +47,7 @@ export function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) =>
   return (
     <button
       onClick={() => onOpen?.(m.matchId)}
-      className="grid w-full grid-cols-[6px_36px_minmax(0,1fr)_84px_72px_64px_64px_52px] items-center gap-3 border-b border-line px-5 py-2.5 text-left m:grid-cols-[6px_32px_minmax(0,1fr)_60px_50px_40px] m:gap-2 m:px-4 transition-colors duration-120 last:border-b-0 hover:bg-white/[0.03]"
+      className="grid w-full grid-cols-[6px_36px_minmax(0,1fr)_84px_72px_64px_64px_52px_52px] items-center gap-3 border-b border-line px-5 py-2.5 text-left m:grid-cols-[6px_32px_minmax(0,1fr)_56px_44px_40px_36px] m:gap-2 m:px-4 transition-colors duration-120 last:border-b-0 hover:bg-white/[0.03]"
     >
       <span className={cx('h-8 w-1.5 rounded-[1px]', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
       <Img src={m.agentIcon} alt="" className="h-9 w-9 rounded-sm bg-white/5" />
@@ -65,6 +66,10 @@ export function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) =>
       <span className="num text-right text-sm text-muted m:hidden">{m.hsPct != null ? `${m.hsPct}% HS` : '–'}</span>
       <span className={cx('num text-right text-sm', m.rrChange == null ? 'text-faint' : m.rrChange >= 0 ? 'text-win' : 'text-loss')}>{m.rrChange == null ? '–' : `${m.rrChange > 0 ? '+' : ''}${m.rrChange} RR`}</span>
       <span className={cx('num text-right font-display text-md font-semibold', m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted')}>{m.score}</span>
+      {/* ≈ Tracker Score (estimate) from the round analysis; "–" for matches without round data. */}
+      <span className={cx('num text-right text-sm', m.trs != null ? trsTone(m.trs) : 'text-faint')} title={m.trs != null ? `≈ Tracker Score ${m.trs} (estimate) · round-impact rating ${m.rating?.toFixed(2)}` : 'No round data'}>
+        {m.trs != null ? `≈${m.trs}` : '–'}
+      </span>
     </button>
   );
 }

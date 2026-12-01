@@ -1,3 +1,4 @@
+import { trsTone } from './RoundBreakdown';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { LiveDensity, MatchSummary, PlayerRow, RankInfo } from '../../../shared/types';
@@ -158,6 +159,7 @@ function ScoreTip({ p }: { p: PlayerRow }) {
     ['HS%', `${s.parts.hsPct}%`],
     ['FB / round', s.parts.fbPerRound.toFixed(2)],
     ['W–L', `${s.parts.wins}–${s.parts.losses}`],
+    ...(s.trs != null ? ([['≈ Tracker Score', String(s.trs)], ['Round-impact rating', (s.rating ?? 1).toFixed(2)]] as [string, string][]) : []),
   ];
   return (
     <div className="material-thick rounded-2xl px-3.5 py-3 text-left shadow-[0_18px_44px_-10px_rgba(0,0,0,0.9)] ring-1 ring-white/10">
@@ -174,7 +176,7 @@ function ScoreTip({ p }: { p: PlayerRow }) {
         ))}
       </div>
       <div className="mt-2 text-2xs text-faint">
-        SexyVal’s own 0–1000 score from the last {s.sample} match{s.sample === 1 ? '' : 'es'} with round data. Not Tracker Score.
+        SexyVal’s own 0–1000 score from the last {s.sample} match{s.sample === 1 ? '' : 'es'} with round data.{s.trs != null ? ' ≈ Tracker Score is an estimate from the inputs tracker.gg names (win, KAST, ACS, damage delta); its formula is private.' : ''}
       </div>
     </div>
   );
@@ -197,6 +199,7 @@ export function ScoreBadge({ p, className }: { p: PlayerRow; className?: string 
       <span data-score className={cx('t-num text-[15px] leading-none', scoreTone(p.svScore.score))}>
         {p.svScore.score}
       </span>
+      {p.svScore.trs != null && <span className={cx('num mt-0.5 block text-2xs leading-none', trsTone(p.svScore.trs))}>≈{p.svScore.trs}</span>}
     </FloatTip>
   );
 }

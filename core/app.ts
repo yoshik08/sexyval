@@ -47,6 +47,7 @@ import type { VaultService } from './services/vault';
 import { WishlistStore } from './services/wishlist';
 import { WarehouseService } from './services/warehouse';
 import { MasteryService } from './services/mastery';
+import { PerformanceService } from './services/performance';
 
 /** Smart Store Sync (desktop: main/riot/netRoute.ts NetRouter): direct first, a local proxy when Riot blocks. */
 export interface StoreRoute extends NetRoute {
@@ -270,6 +271,8 @@ export async function createApp(shell: AppShell) {
   const hub = new HubService(api, assets, catalog, dataDir('lineups.json'), dataDir('lineups'));
   const lineupLibrary = new LineupLibrary(dataDir('lineup-library'));
   const encounters = new EncounterService(dataDir('matches'), () => session.puuid);
+  // Round-by-round performance (2.5): per-match breakdowns and the last 25 matches' form.
+  const performance = new PerformanceService(api, assets, history, names, profiles, hiddenInMatch);
   const replays = new ReplayService(api, assets, catalog, history, names, dataDir('replays'), shell.demosDir ?? null);
   const spending = new SpendingService(
     api,
@@ -623,6 +626,8 @@ export async function createApp(shell: AppShell) {
     'mmr:get': (q: unknown, force: unknown) => mmrEstimate.get(str(q, 64), force === true),
     'mmr:chip': (p: unknown) => mmrEstimate.chip(str(p, 64)),
     'mmr:team': (q: unknown, force: unknown) => squad.get(str(q, 64), force === true),
+    'perf:match': (id: unknown) => performance.match(str(id, 64)),
+    'perf:form': (q: unknown, force: unknown) => performance.form(str(q, 64), force === true),
     'lifetime:get': (p: unknown, count: unknown) => lifetime.get(str(p, 64), Number(count) || 20),
     'hub:friends': () => hub.friends(),
     'hub:friendRequest': (nt: unknown) => hub.sendFriendRequest(str(nt, 64)),

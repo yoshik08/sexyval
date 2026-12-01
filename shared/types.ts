@@ -73,6 +73,9 @@ export interface MatchSummary {
   map?: string;
   queueTag: string;
   score: string;
+  /** 2.5: ≈ Tracker Score and round-impact rating, when the match has round data. */
+  trs?: number;
+  rating?: number;
 }
 
 export interface PlayerSummary {
@@ -95,6 +98,9 @@ export interface SvScore {
   score: number;
   /** Matches with round data that went into it. */
   sample: number;
+  /** 2.5: average ≈ Tracker Score and round-impact rating over the same matches, when they have round data. */
+  trs?: number;
+  rating?: number;
   parts: {
     acs: number;
     kd: number;

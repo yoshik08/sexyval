@@ -1,4 +1,4 @@
-import { lacksPartyData, pickHistoryIds, summarizeMatch, summarizePlayer, trimDetails, type RawMatchSummary, type TrimmedDetails } from '../../shared/last5';
+import { lacksPartyData, lacksRounds, pickHistoryIds, summarizeMatch, summarizePlayer, trimDetails, type RawMatchSummary, type TrimmedDetails } from '../../shared/last5';
 import type { Last5State, MatchSummary, SvScore } from '../../shared/types';
 import { svScore } from '../../shared/score';
 import type { RiotApi } from '../riot/api';
@@ -47,7 +47,13 @@ export class HistoryService {
   /** SV Score from the cached last 5 (null under 3 matches with round data). Hidden players never get here. */
   score(puuid: string): SvScore | null {
     const e = this.entries.get(puuid);
-    return e ? svScore(e.rows) : null;
+    const sv = e ? svScore(e.rows) : null;
+    if (!sv || !e) return sv;
+    // Round analysis (shared/rounds.ts) for the same matches: ≈ Tracker Score and the impact rating.
+    const lines = e.rows.filter((r) => r.trs != null);
+    if (!lines.length) return sv;
+    const avg = (f: (r: RawMatchSummary) => number) => lines.reduce((a, r) => a + f(r), 0) / lines.length;
+    return { ...sv, trs: Math.round(avg((r) => r.trs!)), rating: Math.round(avg((r) => r.rating ?? 1) * 100) / 100 };
   }
 
   private resolve(r: RawMatchSummary): MatchSummary {
@@ -63,6 +69,8 @@ export class HistoryService {
       map: this.assets.mapName(r.mapId),
       queueTag: r.queueTag,
       score: r.score,
+      trs: r.trs,
+      rating: r.rating,
     };
   }
 
@@ -94,7 +102,7 @@ export class HistoryService {
       await Promise.all(
         ids.map(async (id, i) => {
           try {
-            const d = await this.getDetails(id);
+            const d = await this.getDetails(id, { needRounds: true });
             rows[i] = d ? summarizeMatch(d, puuid) : null;
           } catch (err) {
             failures++;
@@ -127,8 +135,9 @@ export class HistoryService {
    * cachedOnly: never touches the network (null when not cached).
    * needParty: a cached copy from before partyId was kept is fetched again, once per session.
    */
-  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean } = {}): Promise<TrimmedDetails | null> {
-    const stale = (d: TrimmedDetails) => !!opts.needParty && lacksPartyData(d) && !this.partyRefetched.has(id);
+  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean } = {}): Promise<TrimmedDetails | null> {
+    // needRounds: a copy cached before rounds were kept (2.5) is fetched again, once per session.
+    const stale = (d: TrimmedDetails) => !this.partyRefetched.has(id) && ((!!opts.needParty && lacksPartyData(d)) || (!!opts.needRounds && lacksRounds(d)));
     const mem = this.details.get(id);
     if (mem && !stale(mem)) return mem;
     const inflight = this.detailInflight.get(id);

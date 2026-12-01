@@ -1,5 +1,6 @@
 import type { MmrTeamView, SquadRowView } from '../../shared/features';
-import { estimateMmr, factsFromDetails, gapLabel, type MatchFacts, type MmrInput } from '../../shared/mmr';
+import { analyzeMatch } from '../../shared/rounds';
+import { applyPerformance, estimateMmr, factsFromDetails, gapLabel, type MatchFacts, type MmrInput } from '../../shared/mmr';
 import { enemyStacks } from '../../shared/party';
 import { teamFactsFromDetails, type PremadeInfo, type TeamFacts } from '../../shared/team';
 import { seasonRank } from '../../shared/stats';
@@ -49,6 +50,8 @@ interface Base {
   hidden: Set<string>;
   /** Window matches whose details (or party data) couldn't be fetched this time. */
   missing: number;
+  /** 2.5: round-by-round impact in those matches (shared/rounds.ts), for the performance adjustment. */
+  perf: { swing: number; rating: number; trs: number; kast: number; rounds: number }[];
 }
 
 /**
@@ -97,13 +100,16 @@ export class SquadService {
     const sr = seasonRank(src.mmr, act?.id);
     const facts: Record<string, MatchFacts | undefined> = {};
     const team: Record<string, TeamFacts | undefined> = {};
+    const perf = new Map<string, { swing: number; rating: number; trs: number; kast: number; rounds: number }>();
     const fill = async (ids: string[]) =>
       Promise.all(
         ids.map(async (id) => {
           // Copies cached before partyId was kept are fetched once more for their party data.
-          const det = await this.d.history.getDetails(id, { needParty: true }).catch(() => null);
+          const det = await this.d.history.getDetails(id, { needParty: true, needRounds: true }).catch(() => null);
           facts[id] = det ? factsFromDetails(det, puuid) : undefined;
           team[id] = det ? teamFactsFromDetails(det, puuid) : undefined;
+          const line = det?.rounds?.length ? analyzeMatch({ rounds: det.rounds, extras: det.extras, players: det.players, teams: det.teams }).players.find((x) => x.p === puuid) : undefined;
+          if (line && line.rounds >= 8) perf.set(id, line);
         }),
       );
     await fill(src.updates.map((u) => u.matchId));
@@ -130,7 +136,7 @@ export class SquadService {
     await this.d.names.waitFor([puuid, ...[...seen.keys()].filter((p) => !hidden.has(p))], 1500);
     const missing = src.updates.filter((u) => !team[u.matchId]).length;
     if (gaps().length) log.warn(`squad: ${gaps().length} of ${src.updates.length} matches without details or party data (${missing} without details)`);
-    const base: Base = { puuid, input: { updates: src.updates, facts, team, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start, puuid }, seen, queue, hidden, missing };
+    const base: Base = { puuid, input: { updates: src.updates, facts, team, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start, puuid }, seen, queue, hidden, missing, perf: src.updates.map((u) => perf.get(u.matchId)).filter((l): l is NonNullable<typeof l> => !!l) };
     this.bases.set(puuid, base);
     const view = this.rebuild(base);
     void this.lookups(base, gen, force, pd0);
@@ -227,8 +233,9 @@ export class SquadService {
     for (const [p, i] of Object.entries(infos)) if (i.status === 'ready' && i.estMmr != null) premadeMmr[p] = i.estMmr;
     const live = this.live(base.puuid);
     const { team: _team, puuid: _p, ...plain } = base.input;
-    const soloE = estimateMmr(plain);
-    const teamE = estimateMmr({ ...base.input, premadeMmr, premades: infos, livePartyPenalty: live });
+    // Both views get the same round-performance adjustment (shared/mmr.ts applyPerformance).
+    const soloE = applyPerformance(estimateMmr(plain), base.perf);
+    const teamE = applyPerformance(estimateMmr({ ...base.input, premadeMmr, premades: infos, livePartyPenalty: live }), base.perf);
     const rank = (t?: number) => (t != null && t >= 3 ? this.d.assets.rank(Math.round(t)) : undefined);
     const cards = this.d.catalog.catalog.cards;
     const squad: SquadRowView[] = (teamE.team?.squad ?? []).map((r) => {

@@ -182,6 +182,63 @@ export interface MmrEstimate {
   matches: MmrMatchRow[];
   /** 1.4: only when the input carried team data. */
   team?: TeamSummary;
+  /**
+   * 2.5: round-by-round performance over the same matches (shared/rounds.ts) and what it does to the estimate.
+   * `base*` keep the estimate from RR, lobbies and win rates alone.
+   */
+  performance?: PerformanceAdjust;
+}
+
+export interface PerformanceAdjust {
+  matches: number;
+  /** average win-probability points added per round */
+  swing: number;
+  rating: number;
+  trs: number;
+  kast: number;
+  /** divisions added to (or taken from) the estimate */
+  offset: number;
+  baseTierDecimal: number;
+  baseGapDivisions: number;
+  baseLabel: GapLabel;
+  /** why, in one line */
+  note: string;
+}
+
+/** Divisions per +0.01 swing per round (a top fragger every game sits near +0.04). */
+export const PERF_DIV_PER_SWING = 0.5 / 0.03;
+export const PERF_MAX_DIV = 1.5;
+export const PERF_FULL_AT = 15;
+/** Immortal 1 and up: Riot says performance counts much less there. */
+export const PERF_HIGH_TIER = 24;
+
+/**
+ * Riot weighs individual performance into RR and MMR (Iron to Ascendant fully, less at Immortal and Radiant). An
+ * estimate from RR gains alone lags a player who keeps out-impacting their lobby: this moves it by their round
+ * swing, shrunk toward zero until PERF_FULL_AT analysed matches, and capped.
+ */
+export function applyPerformance(e: MmrEstimate, lines: { swing: number; rating: number; trs: number; kast: number; rounds: number }[]): MmrEstimate {
+  if (!e.usable || lines.length < 3) return e;
+  const R = lines.reduce((a, l) => a + l.rounds, 0) || 1;
+  const w = (f: (l: (typeof lines)[number]) => number) => lines.reduce((a, l) => a + f(l) * l.rounds, 0) / R;
+  const swing = w((l) => l.swing);
+  const confidence = Math.min(1, lines.length / PERF_FULL_AT);
+  const tierWeight = e.myTier >= PERF_HIGH_TIER ? 0.35 : 1;
+  const offset = round1(Math.max(-PERF_MAX_DIV, Math.min(PERF_MAX_DIV, swing * PERF_DIV_PER_SWING)) * confidence * tierWeight);
+  const est = clampTier(e.estTierDecimal + offset);
+  const gap = round1(e.gapDivisions + offset);
+  const note =
+    Math.abs(offset) < 0.1
+      ? 'Your round impact matches your lobbies: no change.'
+      : `${offset > 0 ? 'You win more rounds than your seat would' : 'You win fewer rounds than your seat would'} (${swing > 0 ? '+' : ''}${(swing * 100).toFixed(1)}% per round over ${lines.length} matches): ${offset > 0 ? '+' : ''}${offset} division${Math.abs(offset) === 1 ? '' : 's'}${tierWeight < 1 ? ' (counts less at Immortal and up)' : ''}.`;
+  return {
+    ...e,
+    estTierDecimal: round1(est),
+    estTier: Math.round(est),
+    gapDivisions: gap,
+    label: gapLabel(gap),
+    performance: { matches: lines.length, swing, rating: w((l) => l.rating), trs: Math.round(lines.reduce((a, l) => a + l.trs, 0) / lines.length), kast: w((l) => l.kast), offset, baseTierDecimal: e.estTierDecimal, baseGapDivisions: e.gapDivisions, baseLabel: e.label, note },
+  };
 }
 
 const clampTier = (t: number) => Math.min(MAX_TIER, Math.max(MIN_TIER, t));

@@ -361,6 +361,9 @@ export interface MatchRow {
   hsPct: number | null;
   rrChange?: number;
   tierAfter?: number;
+  /** 2.5: ≈ Tracker Score and round-impact rating (shared/rounds.ts), when the match has round data. */
+  trs?: number;
+  rating?: number;
 }
 
 export interface ProfileView {
@@ -747,4 +750,114 @@ export interface PerfStatus {
   deferred: string[];
   /** app.getAppMetrics() summary, sampled on request. */
   metrics?: { cpuPercent: number; memoryMB: number; processes: number; at: number };
+}
+
+// ---------- Round analysis (2.5, shared/rounds.ts) ----------
+
+export interface ReasonView {
+  weight: number;
+  text: string;
+}
+
+export interface RoundPlayerView {
+  puuid: string;
+  name?: string;
+  agentIcon?: string;
+  team: string;
+  isMe: boolean;
+  /** win-probability points this player added (+) or cost (−) this round */
+  swing: number;
+  kills: number;
+  deaths: number;
+  damage: number;
+  tags: string[];
+}
+
+export interface RoundView {
+  n: number;
+  won?: boolean;
+  winner?: string;
+  attackers: string;
+  wpStart: number;
+  /** attackers' win chance after each event */
+  events: { t: number; kind: 'kill' | 'plant' | 'defuse' | 'end'; wp: number; actor?: string; victim?: string; delta: number }[];
+  players: RoundPlayerView[];
+  mvp?: string;
+  buys: Record<string, string>;
+}
+
+export interface PlayerAnalysisView {
+  puuid: string;
+  name?: string;
+  tag?: string;
+  agentIcon?: string;
+  agentName?: string;
+  team: string;
+  isMe: boolean;
+  rank?: RankInfo;
+  swing: number;
+  rating: number;
+  trs: number;
+  kast: number;
+  adr: number;
+  ddelta: number;
+  acs: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  openingWins: number;
+  openingLosses: number;
+  trades: number;
+  untradedDeaths: number;
+  clutchesWon: number;
+  clutchesLost: number;
+  multiKills: number;
+  exitFrags: number;
+  utilKills: number;
+  castsPerRound?: number;
+  praise: ReasonView[];
+  blame: ReasonView[];
+}
+
+export interface MatchAnalysisView {
+  matchId: string;
+  mapName?: string;
+  queueTag: string;
+  startTime: number;
+  myTeam?: string;
+  teams: { teamId: string; won: boolean; roundsWon: number }[];
+  players: PlayerAnalysisView[];
+  rounds: RoundView[];
+  /** why each team won or lost */
+  story: Record<string, ReasonView[]>;
+  /** the round-win model used (refitted on the recent matches when they were analysed) */
+  learned: boolean;
+}
+
+export interface FormView {
+  status: 'ready' | 'loading' | 'error';
+  error?: string;
+  puuid: string;
+  name?: string;
+  tag?: string;
+  matches: number;
+  rounds: number;
+  swing: number;
+  rating: number;
+  kast: number;
+  adr: number;
+  ddelta: number;
+  trs: number;
+  openingRate: number;
+  tradeRate: number;
+  clutches: { won: number; lost: number };
+  castsPerRound?: number;
+  strengths: ReasonView[];
+  weaknesses: ReasonView[];
+  /** the round model learned from these matches vs the published prior: first-kill conversion, post-plant edge */
+  model: { firstKill: number; postPlant: number; fullVsEco: number };
+  recent: { matchId: string; startTime: number; mapName?: string; agentIcon?: string; result: 'W' | 'L' | 'D' | '-'; score: string; rating: number; swing: number; trs: number; top?: string; worst?: string }[];
+  /** teammates in these matches (2+ games together), best impact first */
+  mates: { puuid: string; name?: string; tag?: string; games: number; wins: number; rating: number; swing: number; trs: number; verdict: string; praise: ReasonView[]; blame: ReasonView[] }[];
+  fetchedAt: number;
 }

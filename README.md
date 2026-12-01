@@ -38,6 +38,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.4.2</a>, see <a href="#whats-new-in-242">what's new</a></td></tr>
 </table>
 
+## What's new in 2.5
+
+- **Round by round.** Every round of your matches is replayed: each kill, death, plant and defuse is priced by how much it changed the round's win chance and shared among the players who caused it. You see who really won each round, not just who topped the scoreboard.
+- **Praise and blame with reasons.** Every player gets the reasons behind their impact, with numbers: opening duels, untraded deaths, clutches, exit frags, wasted buys, damage traded, utility used against their team's. Each match also says why you won or lost.
+- **Profiles › Rounds** replays your last 25 competitive matches: what wins you rounds, what loses them, and a report on every regular teammate.
+- **≈ Tracker Score** in match history, match details and Live (an estimate; tracker.gg's own formula is private).
+- **MMR counts how you play.** The estimate now moves by your round impact, the way Riot weighs performance into RR, and shows why.
+
 ## What's new in 2.4.2
 
 - **No more grey X instead of a skin.** Riot's own picture for Luxe Knife and a few other skins is a placeholder X. SexyVal now shows the real skin everywhere, recognises Riot's placeholder by its exact file so it never shows it again, and checks every picture it sends to yoshik.xyz/val.

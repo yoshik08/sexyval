@@ -4,6 +4,23 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.5
+
+### Round by round: who really won each round, and why
+- **Every round is replayed.** Each kill, death, plant and defuse is priced by how much it changed the round's win chance (players alive on each side, spike down or not, the buy difference) and shared out: a kill to everyone who damaged the victim (the finisher keeps at least half), a death to the victim (half if a teammate traded it), plants and defuses to whoever did them, and what's left when the round ends to the players still alive. **Round impact** is the share of rounds a player won (or cost) per round; **Rating** turns it into a 1.00-is-even number.
+- **The round model learns your lobbies.** It starts from published data on 145 million rounds (first blood wins 68.6% of rounds, a full buy beats an eco 85.0% of the time) and is refitted on your recent matches. On a real account it learned 69.1% for the first kill, close to the published figure.
+- **Praise and blame with reasons.** For every player in a match: opening duels, deaths nobody traded (compared with their own team), clutches, multi-kills, exit frags, kills on an eco against full buys, full buys wasted with under 50 damage, damage dealt minus taken, ability use per round against the team's, KAST, plants and defuses, AFK and spawn rounds, damage to teammates. Each comes with its numbers.
+- **Why you won or lost.** Each match says what decided it: opening duels taken and converted, rounds won after losing the first duel, pistols, eco and force rounds, post-plants and retakes, rounds thrown from 80%+ and rounds stolen from 20% or worse.
+- **Tap a round** in a match to see your side's win chance through it, every kill, plant and defuse with how much it moved the round, and each player's share.
+- **Profiles › Rounds**: your last 25 competitive matches replayed round by round, with what wins you rounds, what loses you rounds, opening-duel and trade rates, clutches, utility per round, match-by-match impact, and a report on every teammate you played 2+ games with (who carries you, who costs you rounds, and why).
+- **≈ Tracker Score** in match history, in match details and on Live player rows: an estimate from the four inputs tracker.gg says its Tracker Score uses (win, KAST, ACS, damage delta per round). Tracker.gg's own formula is private, so it's labelled "≈".
+
+### Better MMR
+- **Estimated MMR now counts how you play, not just RR.** Riot weighs individual performance into RR and MMR (fully from Iron to Ascendant, less at Immortal and up). The estimate moves by your round impact over the window, up to 1.5 divisions, only at full weight after 15 analysed matches and at about a third from Immortal up. The MMR screen shows the adjustment, why, and the estimate before it.
+
+### SexyVal on Android
+- The Android app (debug build, sideloaded) runs the same app as desktop: every screen, signed in with Riot inside the app, the same round analysis.
+
 ## What's new in 2.4.2
 
 - **Skins never show Riot's grey X.** Riot's own picture for Luxe Knife (and Prime Guardian, Sovereign Guardian, Sovereign Marshal and every Standard gun) is a grey "X" placeholder. The Store, Collection, search, store history, the skin page and Loadout now show the skin's real base-level picture.

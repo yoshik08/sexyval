@@ -312,7 +312,45 @@ function Headline({ v, badge, children }: { v: MmrView; badge?: string; children
       )}
       {children}
       <p className="text-pretty mt-4 max-w-2xl text-md text-muted">{climbSentence(e)}</p>
+      {e.performance && <PerformanceNote p={e.performance} />}
     </Panel>
+  );
+}
+
+/**
+ * 2.5: round-by-round performance and what it did to the estimate (shared/mmr.ts applyPerformance). Riot counts
+ * individual performance in RR (Iron to Ascendant fully, less at Immortal and up); RR-only estimates lag it.
+ */
+function PerformanceNote({ p }: { p: NonNullable<MmrView['estimate']['performance']> }) {
+  const swing = `${p.swing >= 0 ? '+' : ''}${(p.swing * 100).toFixed(1)}%`;
+  return (
+    <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 rounded-2xl bg-white/[0.04] p-4 m:grid-cols-1">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-ink">Round-by-round performance</div>
+        <p className="text-pretty mt-1 text-sm text-muted">{p.note}</p>
+        <p className="mt-1 text-2xs text-faint">
+          Before it: {tierName(Math.round(p.baseTierDecimal))} ({p.baseGapDivisions > 0 ? '+' : ''}
+          {p.baseGapDivisions} vs rank). Every kill, death, plant and defuse priced by how much it moved the round. See Profiles › Rounds.
+        </p>
+      </div>
+      <div className="grid grid-cols-3 gap-4 text-right m:text-left">
+        <div>
+          <div className="text-2xs text-faint">Impact / round</div>
+          <div className={`t-num text-md ${p.swing >= 0 ? 'text-win' : 'text-loss'}`}>{swing}</div>
+        </div>
+        <div>
+          <div className="text-2xs text-faint">≈ Tracker</div>
+          <div className="t-num text-md text-ink">{p.trs}</div>
+        </div>
+        <div>
+          <div className="text-2xs text-faint">Adjust</div>
+          <div className="t-num text-md text-ink">
+            {p.offset > 0 ? '+' : ''}
+            {p.offset} div
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

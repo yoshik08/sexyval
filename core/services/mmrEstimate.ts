@@ -1,5 +1,6 @@
 import type { MmrChip, MmrView } from '../../shared/features';
-import { estimateMmr, factsFromDetails, parseUpdate, type CompUpdate, type MatchFacts, type MmrEstimate } from '../../shared/mmr';
+import { analyzeMatch } from '../../shared/rounds';
+import { applyPerformance, estimateMmr, factsFromDetails, parseUpdate, type CompUpdate, type MatchFacts, type MmrEstimate } from '../../shared/mmr';
 import { isLastPage, PAGE_SIZE, stitchPages } from '../../shared/lifetime';
 import { seasonRank } from '../../shared/stats';
 import type { RiotApi } from '../riot/api';
@@ -133,13 +134,17 @@ export class MmrEstimateService {
     const sr = seasonRank(src.mmr, act?.id);
     const updates = src.updates;
     const facts: Record<string, MatchFacts | undefined> = {};
+    const lines: { swing: number; rating: number; trs: number; kast: number; rounds: number }[] = [];
     await Promise.all(
       updates.map(async (u: CompUpdate) => {
-        const d = await this.history.getDetails(u.matchId).catch(() => null);
+        const d = await this.history.getDetails(u.matchId, { needRounds: true }).catch(() => null);
         facts[u.matchId] = d ? factsFromDetails(d, puuid) : undefined;
+        // Round-by-round impact in the same match (2.5): feeds the performance adjustment below.
+        const line = d?.rounds?.length ? analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams }).players.find((x) => x.p === puuid) : undefined;
+        if (line && line.rounds >= 8) lines.push(line);
       }),
     );
-    const e = estimateMmr({ updates, facts, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start });
+    const e = applyPerformance(estimateMmr({ updates, facts, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start }), lines);
     await namesReady;
     const view = this.view(puuid, e);
     this.cache.set(puuid, view);

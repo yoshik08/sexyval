@@ -1,7 +1,7 @@
 {
   "name": "sexyval",
   "productName": "SexyVal",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "SexyVal",
   "main": "dist-electron/main/main.js",
   "author": "yoshik",

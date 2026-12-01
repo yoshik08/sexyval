@@ -78,7 +78,7 @@ export class LifetimeService {
   /** Sequential through the limiter; a failed match is skipped, not fatal. */
   private async loadDetails(e: Entry, upTo: number): Promise<void> {
     const want = e.ids.slice(e.loadedCount, upTo);
-    const got = await Promise.all(want.map((id) => this.history.getDetails(id).catch((err) => (log.warn(`lifetime details ${id.slice(0, 8)} failed`, err), null))));
+    const got = await Promise.all(want.map((id) => this.history.getDetails(id, { needRounds: true }).catch((err) => (log.warn(`lifetime details ${id.slice(0, 8)} failed`, err), null))));
     for (const d of got) if (d) e.details.push(d);
     e.loadedCount = Math.min(upTo, e.ids.length);
   }
