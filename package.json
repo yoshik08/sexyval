@@ -19,16 +19,24 @@
     "build:helper": "node scripts/build-helper.mjs",
     "mock:update": "node scripts/mock-update-server.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.mobile.json --noEmit",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "dist": "npm run icon && npm run build:helper && npm run build && electron-builder --win"
+    "dist": "npm run icon && npm run build:helper && npm run build && electron-builder --win",
+    "mobile:fixture": "npm run build:main && node scripts/make-mobile-fixture.mjs",
+    "mobile:dev": "vite --config vite.mobile.config.ts",
+    "mobile:build": "vite build --config vite.mobile.config.ts",
+    "android:sync": "npm run mobile:build && cap sync android",
+    "android:debug": "npm run android:sync && node scripts/gradle.mjs assembleDebug"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
     "undici": "^6.21.0"
   },
   "devDependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/cli": "9.0.0",
+    "@capacitor/core": "9.0.0",
     "@eslint/js": "^9.15.0",
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/geist": "^5.3.0",

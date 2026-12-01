@@ -1,0 +1,19 @@
+{
+  "appId": "xyz.yoshik.sexyval",
+  "appName": "SexyVal",
+  "webDir": "dist-mobile",
+  "backgroundColor": "#000000",
+  "android": {
+    "path": "android",
+    "backgroundColor": "#000000",
+    "allowMixedContent": false,
+    "captureInput": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

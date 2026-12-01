@@ -298,6 +298,7 @@ Built from the docs and verified only against the mock:
 - The external-sessions `version` format, and real 429 behaviour.
 - The starting side for queues other than competitive.
 - **1.7:** a real Riot Client account switch while SexyVal runs (simulated with the mock's subject switch only); a real network outage on a saved sign-in; the store proxy against Riot's real pd servers (SOCKS5 + TLS was verified against a public HTTPS host, not against Riot); the NSIS uninstall prompt; Vault restore/import on the installed app; whether `warp-cli settings` prints the proxy port in proxy mode (the Network tab falls back to 40000).
+- **Android (P0 prototype, `mobile/` + `android/`):** everything. The debug build shows the desktop mock mode's Store (captured into `mobile/fixtures/store.json`) through `core/services/shop.ts` and a mock adapter; it has no Riot sign-in and makes no Riot calls. Verified on an Android 16 emulator (Pixel 7 profile, WebView 133) and in headless Chromium at 360 and 412 dp, not on a phone. Edge-to-edge drawing under the status bar needs WebView 140+ (the emulator's 133 gets Capacitor's padded fallback). The plan and the spike log are in `docs/android-port.md` (B0, B13).
 
 ## Limits
 

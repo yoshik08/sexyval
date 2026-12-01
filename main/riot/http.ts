@@ -1,15 +1,11 @@
 import { Agent, fetch, type Dispatcher } from 'undici';
+import type { HttpResult } from '../../core/platform';
+
+// The result type and HttpError live in core/ so portable services share them; one class for every importer.
+export { HttpError, type HttpResult } from '../../core/platform';
 
 // Self-signed cert is accepted ONLY for the local Riot Client on 127.0.0.1.
 export const localInsecure = new Agent({ connect: { rejectUnauthorized: false } });
-
-export interface HttpResult {
-  status: number;
-  headers: { get(name: string): string | null };
-  text: string;
-  json: any;
-  url: string;
-}
 
 export interface HttpOptions {
   method?: string;
@@ -18,16 +14,6 @@ export interface HttpOptions {
   timeoutMs?: number;
   /** Store sync route (main/riot/netRoute.ts); never set for 127.0.0.1. */
   dispatcher?: Dispatcher;
-}
-
-export class HttpError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly path: string,
-    public readonly body: string,
-  ) {
-    super(`HTTP ${status} on ${path}`);
-  }
 }
 
 export function isConnRefused(e: unknown): boolean {

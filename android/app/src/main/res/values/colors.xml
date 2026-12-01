@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desktop tokens (tailwind.config.cjs): bg, and the mono icon tile from scripts/make-icon.mjs. -->
+<resources>
+    <color name="sv_black">#000000</color>
+    <color name="sv_icon_tile">#F5F5F7</color>
+</resources>

@@ -1,0 +1,26 @@
+// Top-level build file. Toolchain pinned to what the dev PC already has in its Gradle cache (the same AGP the
+// Store widget builds with); Capacitor 9 itself asks for AGP 9.4+, compileSdk 37, Java 21.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.5.3'
+        // AGP 9 compiles Kotlin itself (built-in Kotlin); this pins the Kotlin version it uses.
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}

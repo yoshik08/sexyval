@@ -11,8 +11,10 @@ import { ownedSets, saveSettings, toggleWish, useCatalog, useOwned, useQuote, us
 import { Btn } from './kit';
 import { Img, PriceTag, TierMark, tint } from './ui';
 import { VideoPlayer } from './VideoPlayer';
+import { Sheet } from './mobile/Sheet';
 import { fmtDay, useSeen } from '../lib/shopHistory';
 import { vpMoney } from '../lib/money';
+import { useWindowClass } from '../shell/useWindowClass';
 
 /** Extra facts when the skin is opened from the store (price you actually see, discount, where it is). */
 export interface SkinContext {
@@ -58,6 +60,14 @@ export function closeSkin(): void {
   returnFocus?.focus?.({ preventScroll: true });
 }
 
+/** Closes at once, without the art travelling back: the phone sheet has already slid away under the finger. */
+export function dismissSkin(): void {
+  if (!openState) return;
+  openState = null;
+  emit();
+  returnFocus?.focus?.({ preventScroll: true });
+}
+
 const useOpen = () =>
   useSyncExternalStore(
     (fn) => {
@@ -79,6 +89,7 @@ function variantLabel(c: CatalogChroma, skinName: string, i: number): string {
 
 export function SkinDetail() {
   const open = useOpen();
+  const windowClass = useWindowClass();
   const catalog = useCatalog();
   const skin = useMemo(() => catalog.skins.find((s) => s.id === open?.skinId), [catalog.skins, open?.skinId]);
   useEffect(() => {
@@ -93,6 +104,14 @@ export function SkinDetail() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   if (!open) return null;
+  // Phones and small tablets (docs/android-design.md C5, C6): a full-height bottom sheet, stage on top.
+  if (windowClass !== 'expanded') {
+    return (
+      <Sheet label={skin?.name ?? 'Skin'} onClose={(how) => (how === 'drag' ? dismissSkin() : closeSkin())}>
+        {skin ? <Body key={skin.id} skin={skin} ctx={open.ctx} compact /> : <p className="p-6 pt-14 text-sm text-muted">This skin is not in the catalog yet.</p>}
+      </Sheet>
+    );
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label={skin?.name ?? 'Skin'}>
       <button className="absolute inset-0 cursor-default bg-black/75" aria-label="Close" tabIndex={-1} onClick={closeSkin} />
@@ -106,7 +125,7 @@ export function SkinDetail() {
   );
 }
 
-function Body({ skin, ctx }: { skin: CatalogSkin; ctx?: SkinContext }) {
+function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; compact?: boolean }) {
   const catalog = useCatalog();
   const owned = useOwned();
   const quote = useQuote(skin.id);
@@ -183,7 +202,13 @@ function Body({ skin, ctx }: { skin: CatalogSkin; ctx?: SkinContext }) {
   return (
     <>
       {/* stage */}
-      <div ref={stage} onPointerMove={onMove} onPointerLeave={onLeave} className="relative min-h-[320px] overflow-hidden bg-[#050506]">
+      {/* No pointer parallax on touch (C6): a finger on the stage is a tap or a drag, not a hover. */}
+      <div
+        ref={stage}
+        onPointerMove={compact ? undefined : onMove}
+        onPointerLeave={compact ? undefined : onLeave}
+        className={compact ? 'relative h-[45%] min-h-[240px] shrink-0 overflow-hidden bg-[var(--stage)]' : 'relative min-h-[320px] overflow-hidden bg-[#050506]'}
+      >
         <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 60% at 50% 58%, ${tint(color, 0.3)}, ${tint(color, 0.07)} 55%, transparent 78%)` }} />
         <div ref={art} className="absolute inset-0 transition-transform duration-[420ms] ease-out">
           <Img data-art-dest src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
@@ -196,7 +221,7 @@ function Body({ skin, ctx }: { skin: CatalogSkin; ctx?: SkinContext }) {
       </div>
 
       {/* info */}
-      <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto p-6 xl:gap-7 xl:p-8">
+      <aside className={compact ? 'flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-[calc(var(--sab)+28px)] pt-5' : 'flex min-h-0 flex-col gap-6 overflow-y-auto p-6 xl:gap-7 xl:p-8'}>
         <div>
           <h2 className="t-title pr-10 text-page text-ink">{skin.name}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted">

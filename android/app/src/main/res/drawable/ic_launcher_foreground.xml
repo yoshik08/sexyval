@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop mark (scripts/make-icon.mjs), black on the mono tile; inside the adaptive icon's 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M73.44,73.44L34.56,34.56M71.82,39.42L52.38,39.42M55.62,68.58L36.18,68.58"
+        android:strokeWidth="10.37"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round" />
+</vector>

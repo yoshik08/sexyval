@@ -9,5 +9,5 @@
     "types": ["node"],
     "sourceMap": false
   },
-  "include": ["main/**/*.ts", "shared/**/*.ts", "mock/**/*.ts"]
+  "include": ["main/**/*.ts", "core/**/*.ts", "shared/**/*.ts", "mock/**/*.ts"]
 }

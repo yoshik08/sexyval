@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build installs beside the release one (applicationIdSuffix .debug); its name says which is which. -->
+<resources>
+    <string name="app_name">SexyVal debug</string>
+    <string name="title_activity_main">SexyVal debug</string>
+</resources>

@@ -16,6 +16,10 @@ import { openSkin } from '../components/SkinDetail';
 import { PastBundles, ShopCalendar } from './StoreArchive';
 import { SpendingPanel } from './Spending';
 import { vpMoney } from '../lib/money';
+import { useWindowClass } from '../shell/useWindowClass';
+import { AppBar, BarButton, StickyRail } from '../components/mobile/AppBar';
+import { ScrollSegmented } from '../components/mobile/ScrollSegmented';
+import { PullToRefresh } from '../components/mobile/PullToRefresh';
 
 type Tab = 'daily' | 'bundles' | 'night' | 'past' | 'history' | 'spending';
 
@@ -52,6 +56,8 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
   const [tab, setTab] = useState<Tab>(initialTab);
   const now = useNow(1000);
   const grid = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const windowClass = useWindowClass();
   const catalog = useCatalog();
   const previews = usePreviews();
   const skinById = useMemo(() => new Map<string, CatalogSkin>(catalog.skins.map((s) => [s.id, s])), [catalog.skins]);
@@ -116,6 +122,104 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
       <SkinTile t={tile(i, source, sale)} onOpen={open(i, source)} previews={previews} />
     </div>
   );
+
+  // Phones and small tablets (docs/android-design.md C6, Store): large title, wallet row, a sub-tab rail that
+  // sticks under the app bar, two columns of tiles (three on medium). Hover previews stay off on touch.
+  // Past bundles, History and Spending get their own phone layouts later (P2); until then they are left out.
+  if (windowClass !== 'expanded') {
+    const phoneOptions = options.filter(([v]) => v === 'daily' || v === 'bundles' || v === 'night');
+    const shown: Tab = phoneOptions.some(([v]) => v === active) ? active : 'daily';
+    const title = shown === 'night' ? 'Night Market' : shown === 'bundles' ? 'Bundles' : 'Daily Store';
+    const cols = windowClass === 'medium' ? 'grid-cols-3' : 'grid-cols-2';
+    const busy = shop?.status === 'loading';
+    const refresh = () => void api.refreshShop();
+    const phoneCell = (i: ShopItem, source: string, sale?: boolean) => (
+      <div key={i.offerId} data-row className="aspect-[7/10]">
+        <SkinTile t={tile(i, source, sale)} onOpen={open(i, source)} previews={false} />
+      </div>
+    );
+    const items = shown === 'night' ? (night?.items ?? []) : (shop?.daily ?? []);
+    return (
+      <div className="px-[var(--gutter)] pb-6">
+        <AppBar
+          title={title}
+          titleRef={titleRef}
+          actions={
+            <BarButton label="Refresh store" onClick={refresh} disabled={!connected || busy}>
+              <ArrowClockwise size={16} weight="bold" className={cx(busy && 'animate-[spin_0.8s_linear_infinite]')} />
+            </BarButton>
+          }
+        />
+        <PullToRefresh onRefresh={refresh} busy={busy} disabled={!connected} />
+        <h1 ref={titleRef} className="t-title text-page">
+          {title}
+        </h1>
+        <p className="num mt-1.5 text-pretty text-sm text-muted">
+          {endsAt ? <>Resets in {countdown(endsAt - now)}</> : null}
+          {storeLine && <span className="text-faint"> · {storeLine}</span>}
+          {shop?.cached && <span className="text-warn"> · Saved store, {cacheLabel(shop.fetchedAt, now).toLowerCase()}</span>}
+        </p>
+        {shop?.wallet ? (
+          <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-2">
+            <Balance value={shop.wallet.vp} label="VP" dot="bg-white" />
+            <Balance value={shop.wallet.rad} label="Radianite" dot="bg-def" />
+            <Balance value={shop.wallet.kc} label="Kingdom" dot="bg-warn" />
+          </div>
+        ) : loading ? (
+          <Skeleton className="mt-4 h-6 w-56" />
+        ) : null}
+
+        {phoneOptions.length > 1 && (
+          <StickyRail className="mt-4">
+            <ScrollSegmented value={shown} options={phoneOptions} onChange={setTab} />
+          </StickyRail>
+        )}
+
+        <div className="mt-4">
+          {shop?.status === 'error' && !shop.daily.length && <ErrorNote>{shop.error}</ErrorNote>}
+          {!connected && !shop?.daily.length ? (
+            <div className="mt-2 flex flex-col items-center rounded-[28px] bg-surface px-6 py-16 text-center ring-1 ring-inset ring-white/[0.06]">
+              <Storefront size={36} weight="duotone" className="text-faint" />
+              <h2 className="t-head mt-4 text-lg">Sign in with Riot to see your store</h2>
+              <p className="text-pretty mt-1.5 max-w-sm text-sm text-muted">SexyVal opens Riot’s own sign-in page. It never sees your password.</p>
+            </div>
+          ) : shown === 'bundles' ? (
+            <div ref={grid} className="flex flex-col gap-10">
+              {bundles.map((b) => (
+                <section key={b.id}>
+                  {b.icon && <Img src={b.icon} alt="" className="aspect-video w-full rounded-[22px] bg-white/[0.04] object-cover" />}
+                  <div className="mt-3 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h2 className="t-head truncate text-lg">{b.name}</h2>
+                      <p className="num mt-0.5 text-sm text-muted">
+                        {b.items.length} skin{b.items.length === 1 ? '' : 's'}
+                        {b.endsAt ? ` · ends in ${countdown(b.endsAt - now)}` : ''}
+                      </p>
+                    </div>
+                    {b.total ? (
+                      <div className="shrink-0 text-right">
+                        <div className="inline-flex items-baseline gap-1">
+                          <span className="t-num text-[22px] text-ink">{fmtNum(b.total)}</span>
+                          <span className="text-2xs font-semibold text-faint">VP</span>
+                        </div>
+                        {b.totalBase && b.totalBase !== b.total && <div className="num text-xs text-faint line-through">{fmtNum(b.totalBase)}</div>}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className={cx('mt-5 grid gap-x-3 gap-y-6', cols)}>{b.items.map((i) => phoneCell(i, `Bundle: ${b.name}`, true))}</div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div ref={grid} className={cx('grid gap-x-3 gap-y-6', cols)}>
+              {items.map((i) => phoneCell(i, shown === 'night' ? 'Night Market' : 'Daily Store', shown === 'night'))}
+              {loading && !shop?.daily.length && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="aspect-[7/10] rounded-[22px]" />)}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-20 pt-6">

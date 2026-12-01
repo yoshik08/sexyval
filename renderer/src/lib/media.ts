@@ -1,12 +1,18 @@
-// Remote art/video URLs -> our main-process protocols (CSP allows only these).
+// Remote art/video URLs -> the platform's media paths (CSP allows only these). Desktop: the main-process
+// protocols. Android: the native shell's intercepted /_sv/ paths, set once by mobile/ before the first render.
 function b64url(s: string): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+let base = { img: 'svasset://img/', video: 'svvideo://v/' };
+export function setMediaBase(b: { img: string; video: string }): void {
+  base = b;
+}
+
 export function img(url?: string | null): string | undefined {
   if (!url) return undefined;
-  if (url.startsWith('svasset:') || url.startsWith('svlocal:')) return url;
-  return `svasset://img/${b64url(url)}`;
+  if (url.startsWith('svasset:') || url.startsWith('svlocal:') || url.startsWith(base.img)) return url;
+  return `${base.img}${b64url(url)}`;
 }
 
 /**
@@ -14,7 +20,7 @@ export function img(url?: string | null): string | undefined {
  * so skimming a grid cannot flood the connection. Deliberate plays (detail view) stream and may cache.
  */
 export function video(url?: string | null, opts: { preview?: boolean } = {}): string | undefined {
-  return url ? `svvideo://v/${b64url(url)}${opts.preview ? '?p=1' : ''}` : undefined;
+  return url ? `${base.video}${b64url(url)}${opts.preview ? '?p=1' : ''}` : undefined;
 }
 
 /** Only one video plays at a time across the app. */
