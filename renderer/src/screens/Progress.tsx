@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useState } from 'react';
 import type { ContractView, MissionView, ProgressionView } from '../../../shared/features';
 import { cx } from '../lib/format';
@@ -111,8 +112,30 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
           <Panel>
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <span className="label">Daily checkpoints</span>
+              {p.dailyTicket && <span className="text-xs text-muted">Refills in {refillIn(p.dailyTicket.refillsAt)}</span>}
             </div>
-            {p.dailies.length ? p.dailies.map((m) => <Mission key={m.id} m={m} />) : <div className="px-5 py-4 text-sm text-muted">No daily mission data in the contracts response.</div>}
+            {p.dailyTicket ? (
+              <div className="grid grid-cols-4 gap-3 px-5 py-4 m:gap-2">
+                {p.dailyTicket.milestones.map((m, i) => {
+                  const done = m.progress >= m.target;
+                  return (
+                    <div key={i} className={cx('flex flex-col items-center gap-2 rounded-2xl px-2 py-3', done ? 'bg-win/[0.1]' : 'bg-white/[0.04]')}>
+                      <span className={cx('num text-xs', done ? 'text-win' : 'text-muted')}>{done ? 'Done' : onPhone ? `#${i + 1}` : `Checkpoint ${i + 1}`}</span>
+                      <div className="flex gap-1">
+                        {Array.from({ length: m.target }, (_, k) => (
+                          <span key={k} className={cx('h-1.5 w-3.5 rounded-full', k < m.progress ? 'bg-win' : 'bg-white/[0.12]')} />
+                        ))}
+                      </div>
+                      <span className="num text-2xs text-faint">{Math.min(m.progress, m.target)}/{m.target}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : p.dailies.length ? (
+              p.dailies.map((m) => <Mission key={m.id} m={m} />)
+            ) : (
+              <div className="px-5 py-4 text-sm text-muted">Riot sent no daily checkpoints yet; they show up after your first match of the day.</div>
+            )}
           </Panel>
 
           <Panel>
@@ -187,4 +210,9 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
       )}
     </div>
   );
+}
+
+function refillIn(at: number): string {
+  const m = Math.max(0, Math.round((at - Date.now()) / 60_000));
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }

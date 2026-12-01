@@ -263,6 +263,10 @@ export function createExtra(ctx: ExtraCtx) {
         true
       );
     }
+    if (/^\/pd\/daily-ticket\/v1\/[^/]+$/.test(p)) {
+      const left = 86400 - (Math.floor(Date.now() / 1000) % 86400);
+      return json(res, 200, { Version: 1, DailyRewards: { RemainingLifetimeSeconds: left, BonusMilestonesPending: 0, Milestones: [{ Progress: 4, BonusApplied: false }, { Progress: 2, BonusApplied: false }, { Progress: 0, BonusApplied: false }, { Progress: 0, BonusApplied: false }] }, ProcessedMatches: [] }), true;
+    }
     if (/^\/pd\/account-xp\/v1\/players\/[^/]+$/.test(p)) {
       return json(res, 200, { Version: 1, Subject: ME, Progress: { Level: 187, XP: 3400 }, History: [], LastTimeGrantedFirstWin: new Date().toISOString(), NextTimeFirstWinAvailable: new Date(Date.now() + 8 * 3600_000).toISOString() }), true;
     }

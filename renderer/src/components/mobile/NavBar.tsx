@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { cx } from '../../lib/format';
 import type { IconProps } from '../../lib/icons';
 
@@ -6,6 +6,41 @@ export interface NavItem<T extends string> {
   id: T;
   label: string;
   Icon: ComponentType<IconProps>;
+}
+
+/**
+ * True while the soft keyboard is up. The activity uses adjustResize, so the layout viewport shrinks and a fixed
+ * bottom bar would ride on top of the keyboard. A focused text field plus a viewport well below its tallest
+ * height means the keyboard is showing.
+ */
+export function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let tallest = window.innerHeight;
+    const editable = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable || (a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|file|color)$/.test((a as HTMLInputElement).type)));
+    };
+    const check = () => {
+      const h = window.visualViewport?.height ?? window.innerHeight;
+      tallest = Math.max(tallest, window.innerHeight, h);
+      const next = editable() && h < tallest - 120;
+      setOpen(next);
+      document.documentElement.classList.toggle('kb-open', next);
+    };
+    const later = () => setTimeout(check, 250);
+    window.addEventListener('resize', check);
+    window.visualViewport?.addEventListener('resize', check);
+    document.addEventListener('focusin', later);
+    document.addEventListener('focusout', later);
+    return () => {
+      window.removeEventListener('resize', check);
+      window.visualViewport?.removeEventListener('resize', check);
+      document.removeEventListener('focusin', later);
+      document.removeEventListener('focusout', later);
+    };
+  }, []);
+  return open;
 }
 
 /**
@@ -23,10 +58,11 @@ export function NavBar<T extends string>({ items, value, onChange }: { items: Na
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const keyboard = useKeyboardOpen();
   const idx = items.findIndex((i) => i.id === value);
   const cell = width / items.length;
   return (
-    <nav aria-label="Main" className="material-thick fixed inset-x-0 bottom-0 z-40 pb-[var(--sab)] pl-[var(--sal)] pr-[var(--sar)]">
+    <nav aria-label="Main" hidden={keyboard} className="material-thick fixed inset-x-0 bottom-0 z-40 pb-[var(--sab)] pl-[var(--sal)] pr-[var(--sar)]">
       <div ref={row} role="tablist" className="relative flex h-[var(--nav-h)]">
         {width > 0 && idx >= 0 && (
           <span aria-hidden className="absolute left-0 top-2 h-8 w-14 rounded-full bg-white/[0.1] transition-transform duration-[360ms] ease-out" style={{ transform: `translateX(${idx * cell + (cell - 56) / 2}px)` }} />

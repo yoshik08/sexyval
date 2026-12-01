@@ -196,6 +196,10 @@ export class RiotApi {
   }
 
   // --- contracts ---
+  /** The daily ticket (replaced daily missions in 2024): four checkpoints that refill every day. */
+  dailyTicket() {
+    return this.json('pd', 'GET', `/daily-ticket/v1/${this.me()}`, { allow: [404], raw: 'dailyTicket', retries: 1 });
+  }
   contracts() {
     return this.json('pd', 'GET', `/contracts/v1/contracts/${this.me()}`, { raw: 'contracts' });
   }

@@ -403,6 +403,11 @@ export class RiotSession {
     return this.opts.overridePd ?? pdUrl(normalizeShard(region));
   }
 
+  /** The active account's tokens (Riot chat signs in with them). Null before the first ensure(). */
+  tokens(): { accessToken: string; entitlement: string; subject: string } | null {
+    return this.active ? { accessToken: this.active.accessToken, entitlement: this.active.entitlement, subject: this.active.subject } : null;
+  }
+
   headers(): Record<string, string> {
     if (!this.active || !this.version) throw new WaitingError('Not authenticated');
     return this.headersFor(this.active);

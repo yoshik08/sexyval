@@ -13,6 +13,7 @@ import {
   blendInverseVariance,
   buildSquad,
   FIVE_PENALTY_BELOW,
+  FIVE_FACE_VALUE_WIN,
   huberMean,
   impliedMe,
   measureFiveStack,
@@ -406,7 +407,7 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
   const tfOf = (r: Row) => input.team?.[r.u.matchId];
 
   // 1.4: 5-stacks are rescaled instead of excluded when their RR factor can be measured.
-  let five: ReturnType<typeof measureFiveStack> = {};
+  let five: ReturnType<typeof measureFiveStack> & { assumed?: boolean } = {};
   if (teamMode) {
     five = measureFiveStack(rows.filter((r) => (!r.ex || r.ex === '5-stack') && r.u.rrEarned !== 0).map((r) => ({ rr: r.u.rrEarned, stack: stackOf(r, tfOf(r)) })));
     if (five.win != null && five.loss != null) {
@@ -415,6 +416,15 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
         const f = r.u.rrEarned > 0 ? five.win : five.loss;
         r.ex = undefined;
         r.scale = f < FIVE_PENALTY_BELOW ? f : 1;
+      }
+    } else {
+      // Nothing to compare against (almost only 5-stacks). Riot cuts RR only for wide-rank 5-stacks; wins of a
+      // normal size mean this stack isn't penalised, so its games count at face value instead of being dropped.
+      const fiveWins = rows.filter((r) => r.ex === '5-stack' && r.u.rrEarned > 0).map((r) => r.u.rrEarned).sort((x, y) => x - y);
+      const med = fiveWins.length ? fiveWins[Math.floor(fiveWins.length / 2)] : 0;
+      if (fiveWins.length >= 3 && med >= FIVE_FACE_VALUE_WIN) {
+        for (const r of rows) if (r.ex === '5-stack') r.ex = undefined;
+        five = { ...five, assumed: true };
       }
     }
   }

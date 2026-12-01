@@ -238,6 +238,8 @@ export interface ProgressionView {
   accountLevel?: number;
   accountXp?: number;
   dailies: MissionView[];
+  /** Daily ticket: four checkpoints (progress out of `target` each) and when they refill. */
+  dailyTicket?: { milestones: { progress: number; target: number; bonus: boolean }[]; refillsAt: number };
   weeklies: MissionView[];
   queuedWeeklies: MissionView[];
   weeklyCheckpoint?: string;

@@ -29,7 +29,7 @@ const mockServer = urlMock ?? dev('sv:dev:mock');
 const demo = dev('sv:dev:demo') === '1' || (!Capacitor.isNativePlatform() && !mockServer);
 window.sexyval = demo
   ? createMockBridge()
-  : createAndroidBridge({ mockServer, signInUa: dev('sv:dev:ua') === 'chrome' ? 'chrome' : 'default', appVersion: __APP_VERSION__ });
+  : createAndroidBridge({ mockServer, signInUa: dev('sv:dev:ua') === 'chrome' ? 'chrome' : 'default', appVersion: __APP_VERSION__, debugBuild: dev('sv:dev:core') === '1' });
 setMediaBase(MEDIA);
 // Scopes the Android-only CSS (renderer/src/styles.css, "Android shell").
 document.documentElement.classList.add('m-shell');

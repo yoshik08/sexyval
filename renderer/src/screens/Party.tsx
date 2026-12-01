@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { PartyView } from '../../../shared/features';
+import { onPhone } from '../lib/platform';
+import type { FriendView, PartyView } from '../../../shared/features';
 import { queueName, queueTag } from '../../../shared/queues';
 import { cx } from '../lib/format';
 import { Img, Panel, RankBadge, Skeleton } from '../components/ui';
@@ -32,7 +33,13 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
     <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader label="Party" title="Party & matchmaking" right={<Untested what="Party endpoints are from valapidocs; not run against the live game" />} />
       {!connected && <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>}
-      {connected && !valorant && <Note>Valorant is closed. Riot’s party service only tracks players who are online in Valorant, so there’s nothing to manage until the game is open.</Note>}
+      {connected && !valorant && !onPhone && <Note>Valorant is closed. Riot’s party service only tracks players who are online in Valorant, so there’s nothing to manage until the game is open.</Note>}
+      {connected && !valorant && onPhone && (
+        <>
+          <Note>Valorant isn’t open, so there’s no party yet. Start the game and your party, queue and invites appear here. Friends you could play with right now:</Note>
+          <OnlineFriends />
+        </>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
       {err && <div className="mb-4"><ErrorNote>{err}</ErrorNote></div>}
       {connected && valorant && !p && loading && <Skeleton className="h-64" />}
@@ -196,5 +203,29 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
         </div>
       )}
     </div>
+  );
+}
+
+/** With the game closed: friends who are in Valorant now (Riot chat), so you know who to queue with. */
+function OnlineFriends() {
+  const { data, error } = useRpc<{ friends: FriendView[] }>('hub:friends', []);
+  if (error) return <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>;
+  if (!data) return <Skeleton className="mt-4 h-40" />;
+  const list = data.friends.filter((f) => f.online && f.platform === 'valorant');
+  return (
+    <Panel className="mt-4">
+      <div className="border-b border-line px-5 py-3 label">In Valorant · {list.length}</div>
+      {list.map((f) => (
+        <div key={f.puuid} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-win" />
+          <div className="min-w-0 flex-1">
+            <PlayerName name={f.name} tag={f.tag} className="block truncate text-sm font-medium" />
+            <div className="truncate text-xs text-muted">{f.status ?? 'Online'}{f.partySize && f.partySize > 1 ? ` · party of ${f.partySize}` : ''}</div>
+          </div>
+          {f.rank && <Img src={f.rank.icon} alt={f.rank.name} className="h-7 w-7 shrink-0" />}
+        </div>
+      ))}
+      {!list.length && <div className="px-5 py-4 text-sm text-muted">None of your friends are in Valorant right now.</div>}
+    </Panel>
   );
 }

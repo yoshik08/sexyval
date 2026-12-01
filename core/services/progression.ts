@@ -45,7 +45,11 @@ export class ProgressionService {
     this.view = { ...this.view, status: 'loading', error: undefined };
     try {
       await this.catalog.load();
-      const [contractsRes, xpRes] = await Promise.all([this.api.contracts(), this.api.accountXp().catch((e) => (log.warn('account-xp failed', e), null))]);
+      const [contractsRes, xpRes, ticketRes] = await Promise.all([
+        this.api.contracts(),
+        this.api.accountXp().catch((e) => (log.warn('account-xp failed', e), null)),
+        this.api.dailyTicket().catch((e) => (log.warn('daily-ticket failed', e), null)),
+      ]);
       const cj = contractsRes.json ?? {};
       const missionDefs = new Map(this.catalog.browse.missions.map((m: any) => [m.id, m]));
       const contractDefs = new Map(this.catalog.browse.contracts.map((c: any) => [c.id, c]));
@@ -113,6 +117,7 @@ export class ProgressionService {
         accountLevel: Number(xp?.Level) || undefined,
         accountXp: Number(xp?.XP) || undefined,
         dailies: missions.filter((m) => m.type === 'Daily'),
+        dailyTicket: parseDailyTicket(ticketRes?.status === 200 ? ticketRes.json : null),
         weeklies: missions.filter((m) => m.type === 'Weekly'),
         queuedWeeklies: queued,
         weeklyCheckpoint: cj.MissionMetadata?.WeeklyCheckpoint,
@@ -136,4 +141,15 @@ export class ProgressionService {
     await this.api.activateContract(contractId);
     return this.refresh();
   }
+}
+
+/** Pure: the daily ticket's checkpoints. Each one fills at 4 (Riot's own client draws four pips per checkpoint). */
+export function parseDailyTicket(j: any): ProgressionView['dailyTicket'] {
+  const list = j?.DailyRewards?.Milestones;
+  if (!Array.isArray(list) || !list.length) return undefined;
+  const secs = Number(j.DailyRewards.RemainingLifetimeSeconds);
+  return {
+    milestones: list.map((m: any) => ({ progress: Math.max(0, Number(m?.Progress) || 0), target: 4, bonus: m?.BonusApplied === true })),
+    refillsAt: Date.now() + (Number.isFinite(secs) ? secs * 1000 : 0),
+  };
 }

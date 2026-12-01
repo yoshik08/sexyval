@@ -2,6 +2,7 @@ import type { FriendRequestView, FriendView, LeaderboardView, Lineup } from '../
 import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
+import type { RiotChat } from './riotChat';
 import { assetUrl, files, fromBase64, fromUtf8, randomUUID, readJson, writeJson } from '../io';
 
 /** Pure: decode the base64 "private" field of a Valorant presence (Presence.ts schema). */
@@ -17,12 +18,33 @@ export function decodePresence(priv: unknown): any | null {
 /** Pure: short human status from a decoded Valorant presence. */
 export function presenceStatus(p: any): string | undefined {
   if (!p) return undefined;
-  const loop = String(p.sessionLoopState ?? '');
-  if (loop === 'INGAME') return `In game ${p.partyOwnerMatchScoreAllyTeam ?? 0}-${p.partyOwnerMatchScoreEnemyTeam ?? 0}`;
-  if (loop === 'PREGAME') return 'Agent select';
-  if (p.partyState === 'MATCHMAKING') return 'In queue';
-  if (loop === 'MENUS') return p.isIdle ? 'Away' : 'In menus';
-  return loop || undefined;
+  const v = presenceFields(p);
+  const queue = v.queueId ? QUEUE_NAMES[v.queueId] ?? v.queueId.replace(/^\w/, (c) => c.toUpperCase()) : '';
+  if (v.loop === 'INGAME') return `In game${queue ? ` · ${queue}` : ''} ${v.ally ?? 0}–${v.enemy ?? 0}`;
+  if (v.loop === 'PREGAME') return `Agent select${queue ? ` · ${queue}` : ''}`;
+  if (v.partyState === 'MATCHMAKING') return `In queue${queue ? ` · ${queue}` : ''}`;
+  if (v.loop === 'MENUS') return p.isIdle ? 'Away' : 'In menus';
+  return v.loop || undefined;
+}
+
+const QUEUE_NAMES: Record<string, string> = { competitive: 'Competitive', unrated: 'Unrated', swiftplay: 'Swiftplay', spikerush: 'Spike Rush', deathmatch: 'Deathmatch', ggteam: 'Escalation', hurm: 'Team Deathmatch', premier: 'Premier', newmap: 'New map', onefa: 'Replication', snowball: 'Snowball', '': 'Custom' };
+
+/** Pure: the fields SexyVal reads from a Valorant presence, from Riot's nested format (2025+) or the old flat one. */
+export function presenceFields(p: any): { loop: string; queueId: string; partyState?: string; partySize?: number; ally?: number; enemy?: number; level?: number; tier?: number } {
+  const m = p?.matchPresenceData ?? {};
+  const pa = p?.partyPresenceData ?? {};
+  const pl = p?.playerPresenceData ?? {};
+  const num = (...xs: unknown[]) => xs.map(Number).find((x) => Number.isFinite(x) && x !== 0);
+  return {
+    loop: String(m.sessionLoopState ?? pa.partyOwnerSessionLoopState ?? p?.sessionLoopState ?? ''),
+    queueId: String(m.queueId ?? p?.queueId ?? ''),
+    partyState: pa.partyState ?? p?.partyState,
+    partySize: num(pa.partySize, p?.partySize),
+    ally: Number(pa.partyOwnerMatchScoreAllyTeam ?? p?.partyOwnerMatchScoreAllyTeam) || 0,
+    enemy: Number(pa.partyOwnerMatchScoreEnemyTeam ?? p?.partyOwnerMatchScoreEnemyTeam) || 0,
+    level: num(pl.accountLevel, p?.accountLevel),
+    tier: num(pl.competitiveTier, p?.competitiveTier),
+  };
 }
 
 /**
@@ -100,15 +122,19 @@ export class HubService {
     private readonly catalog: CatalogService,
     private readonly lineupFile: string,
     private readonly lineupDir: string,
+    /** Phone: Riot's chat service stands in for the Riot Client's local chat API. */
+    private readonly chat?: RiotChat,
   ) {}
 
   // ---- friends (local Riot Client chat API; needs the Riot Client) ----
   async friends(): Promise<{ friends: FriendView[]; requests: FriendRequestView[] }> {
-    const [f, p, r] = await Promise.all([
-      this.api.local('GET', '/chat/v4/friends', undefined, 'friends'),
-      this.api.local('GET', '/chat/v4/presences', undefined, 'presences'),
-      this.api.local('GET', '/chat/v4/friendrequests', undefined, 'friendRequests'),
-    ]);
+    const [f, p, r] = this.chat
+      ? await this.chat.snapshot().then((s) => [{ json: { friends: s.friends } }, { json: { presences: s.presences } }, { json: { requests: s.requests } }] as const)
+      : await Promise.all([
+          this.api.local('GET', '/chat/v4/friends', undefined, 'friends'),
+          this.api.local('GET', '/chat/v4/presences', undefined, 'presences'),
+          this.api.local('GET', '/chat/v4/friendrequests', undefined, 'friendRequests'),
+        ]);
     const presences = new Map<string, any[]>();
     for (const x of Array.isArray(p.json?.presences) ? p.json.presences : []) if (x?.puuid) presences.set(x.puuid, [...(presences.get(x.puuid) ?? []), x]);
     const friends: FriendView[] = (Array.isArray(f.json?.friends) ? f.json.friends : []).map((x: any) => {
@@ -123,9 +149,9 @@ export class HubService {
         product: pr.product,
         status: pr.status,
         platform: pr.platform,
-        partySize: dec?.partySize,
-        level: dec?.accountLevel,
-        rank: dec?.competitiveTier ? this.assets.rank(dec.competitiveTier) : undefined,
+        partySize: dec ? presenceFields(dec).partySize : undefined,
+        level: dec ? presenceFields(dec).level : undefined,
+        rank: dec && presenceFields(dec).tier ? this.assets.rank(presenceFields(dec).tier) : undefined,
         note: x.note || undefined,
         lastOnline: Number(x.last_online_ts) || undefined,
       };

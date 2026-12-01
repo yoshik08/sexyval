@@ -11,12 +11,36 @@ import { androidPlatform } from './platform/android';
 import { RiotAccounts, riotTargets } from './live/accounts';
 import { nativeCode } from './plugins/riotNative';
 import { SvSystem } from './plugins/svSystem';
+import { SvSocket } from './plugins/svSocket';
+import type { ChatConnect } from '../core/services/riotChat';
+
+/** One TLS connection to Riot chat; the plugin's events are filtered to this socket's id. */
+const chatSocket: ChatConnect = async (host, port) => {
+  const { id } = await SvSocket.open({ host, port });
+  const data: ((t: string) => void)[] = [];
+  const closed: (() => void)[] = [];
+  const h1 = await SvSocket.addListener('data', (e) => e.id === id && data.forEach((cb) => cb(e.text)));
+  const h2 = await SvSocket.addListener('closed', (e) => {
+    if (e.id !== id) return;
+    closed.forEach((cb) => cb());
+    void h1.remove();
+    void h2.remove();
+  });
+  return {
+    write: (text) => SvSocket.write({ id, text }),
+    onData: (cb) => void data.push(cb),
+    onClose: (cb) => void closed.push(cb),
+    close: () => void SvSocket.close({ id }).catch(() => undefined),
+  };
+};
 
 export interface AndroidOptions {
   /** The PC's mock server in a debug build (`sv:dev:mock`), or null for Riot. */
   mockServer: string | null;
   signInUa: 'default' | 'chrome';
   appVersion: string;
+  /** The .debug package: exposes the core on window for CDP. */
+  debugBuild?: boolean;
 }
 
 const MIME: Record<string, string> = { csv: 'text/csv', json: 'application/json', sxyval: 'application/octet-stream' };
@@ -89,6 +113,8 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         return r && r.status === 200 ? r.data : null;
       },
       vault,
+      // Friends on a phone: Riot's chat service over the SvSocket plugin (no Riot Client here). Not against the mock.
+      chatConnect: mock ? undefined : chatSocket,
       beforeQuit: [],
       emit,
       emitState: (s: AppState) => emit('state', s),
@@ -119,6 +145,8 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       },
     };
     app = await createApp(shell);
+    // Debug builds only: the core and its HTTP client on window for poking real endpoints over CDP.
+    if (o.debugBuild) Object.assign(globalThis, { __svApp: app, __svHttp: httpRequest });
     return app;
   })();
   ready.catch((e) => log.error('startup failed', e));

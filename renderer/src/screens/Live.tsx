@@ -16,7 +16,8 @@ export function LiveScreen({ state, onLoadout }: { state: AppState | null; onLoa
   const { conn, phase } = state;
   if (conn.status === 'waiting' || conn.status === 'connecting') return <Waiting message={conn.message} />;
   // Only Live needs the game process; every other tab works from tokens alone.
-  if (!conn.valorant) return <Waiting message="Valorant is closed. Store, Collection, Loadout, Missions, Profiles and Hub still work." />;
+  // Phone: the game runs on the PC, so Live keeps your recent form on screen until a match starts there.
+  if (!conn.valorant) return onPhone ? <Idle state={state} closed /> : <Waiting message="Valorant is closed. Store, Collection, Loadout, Missions, Profiles and Hub still work." />;
   if (phase === 'pregame' && state.pregame) return <AgentSelect v={state.pregame} onLoadout={onLoadout} />;
   if (phase === 'ingame' && state.coregame) return <InGame v={state.coregame} />;
   return <Idle state={state} />;
@@ -94,7 +95,7 @@ function Waiting({ message }: { message: string }) {
 
 // ---------------- Idle ----------------
 
-function Idle({ state }: { state: AppState }) {
+function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
   const me = state.me;
   return (
     <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
@@ -102,12 +103,12 @@ function Idle({ state }: { state: AppState }) {
         <h1 className="t-title text-page">
           {me?.name ? <PlayerName name={me.name} tag={me.tag} tagClassName="ml-2 text-faint" /> : <Skeleton className="h-9 w-48" />}
         </h1>
-        <p className="max-w-xs text-right text-sm text-muted m:max-w-none m:text-left">{state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
+        <p className="max-w-xs text-right text-sm text-muted m:max-w-none m:text-left">{closed ? 'Valorant isn’t open on your PC. Queue up and agent select and the live match show up here on their own.' : state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
       </div>
       {state.phase === 'queue' && state.queue && <QueueBanner q={state.queue} />}
       <div className="grid grid-cols-[minmax(0,1fr)_clamp(260px,26vw,340px)] items-start gap-5 xl:gap-6 m:grid-cols-1">
         <Panel>
-          <div className="flex items-center justify-between px-6 pb-2 pt-5">
+          <div className="flex items-center justify-between px-6 pb-2 pt-5 m:flex-col m:items-start m:gap-1 m:px-4">
             <h2 className="t-head text-md">Last five matches</h2>
             {me?.last5.summary && (
               <span className="num text-sm text-muted">
@@ -118,7 +119,7 @@ function Idle({ state }: { state: AppState }) {
           <div className="px-3 pb-3">
             {me && me.last5.matches.length
               ? me.last5.matches.map((m) => (
-                  <div key={m.matchId} className="grid grid-cols-[6px_40px_minmax(0,1fr)_76px_64px_52px] items-center gap-3 xl:gap-3.5 rounded-2xl px-3 py-2.5 hover:bg-white/[0.04]">
+                  <div key={m.matchId} className="grid grid-cols-[6px_40px_minmax(0,1fr)_76px_64px_52px] items-center gap-3 xl:gap-3.5 rounded-2xl px-3 py-2.5 hover:bg-white/[0.04] m:grid-cols-[6px_40px_minmax(0,1fr)_auto_auto] m:gap-2.5 m:px-2">
                     <span className={cx('h-8 w-1.5 rounded-full', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
                     <Img src={m.agent?.icon} alt={m.agent?.name ?? ''} className="h-10 w-10 rounded-xl bg-white/5" />
                     <div className="min-w-0">
@@ -130,7 +131,7 @@ function Idle({ state }: { state: AppState }) {
                     <div className="num text-right text-sm">
                       {m.kills}/{m.deaths}/{m.assists}
                     </div>
-                    <div className="num text-right text-sm text-muted">{m.acs ? `${m.acs} ACS` : '–'}</div>
+                    <div className="num text-right text-sm text-muted m:hidden">{m.acs ? `${m.acs} ACS` : '–'}</div>
                     <div className={cx('t-num text-right text-md', m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted')}>{m.score}</div>
                   </div>
                 ))
@@ -213,7 +214,7 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
           <div className="truncate text-sm text-muted">
             {hidden ? <span className="italic text-faint">Hidden</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
           </div>
-          {hidden && p.accountLevel != null && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
+          {hidden && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
           {!hidden && !p.isMe && <div className="mt-1"><EncounterChip puuid={p.puuid} /></div>}
           {p.partyGroup && <div className="mt-1.5"><PartyChip p={p} /></div>}
         </div>
@@ -343,7 +344,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
             </div>
             <div className="truncate text-xs text-muted">
               {p.agent?.name ?? '—'}
-              {p.accountLevel != null && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+              {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
             </div>
           </div>
         </div>
@@ -382,7 +383,7 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-xs text-muted">
               {p.agent?.name ?? '—'}
-              {p.accountLevel != null && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+              {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
             </span>
             <div className="flex shrink-0 items-center gap-3">
               {!hidden && <ScoreBadge p={p} className="text-right" />}
@@ -447,9 +448,15 @@ function InGame({ v }: { v: CoreGameView }) {
           {!onPhone && <DensityToggle />}
         </div>
       </div>
-      <div ref={wrap} className="grid grid-cols-2 items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8 m:grid-cols-1 m:gap-3 m:px-3 m:py-4">
-        <TeamColumn title="Your team" rows={v.myTeam} tone="ally" density={density} />
-        <TeamColumn title="Enemy team" rows={v.enemyTeam} tone="enemy" density={density} />
+      <div ref={wrap} className={cx('grid items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8 m:grid-cols-1 m:gap-3 m:px-3 m:py-4', v.ffa ? 'mx-auto w-full max-w-[860px] grid-cols-1' : 'grid-cols-2')}>
+        {v.ffa ? (
+          <TeamColumn title={`Players · ${v.myTeam.length + v.enemyTeam.length}`} rows={[...v.myTeam, ...v.enemyTeam]} tone="ally" density={density} />
+        ) : (
+          <>
+            <TeamColumn title="Your team" rows={v.myTeam} tone="ally" density={density} />
+            <TeamColumn title="Enemy team" rows={v.enemyTeam} tone="enemy" density={density} />
+          </>
+        )}
       </div>
       <p className="px-6 xl:px-10 pb-8 text-xs text-faint m:px-4">SV Score is SexyVal’s own 0–1000 rating from the last five matches (ACS, K/D, ADR, HS%, first bloods, wins). The ≈ number under it is an estimated Tracker Score (tracker.gg’s formula is private).</p>
     </div>

@@ -2,6 +2,7 @@
 // through window.sexyval, and the events it pushes. Desktop (main/main.ts) and Android (mobile/) each create it
 // with their AppShell: the window, sign-in, network route, dialogs and other platform pieces. Moved from
 // main/main.ts startServices(); the wiring and every RPC behave as they did there.
+import { RiotChat, type ChatConnect } from './services/riotChat';
 import type { AppState, MmrState, Settings, ShopView, Toast } from '../shared/types';
 import type { NetworkStatus } from '../shared/features';
 import type { RouteStatus as NetRouteStatus } from '../shared/netRoute';
@@ -74,6 +75,8 @@ export interface OpenRequest {
 }
 
 export interface AppShell {
+  /** Phone: a TLS socket to Riot's chat service (friends without a Riot Client). */
+  chatConnect?: ChatConnect;
   /** Mock mode: the built-in mock Riot server (desktop `npm run mock`; Android: the PC's mock server in a debug build). */
   mock: boolean;
   /** Mock mode only: canned data that would otherwise come from Riot. */
@@ -268,7 +271,7 @@ export async function createApp(shell: AppShell) {
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'), hiddenInMatch);
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles, hiddenInMatch);
   const squad = new SquadService({ api, assets, catalog, history, names, profiles, mmr: mmrEstimate, isHidden: hiddenInMatch, livePenalty: () => loop?.partyPenalty(), onUpdate: (v) => shell.emit('mmr-team', v) });
-  const hub = new HubService(api, assets, catalog, dataDir('lineups.json'), dataDir('lineups'));
+  const hub = new HubService(api, assets, catalog, dataDir('lineups.json'), dataDir('lineups'), shell.chatConnect ? new RiotChat(shell.chatConnect, () => session.tokens()) : undefined);
   const lineupLibrary = new LineupLibrary(dataDir('lineup-library'));
   const encounters = new EncounterService(dataDir('matches'), () => session.puuid);
   // Round-by-round performance (2.5): per-match breakdowns and the last 25 matches' form.

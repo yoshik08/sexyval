@@ -176,6 +176,8 @@ export interface CoreGameView {
   queueId: string;
   queueTag: string;
   myTeamId: string;
+  /** Free for all (Deathmatch): one list of players, no teams. */
+  ffa?: boolean;
   myTeam: PlayerRow[];
   enemyTeam: PlayerRow[];
 }

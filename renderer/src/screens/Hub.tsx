@@ -27,20 +27,20 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
   const Icon = PLATFORM_GROUPS.find((g) => g.key === f.platform)?.Icon ?? Desktop;
   const dot = !f.online ? 'bg-faint' : f.platform === 'mobile' ? 'bg-[#5ab0ff]' : f.state === 'away' ? 'bg-warn' : f.platform === 'valorant' ? 'bg-win' : 'bg-white/60';
   return (
-    <div className={cx('flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0', !f.online && 'opacity-55')}>
+    <div className={cx('flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0 m:gap-2.5 m:px-4 m:py-3', !f.online && 'opacity-55')}>
       <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-muted" title={PLATFORM_GROUPS.find((g) => g.key === f.platform)?.label}>
         <Icon size={16} weight={f.platform === 'valorant' ? 'fill' : 'regular'} />
         <span className={cx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface', dot)} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm">
+        <div role={onPhone ? 'button' : undefined} onClick={onPhone ? () => onProfile(`${f.name}#${f.tag}`) : undefined} className="truncate text-sm m:text-[15px] m:font-medium">
           <PlayerName name={f.name} tag={f.tag} />
           {f.note && <span className="ml-2 text-xs text-faint">“{f.note}”</span>}
         </div>
-        <div className="text-xs text-muted">{f.online ? (f.status ?? 'Online') + (f.partySize && f.partySize > 1 ? ` · party of ${f.partySize}` : '') : f.lastOnline ? `Last online ${ago(f.lastOnline)}` : 'Offline'}</div>
+        <div className="truncate text-xs text-muted">{f.online ? (f.status ?? 'Online') + (f.partySize && f.partySize > 1 ? ` · party of ${f.partySize}` : '') : f.lastOnline ? `Last online ${ago(f.lastOnline)}` : 'Offline'}</div>
       </div>
       {f.rank && <RankBadge rank={f.rank} compact />}
-      {f.level && <span className="num w-12 text-right text-xs text-muted">Lv {f.level}</span>}
+      {f.level && <span className="num w-12 text-right text-xs text-muted m:hidden">Lv {f.level}</span>}
       <button
         className={cx('press shrink-0 rounded-full p-1.5 hover:bg-white/[0.08]', watched ? 'text-warn' : 'text-faint hover:text-ink')}
         title={watched ? 'Watching: you get a notification when they come online or finish a match' : 'Watch: notify me when they come online or finish a match'}
@@ -49,7 +49,7 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
       >
         <Star size={14} weight={watched ? 'fill' : 'regular'} />
       </button>
-      <button className="press shrink-0 rounded-full p-1.5 text-faint hover:bg-white/[0.08] hover:text-ink" title="Open profile" aria-label={`Open ${f.name}'s profile`} onClick={() => onProfile(`${f.name}#${f.tag}`)}>
+      <button className="press shrink-0 rounded-full p-1.5 m:hidden text-faint hover:bg-white/[0.08] hover:text-ink" title="Open profile" aria-label={`Open ${f.name}'s profile`} onClick={() => onProfile(`${f.name}#${f.tag}`)}>
         <ArrowRight size={14} weight="bold" />
       </button>
     </div>
@@ -60,7 +60,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
   const { data, setData, error, reload } = useRpc<{ friends: FriendView[]; requests: FriendRequestView[] }>('hub:friends', [], riotClient);
   const [nt, setNt] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  useInterval(() => riotClient && void reload(), 15000, [riotClient, reload]);
+  useInterval(() => riotClient && void reload(), onPhone ? 30000 : 15000, [riotClient, reload]);
   const [q, setQ] = useState('');
   const [watch, setWatch] = useState<string[]>([]);
   useEffect(() => {
@@ -71,7 +71,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
     if (r.ok) setWatch(r.data);
   };
   if (!riotClient)
-    return <Note>{onPhone ? 'Friends and their status come from Riot’s chat service, which isn’t on Android yet. The leaderboard, agents, maps and weapons work.' : 'Friends and presence come from the Riot Client’s local chat API. Start the Riot Client to see them (a web sign-in can’t reach chat).'}</Note>;
+    return <Note>{onPhone ? 'Sign in to see your friends.' : 'Friends and presence come from the Riot Client’s local chat API. Start the Riot Client to see them (a web sign-in can’t reach chat).'}</Note>;
   const ql = q.trim().toLowerCase();
   const match = (f: FriendView) => !ql || `${f.name}#${f.tag} ${f.note ?? ''}`.toLowerCase().includes(ql);
   // Watched friends first inside each group.
@@ -81,7 +81,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
     <div className="grid grid-cols-[minmax(0,1fr)_clamp(280px,26vw,340px)] gap-4 xl:gap-5 m:grid-cols-1">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="field mr-2 h-8 w-48" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="field mr-2 h-8 w-48 m:mr-0 m:h-10 m:w-full" />
           <span className="num text-ink">{onlineCount} online</span>
           {groups.slice(0, 3).map((g) => (
             <span key={g.key} className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1" title={g.hint}>
@@ -108,7 +108,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
         {data && !data.friends.length && <Note>No friends yet.</Note>}
       </div>
       <div className="flex flex-col gap-5">
-        <Panel className="p-5">
+        {!onPhone && <Panel className="p-5">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -127,14 +127,14 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
             </div>
             {err && <p className="mt-2 text-xs text-loss">{err}</p>}
           </form>
-        </Panel>
+        </Panel>}
         <Panel>
           <div className="border-b border-line px-5 py-3 label">Requests · {data?.requests.length ?? 0}</div>
           {(data?.requests ?? []).map((r) => (
             <div key={r.puuid} className="flex items-center gap-2 border-b border-line px-5 py-2.5 text-sm last:border-b-0">
               <span className={cx('font-display text-2xs font-bold uppercase tracking-label', r.direction === 'in' ? 'text-win' : 'text-muted')}>{r.direction === 'in' ? 'In' : 'Out'}</span>
               <PlayerName name={r.name} tag={r.tag} className="min-w-0 flex-1 truncate" />
-              {r.direction === 'out' ? (
+              {onPhone ? null : r.direction === 'out' ? (
                 <Btn tone="danger" onClick={async () => { const x = await act<any>('hub:cancelRequest', r.puuid); if (x.ok) setData(x.data); }}>Cancel</Btn>
               ) : (
                 <span className="text-2xs text-faint" title="No documented endpoint for accepting">accept in client</span>
@@ -143,7 +143,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
           ))}
           {!data?.requests.length && <div className="px-5 py-3 text-sm text-muted">None.</div>}
         </Panel>
-        <Note>Removing friends and accepting incoming requests have no documented local endpoint, so they’re left to the Riot Client.</Note>
+        {!onPhone && <Note>Removing friends and accepting incoming requests have no documented local endpoint, so they’re left to the Riot Client.</Note>}
       </div>
     </div>
   );

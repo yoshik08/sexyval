@@ -492,6 +492,8 @@ export class GameLoop {
       queueId: str(json?.MatchmakingData?.QueueID ?? json?.QueueID),
       queueTag: queueTag(json?.MatchmakingData?.QueueID ?? json?.QueueID),
       myTeamId,
+      // Deathmatch is free for all: everyone shares one team id, so there are no sides to split.
+      ffa: /deathmatch/i.test(mode) || (rows.length > 10 && new Set(rows.map((r) => r.teamId)).size === 1),
       myTeam: rows.filter((r) => r.teamId === myTeamId),
       enemyTeam: rows.filter((r) => r.teamId !== myTeamId),
     };

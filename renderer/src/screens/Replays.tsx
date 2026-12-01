@@ -286,7 +286,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       {/* Top bar */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 m:flex-wrap m:gap-2">
         <Btn tone="ghost" size="sm" onClick={onBack}>
           <CaretLeft size={14} weight="bold" /> Replays
         </Btn>
@@ -294,7 +294,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           <div className="t-head truncate text-xl text-ink">{v.mapName ?? 'Match'}</div>
           <div className="text-xs text-muted">{[v.queueTag, v.startTime ? when(v.startTime) : undefined].filter(Boolean).join(' · ')}</div>
         </div>
-        <div className="num flex items-center gap-3 text-2xl font-semibold">
+        <div className="num flex items-center gap-3 text-2xl font-semibold m:gap-2 m:text-xl">
           <span style={{ color: ALLY }}>{scoreAt(teams[0])}</span>
           <span className="text-faint">:</span>
           <span style={{ color: ENEMY }}>{scoreAt(teams[1] ?? '')}</span>
@@ -331,10 +331,10 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
 
       {!v.hasPositions && <Note>Riot sent no positions for this match (deathmatch and some modes don’t record them), so the map stays empty. The killfeed and events still work.</Note>}
 
-      <div className="grid grid-cols-[clamp(190px,18vw,240px)_minmax(0,1fr)_clamp(190px,18vw,240px)] items-start gap-4">
+      <div className="grid grid-cols-[clamp(190px,18vw,240px)_minmax(0,1fr)_clamp(190px,18vw,240px)] items-start gap-4 m:grid-cols-2 m:gap-x-2 m:gap-y-3">
         <Roster team={teams[0]} />
         {/* Minimap */}
-        <div className="relative mx-auto aspect-square w-full max-w-[min(640px,calc(100vh-330px))] overflow-hidden rounded-[24px] bg-[#0a0a0b] ring-1 ring-white/[0.07]">
+        <div className="relative mx-auto aspect-square w-full max-w-[min(640px,calc(100vh-330px))] overflow-hidden rounded-[24px] bg-[#0a0a0b] ring-1 ring-white/[0.07] m:order-first m:col-span-2 m:max-w-none m:rounded-[18px]">
           {v.minimap && <Img src={v.minimap} alt="" className="absolute inset-0 h-full w-full object-contain opacity-90" />}
           <svg viewBox="0 0 1000 1000" className="absolute inset-0 h-full w-full">
             {heat &&
@@ -415,7 +415,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       {/* Transport */}
-      <Panel className="flex flex-col gap-3 px-5 py-4">
+      <Panel className="flex flex-col gap-3 px-5 py-4 m:px-4">
         <div className="relative h-8">
           <input
             type="range"
@@ -480,9 +480,9 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
               </button>
             </span>
           ) : (
-            <span>Click a player to follow them: events then skip through their kills, deaths and assists.</span>
+            <span>{onPhone ? 'Tap' : 'Click'} a player to follow them: events then skip through their kills, deaths and assists.</span>
           )}
-          <span className="ml-auto text-faint">Space play/pause · ← → events · positions are exact at kills, plants and defuses, straight-line in between</span>
+          {!onPhone && <span className="ml-auto text-faint">Space play/pause · ← → events · positions are exact at kills, plants and defuses, straight-line in between</span>}
         </div>
       </Panel>
 
@@ -502,7 +502,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
                 const w = iconFor(k);
                 const where = nearestCallout(v, k.victimAt?.x, k.victimAt?.y);
                 return (
-                  <button key={i} type="button" onClick={() => jump({ round: r.n, t: k.t, kind: 'kill', label: '' }, 1200)} className={cx('flex w-full items-center gap-3 px-5 py-2 text-left text-sm hover:bg-white/[0.03]', !past && 'opacity-50')}>
+                  <button key={i} type="button" onClick={() => jump({ round: r.n, t: k.t, kind: 'kill', label: '' }, 1200)} className={cx('flex w-full items-center gap-3 px-5 py-2 text-left text-sm hover:bg-white/[0.03] m:flex-wrap m:gap-x-2 m:gap-y-0.5 m:px-4', !past && 'opacity-50')}>
                     <span className="num w-10 text-xs text-faint">{clock(k.t)}</span>
                     <span className="font-medium" style={{ color: colorOf(k.killer) }}>{nameOf(k.killer)}</span>
                     {w?.icon ? <Img src={w.icon} alt={w.name} className="h-4 max-w-[52px] object-contain opacity-80" /> : <span className="text-faint">killed</span>}

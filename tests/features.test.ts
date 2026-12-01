@@ -92,7 +92,10 @@ describe('loadout (personalization v3)', () => {
 describe('presence', () => {
   it('decodes the base64 private payload', () => {
     const priv = Buffer.from(JSON.stringify({ sessionLoopState: 'INGAME', partyOwnerMatchScoreAllyTeam: 7, partyOwnerMatchScoreEnemyTeam: 5 })).toString('base64');
-    expect(presenceStatus(decodePresence(priv))).toBe('In game 7-5');
+    expect(presenceStatus(decodePresence(priv))).toBe('In game 7–5');
+    // Riot's nested format (seen live 2026-12-01)
+    expect(presenceStatus({ matchPresenceData: { sessionLoopState: 'INGAME', queueId: 'deathmatch' }, partyPresenceData: { partyOwnerMatchScoreAllyTeam: 2, partyOwnerMatchScoreEnemyTeam: 5, partySize: 1 } })).toBe('In game · Deathmatch 2–5');
+    expect(presenceStatus({ matchPresenceData: { sessionLoopState: 'MENUS', queueId: 'competitive' }, partyPresenceData: { partyState: 'MATCHMAKING' } })).toBe('In queue · Competitive');
     expect(presenceStatus({ sessionLoopState: 'MENUS', partyState: 'MATCHMAKING' })).toBe('In queue');
     expect(decodePresence('%%%')).toBeNull();
     expect(decodePresence(null)).toBeNull();

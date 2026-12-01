@@ -28,6 +28,7 @@ class MainActivity : BridgeActivity() {
         // App plugins register before the bridge starts (Capacitor reads them in BridgeActivity.onCreate).
         registerPlugin(RiotNativePlugin::class.java)
         registerPlugin(SvSystemPlugin::class.java)
+        registerPlugin(SvSocketPlugin::class.java)
         super.onCreate(savedInstanceState)
         // Light status and navigation bar icons over the black UI, whatever the system theme is.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))

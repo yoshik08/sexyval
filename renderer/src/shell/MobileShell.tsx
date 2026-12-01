@@ -201,7 +201,7 @@ export function MobileShell() {
       case 'mmr':
         return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />;
       case 'hub':
-        return <HubScreen connected={connected} riotClient={false} initialTab={sub as any} onProfile={hubProfile} />;
+        return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onProfile={hubProfile} />;
       case 'lineups':
         return <LineupsScreen initialTab={sub === 'mine' || sub === 'library' ? sub : undefined} />;
       case 'replays':

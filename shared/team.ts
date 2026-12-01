@@ -28,6 +28,8 @@ export const MIN_RANKED_ENEMIES = 4;
 export const MIN_RANKED_MATES = 3;
 /** 5-stack RR factor under this counts as a penalty (5-stacks are then rescaled). */
 export const FIVE_PENALTY_BELOW = 0.85;
+/** Median 5-stack win at or above this (RR) reads as an unpenalised stack when nothing else can measure it. */
+export const FIVE_FACE_VALUE_WIN = 15;
 /** Matches needed per side (wins, losses) in both groups (5-stacks, solo/duo/trio) to measure the factor. */
 export const MIN_FIVE_SAMPLES = 3;
 /** Shrinkage of the with/without delta: delta · n / (n + K_SHRINK). */

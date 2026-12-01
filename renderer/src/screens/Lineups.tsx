@@ -49,8 +49,8 @@ function LineupSheet({ l, agentName, onClose }: { l: LibraryLineup; agentName: s
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="sheet-in w-full max-w-[980px] overflow-hidden rounded-[24px] bg-[#0c0c0e] ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8 m:z-[60] m:items-stretch m:bg-black m:p-0" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="sheet-in w-full max-w-[980px] overflow-hidden rounded-[24px] bg-[#0c0c0e] ring-1 ring-white/10 m:overflow-y-auto m:rounded-none m:pb-[var(--sab)] m:pt-[var(--sat)] m:ring-0" onClick={(e) => e.stopPropagation()}>
         <div className="relative aspect-video bg-black">
           {l.video ? (
             <VideoPlayer src={l.video} poster={l.thumbnail} alt={l.title} autoPlay sound={settings?.soundOn ?? false} onSoundChange={(on) => void saveSettings({ soundOn: on })} className="absolute inset-0" />
@@ -58,7 +58,7 @@ function LineupSheet({ l, agentName, onClose }: { l: LibraryLineup; agentName: s
             <Img src={img(l.thumbnail)} alt={l.title} className="absolute inset-0 h-full w-full object-cover" />
           ) : null}
         </div>
-        <div className="flex items-start gap-6 p-6">
+        <div className="flex items-start gap-6 p-6 m:flex-col m:gap-4 m:p-4">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-muted">
               {agentName} · {prettyAbility(l.ability)}
@@ -177,9 +177,9 @@ function Library() {
       {v?.status === 'error' && <ErrorNote>{v.error}</ErrorNote>}
       {loading && !v && <Skeleton className="h-72" />}
       {v?.status === 'ready' && (
-        <div className={cx('grid gap-5 transition-opacity duration-150', loading && 'opacity-60', v.mapArt?.layout && shown.length ? 'grid-cols-[clamp(260px,30vw,400px)_minmax(0,1fr)]' : 'grid-cols-1')}>
+        <div className={cx('grid gap-5 transition-opacity duration-150', loading && 'opacity-60', v.mapArt?.layout && shown.length ? 'grid-cols-[clamp(260px,30vw,400px)_minmax(0,1fr)] m:grid-cols-1' : 'grid-cols-1')}>
           {v.mapArt?.layout && shown.length > 0 && (
-            <div className="sticky top-4 self-start">
+            <div className="sticky top-4 self-start m:static m:mx-auto m:w-full m:max-w-[340px]">
               <LineupMap v={v} list={shown} hover={hover} onPick={setOpen} />
               <div className="mt-2 flex items-center gap-3 text-2xs text-faint">
                 <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#ff6b6b]" /> Attack</span>
