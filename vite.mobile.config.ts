@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Android web build (docs/android-port.md B7): its own entry in mobile/, output in dist-mobile/ for Capacitor.
 // The desktop's vite.config.ts (Electron renderer, chrome128 target) is untouched.
 import { defineConfig, type Connect, type Plugin } from 'vite';
@@ -70,8 +71,15 @@ function svMediaDev(): Plugin {
   };
 }
 
+/** The APK's own versionName (android/app/build.gradle), so the app reports the version Android shows. */
+function apkVersion(): string {
+  const gradle = readFileSync(resolve(__dirname, 'android/app/build.gradle'), 'utf8');
+  return /versionName\s+"([^"]+)"/.exec(gradle)?.[1] ?? '0.0.0';
+}
+
 export default defineConfig({
   root: resolve(__dirname, 'mobile'),
+  define: { __APP_VERSION__: JSON.stringify(apkVersion()) },
   base: './',
   plugins: [react(), svMediaDev()],
   // The folder to find postcss.config.cjs in (the repo root, not mobile/): same Tailwind config as desktop.

@@ -29,7 +29,7 @@ describe('SexyVal vault', () => {
   it('snapshots are valid, secrets stay out, and the previous one moves to history', async () => {
     const { root, v } = await setup();
     await v.snapshot('auto');
-    const first = decodeVault(await fs.readFile(path.join(root, 'sexyval.sxyval')));
+    const first = await decodeVault(await fs.readFile(path.join(root, 'sexyval.sxyval')));
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.payload.files['wishlist.json']).toEqual({ skinIds: ['s1'] });
@@ -62,12 +62,12 @@ describe('SexyVal vault', () => {
     const cur = await fs.readFile(path.join(root, 'sexyval.sxyval'));
     cur[cur.length - 5] ^= 0xff; // flip bits inside the gzip stream
     await fs.writeFile(path.join(root, 'sexyval.sxyval'), cur);
-    expect(decodeVault(cur).ok).toBe(false);
+    expect((await decodeVault(cur)).ok).toBe(false);
     await fs.rm(path.join(data, 'wishlist.json'));
     const r = await v.recoverMissing();
     expect(r.restored).toContain('wishlist.json');
     expect((await fs.readdir(root)).some((f) => f.includes('.corrupt-'))).toBe(true);
-    expect(decodeVault(await fs.readFile(path.join(root, 'sexyval.sxyval'))).ok).toBe(true);
+    expect((await decodeVault(await fs.readFile(path.join(root, 'sexyval.sxyval')))).ok).toBe(true);
   });
 
   it('reinstall: missing files come back, existing (newer) files are never overwritten', async () => {
@@ -89,7 +89,7 @@ describe('SexyVal vault', () => {
     const { data, v, root } = await setup();
     const out = path.join(root, 'export.sxyval');
     await v.exportTo(out, true);
-    const ex = decodeVault(await fs.readFile(out));
+    const ex = await decodeVault(await fs.readFile(out));
     expect(ex.ok && Object.keys(ex.payload.matches ?? {})).toHaveLength(1);
     await fs.writeFile(path.join(data, 'settings.json'), JSON.stringify({ autoUpdate: false, henrikKey: 'MINE', window: { w: 2 } }));
     await fs.rm(path.join(data, 'matches'), { recursive: true });
@@ -98,9 +98,9 @@ describe('SexyVal vault', () => {
     expect(await fs.readdir(path.join(data, 'matches'))).toHaveLength(1);
   });
 
-  it('migrates a 1.6 backup .json (schema 0)', () => {
+  it('migrates a 1.6 backup .json (schema 0)', async () => {
     const legacy = { app: 'SexyVal', version: '1.6.0', exportedAt: 5, settings: { autoUpdate: false, henrikKey: 'x' }, files: { 'wishlist.json': { skinIds: ['a'] }, 'evil.json': 1 } };
-    const r = decodeVault(Buffer.from(JSON.stringify(legacy)));
+    const r = await decodeVault(Buffer.from(JSON.stringify(legacy)));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.payload.files['wishlist.json']).toEqual({ skinIds: ['a'] });
@@ -108,15 +108,15 @@ describe('SexyVal vault', () => {
     expect(Object.keys(r.payload.files)).not.toContain('evil.json');
   });
 
-  it('refuses tampered, foreign and newer-version files; strips unsafe names', () => {
+  it('refuses tampered, foreign and newer-version files; strips unsafe names', async () => {
     const payloadText = JSON.stringify({ files: {}, mmrUpdates: { '../../evil.json': 1 }, matches: { '..\\x.v2.json': 1 }, matchCount: 0 });
     const env = { magic: VAULT_MAGIC, schema: VAULT_SCHEMA, createdAt: 1, appVersion: '1', reason: 'export', sha256: sha(payloadText), payloadText };
-    const ok = decodeVault(encodeVault(env as any));
+    const ok = await decodeVault(await encodeVault(env as any));
     expect(ok.ok && ok.payload).toMatchObject({ mmrUpdates: {}, matches: {} });
     expect(checkEnvelope({ ...env, payloadText: payloadText.replace('0', '1') }, sha)).toMatchObject({ ok: false, error: expect.stringContaining('Checksum') });
     expect(checkEnvelope({ ...env, schema: VAULT_SCHEMA + 1 }, sha)).toMatchObject({ ok: false, error: expect.stringContaining('newer') });
-    expect(decodeVault(Buffer.concat([Buffer.from(VAULT_HEADER), zlib.gzipSync('{"magic":"other"}')])).ok).toBe(false);
-    expect(decodeVault(Buffer.from('not json')).ok).toBe(false);
+    expect((await decodeVault(Buffer.concat([Buffer.from(VAULT_HEADER), zlib.gzipSync('{"magic":"other"}')]))).ok).toBe(false);
+    expect((await decodeVault(Buffer.from('not json'))).ok).toBe(false);
     expect(() => sanitizePayload(null)).toThrow();
   });
 

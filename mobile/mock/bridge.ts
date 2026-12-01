@@ -44,6 +44,9 @@ const http: PlatformHttp = {
     const b = m ? fixture.bundles[m[1]] : null;
     return b ? ok({ data: b }, url) : notFound(url);
   },
+  async binary() {
+    return { status: 404, type: 'text/plain', data: new Uint8Array() };
+  },
 };
 
 /** Like the mock server: the daily store resets at 00:00 UTC, so the countdown stays real on every refresh. */

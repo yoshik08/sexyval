@@ -35,6 +35,10 @@ export function memoryPlatform(routes: Record<string, (opts?: HttpOptions) => Ht
         const route = routes[url];
         return route ? route(opts) : result(404, undefined, url);
       },
+      async binary(url) {
+        requests.push(`GET ${url}`);
+        return { status: 404, type: 'text/plain', data: new Uint8Array() };
+      },
     },
     json: {
       async readJson<T>(file: string, fallback: T): Promise<T> {

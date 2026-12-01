@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { normalizeRegion, parseAuthRedirect, type AuthRedirect, type AuthUrls } from '../../shared/connection';
 import type { AccountInfo } from '../../shared/features';
 import { httpRequest } from '../riot/http';
-import type { SignInProvider } from '../riot/session';
+import type { AccountsProvider } from '../../core/auth/provider';
 import { readJsonStrict, writeJsonWithBackup } from '../paths';
 import { isUploadableCookie, type ValCookie } from '../../shared/valWeb';
 import { log } from '../log';
@@ -117,7 +117,7 @@ const realClock = (): Clock => ({ wall: Date.now(), mono: performance.now(), boo
  * Never signs an account out on its own (reauthPolicy.ts): only Riot's sign-in form, three times in a row
  * and hours apart, turns it into "Sign in again". Everything else is retried with backoff.
  */
-export class AccountManager implements SignInProvider {
+export class AccountManager implements AccountsProvider {
   private accounts: StoredAccount[] = [];
   private activeId: string | null = null;
   private tokens = new Map<string, Tokens>();
@@ -630,6 +630,11 @@ export class AccountManager implements SignInProvider {
 
   reauth(): Promise<boolean> {
     return this.activeId ? this.silentReauth(this.activeId) : Promise.resolve(false);
+  }
+
+  /** Riot's purchase-history page uses the account's own partition (its saved sign-in). */
+  jarFor(id: string): string {
+    return this.partition(id);
   }
 
   switchTo(id: string): void {

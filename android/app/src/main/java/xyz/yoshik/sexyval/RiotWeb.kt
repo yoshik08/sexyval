@@ -68,15 +68,26 @@ object RiotWeb {
     /** Account ids name files: random hex from the app, nothing else. */
     fun validAccountId(id: String?): Boolean = id != null && Regex("^[a-z0-9]{6,32}$").matches(id)
 
-    /** Hosts the native HTTP port may reach (CLAUDE.md rule 11). Debug builds also reach the mock server on the PC. */
+    /**
+     * Hosts the native HTTP port may reach: CLAUDE.md rule 11's list (Riot, valorant-api.com, the opt-in price,
+     * lineup and FX sources, GitHub releases, the yoshik.xyz/val Worker). Debug builds also reach the PC's mock server.
+     */
     fun hostAllowed(host: String?, debug: Boolean): Boolean {
         if (host == null) return false
         val h = host.lowercase()
         if (debug && h in LOCAL_HOSTS) return true
-        return ALLOWED_SUFFIXES.any { h == it || h.endsWith(".$it") }
+        return h in ALLOWED_HOSTS || ALLOWED_SUFFIXES.any { h == it || h.endsWith(".$it") }
     }
 
     /** The PC's mock server: 10.0.2.2 from the emulator, 127.0.0.1 from a USB phone with `adb reverse`. */
     val LOCAL_HOSTS = setOf("10.0.2.2", "127.0.0.1", "localhost")
-    private val ALLOWED_SUFFIXES = listOf("riotgames.com", "pvp.net", "valorant-api.com")
+    private val ALLOWED_SUFFIXES = listOf("riotgames.com", "pvp.net", "valorant-api.com", "blitz.gg")
+    private val ALLOWED_HOSTS = setOf(
+        "utils.iesdev.com", // Blitz lineup library
+        "api.henrikdev.xyz", // HenrikDev offers (opt-in key)
+        "valorant.fandom.com", "wiki.playvalorant.com", // price list scrape
+        "api.frankfurter.dev", // FX rates for Spending
+        "api.github.com", // release notes and updates
+        "sexyval-val.weirdaxf.workers.dev", "yoshik.xyz", // the opt-in web store
+    )
 }

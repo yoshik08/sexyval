@@ -92,6 +92,7 @@ class RiotNativePlugin : Plugin() {
         val headers = call.getObject("headers", JSObject())!!
         val body = call.getString("body")
         val follow = call.getString("redirect") != "manual"
+        val asBase64 = call.getString("as") == "base64"
         val timeout = (call.getInt("timeoutMs") ?: 20_000).coerceIn(1_000, 60_000)
         io.execute {
             var conn: HttpURLConnection? = null
@@ -111,7 +112,8 @@ class RiotNativePlugin : Plugin() {
                     conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 }
                 val status = conn.responseCode
-                val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                val bytes = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { readCapped(it) } ?: ByteArray(0)
+                val text = if (asBase64) android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) else bytes.toString(Charsets.UTF_8)
                 val out = JSObject()
                 for ((k, v) in conn.headerFields) {
                     if (k == null) continue
@@ -139,6 +141,36 @@ class RiotNativePlugin : Plugin() {
             } finally {
                 conn?.disconnect()
             }
+        }
+    }
+
+    /** Riot's and valorant-api's biggest answers are a few MB; anything past this is not something the app asked for. */
+    private fun readCapped(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_BODY) throw IOException("response too large")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * An account's saved Riot cookies, for one purpose only: the yoshik.xyz/val upload the user consented to in
+     * Settings › Network (core/services/valWebSync.ts; CLAUDE.md rule 4). Nothing else in the app asks for them.
+     */
+    @PluginMethod
+    fun ssoCookies(call: PluginCall) {
+        val account = call.getString("account")
+        if (!RiotWeb.validAccountId(account)) return call.reject("Missing account", "bad_request")
+        io.execute {
+            val list = com.getcapacitor.JSArray()
+            for ((name, value) in store.load(account!!) ?: emptyMap()) list.put(JSObject().put("name", name).put("value", value))
+            call.resolve(JSObject().put("cookies", list))
         }
     }
 
@@ -174,5 +206,9 @@ class RiotNativePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         io.shutdown()
+    }
+
+    private companion object {
+        const val MAX_BODY = 32 * 1024 * 1024
     }
 }

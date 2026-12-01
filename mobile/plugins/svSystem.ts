@@ -1,0 +1,13 @@
+// The SvSystem Capacitor plugin (android/.../SvSystemPlugin.kt): the system actions core/app.ts asks its shell for.
+import { registerPlugin } from '@capacitor/core';
+
+export interface SvSystemPlugin {
+  /** https links only, in the user's browser. */
+  open(o: { url: string }): Promise<void>;
+  /** The system's "save to" picker; `saved: false` when cancelled. */
+  saveFile(o: { name: string; mime: string; base64: string }): Promise<{ saved: boolean; name?: string }>;
+  /** The system file picker, or the photo picker with `image`. Rejects with code 'too_large' past `maxBytes`. */
+  pickFile(o: { image?: boolean; maxBytes: number }): Promise<{ picked: boolean; name?: string; base64?: string }>;
+}
+
+export const SvSystem = registerPlugin<SvSystemPlugin>('SvSystem');

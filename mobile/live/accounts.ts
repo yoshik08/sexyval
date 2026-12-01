@@ -8,6 +8,8 @@ import type { AccountInfo } from '../../shared/features';
 import { BROWSER_HEADERS, classifyAuthorize, completeSignIn, entitlementFor, redirectTarget } from '../../core/auth/signIn';
 import { pdBase } from '../../core/riot/headers';
 import type { Platform } from '../../core/platform';
+import type { AccountsProvider, SignedInRef } from '../../core/auth/provider';
+import type { ValCookie } from '../../shared/valWeb';
 import { nativeCode, RiotNative } from '../plugins/riotNative';
 
 interface StoredAccount {
@@ -61,7 +63,7 @@ function randomId(): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export class RiotAccounts {
+export class RiotAccounts implements AccountsProvider {
   private accounts: StoredAccount[] = [];
   private activeId: string | null = null;
   private tokens = new Map<string, Tokens>();
@@ -96,6 +98,73 @@ export class RiotAccounts {
 
   label(a: StoredAccount | null = this.active()): string | undefined {
     return a?.name ? `${a.name}#${a.tag ?? ''}` : undefined;
+  }
+
+  private ref(a: StoredAccount): SignedInRef {
+    return { id: a.id, puuid: a.puuid, region: a.region, label: this.label(a) ?? 'Riot account' };
+  }
+
+  // ---- SignInProvider (core/riot/session.ts): the session's only token source on a phone ----
+
+  async getTokens() {
+    const a = this.active();
+    if (!a) return null;
+    const t = await this.tokensFor(a.id);
+    return t ? { accessToken: t.accessToken, entitlement: t.entitlement, subject: a.puuid, region: a.region, label: this.label(a) ?? 'Riot account' } : null;
+  }
+
+  /** Riot rejected the active tokens (a 400/401): mint new ones now. */
+  async reauth(): Promise<boolean> {
+    const a = this.active();
+    if (!a) return false;
+    this.tokens.delete(a.id);
+    return (await this.tokensFor(a.id)) != null;
+  }
+
+  hasAccount(): boolean {
+    return this.accounts.length > 0;
+  }
+
+  // ---- the rest of AccountsProvider (core/auth/provider.ts) ----
+
+  signedIn() {
+    return this.accounts.map((a) => ({ ...this.ref(a), status: this.status.get(a.id) ?? 'pending' }));
+  }
+
+  activeSignIn(): SignedInRef | null {
+    const a = this.active();
+    return a ? this.ref(a) : null;
+  }
+
+  signInByPuuid(puuid: string) {
+    const a = this.accounts.find((x) => x.puuid === puuid);
+    return a ? { ...this.ref(a), status: this.status.get(a.id) ?? ('pending' as const) } : null;
+  }
+
+  async signInAgain(id: string): Promise<boolean> {
+    return (await this.add(id)) != null;
+  }
+
+  /** Try the saved sign-in again now (after "Riot could not be reached" or "Riot asked for a new sign-in"). */
+  async retry(id: string): Promise<boolean> {
+    this.tokens.delete(id);
+    return (await this.tokensFor(id)) != null;
+  }
+
+  /** Only for the consent-gated yoshik.xyz/val upload (CLAUDE.md rule 4). */
+  async ssoCookies(id: string): Promise<ValCookie[]> {
+    const { cookies } = await RiotNative.ssoCookies({ account: id });
+    // Riot's auth host, as desktop reads them from the account's partition (shared/valWeb.ts isUploadableCookie).
+    return cookies.map((c) => ({ name: c.name, value: c.value, domain: 'auth.riotgames.com', path: '/', secure: true, httpOnly: true }));
+  }
+
+  /** Riot's purchase-history page (the RiotPage plugin) keys an account's saved sign-in by its id. */
+  jarFor(id: string): string {
+    return id;
+  }
+
+  stop(): void {
+    /* nothing runs on a timer: tokens are minted on demand */
   }
 
   list(): AccountInfo[] {
@@ -188,13 +257,13 @@ export class RiotAccounts {
     if (t && t.expiresAt - REFRESH_BEFORE_MS > Date.now()) return Promise.resolve(t);
     let p = this.minting.get(id);
     if (!p) {
-      p = this.reauth(id).finally(() => this.minting.delete(id));
+      p = this.renew(id).finally(() => this.minting.delete(id));
       this.minting.set(id, p);
     }
     return p;
   }
 
-  private async reauth(id: string): Promise<Tokens | null> {
+  private async renew(id: string): Promise<Tokens | null> {
     const fail = (status: AccountInfo['status'], why: string): null => {
       this.status.set(id, status);
       if (id === this.activeId) this.problem = why;

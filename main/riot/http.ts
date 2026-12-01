@@ -16,20 +16,8 @@ export interface HttpOptions {
   dispatcher?: Dispatcher;
 }
 
-export function isConnRefused(e: unknown): boolean {
-  const err = e as any;
-  const code = err?.cause?.code ?? err?.code;
-  return code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'UND_ERR_SOCKET';
-}
-
-/** Path only (no host/query) for logs and errors. */
-export function safePath(url: string): string {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return '?';
-  }
-}
+// Shared with the portable services (core/io.ts).
+export { isConnRefused, safePath } from '../../core/io';
 
 export async function httpRequest(url: string, opts: HttpOptions = {}): Promise<HttpResult> {
   const u = new URL(url);

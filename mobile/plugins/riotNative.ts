@@ -13,6 +13,8 @@ export interface NativeHttpRequest {
   timeoutMs?: number;
   /** Attach this account's saved Riot cookies and merge Riot's Set-Cookie back (auth.riotgames.com only). */
   cookiesFrom?: string;
+  /** 'base64': the body comes back base64-encoded (images and other bytes). */
+  as?: 'text' | 'base64';
 }
 
 export interface NativeHttpResponse {
@@ -30,6 +32,8 @@ export interface RiotNativePlugin {
   signIn(o: { url: string; cookieUrl: string; account: string; userAgent?: 'default' | 'chrome' }): Promise<{ redirect: string; cookies: number }>;
   http(o: NativeHttpRequest): Promise<NativeHttpResponse>;
   forget(o: { account: string }): Promise<void>;
+  /** Only for the consent-gated yoshik.xyz/val upload (CLAUDE.md rule 4). */
+  ssoCookies(o: { account: string }): Promise<{ cookies: { name: string; value: string }[] }>;
 }
 
 export const RiotNative = registerPlugin<RiotNativePlugin>('RiotNative');
