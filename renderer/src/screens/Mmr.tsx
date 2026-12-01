@@ -279,9 +279,9 @@ function TeamMatchTable({ v }: { v: MmrView }) {
 function Headline({ v, badge, children }: { v: MmrView; badge?: string; children?: ReactNode }) {
   const e = v.estimate;
   return (
-    <Panel className="p-6">
-      <div className="flex flex-wrap items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
+    <Panel className="p-6 m:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-6 m:gap-4">
+        <div className="flex items-center gap-4 m:flex-col m:items-start m:gap-3">
           <RankIcon rank={e.usable ? v.est : undefined} size={76} />
           <div>
             {!v.isMe && (
@@ -289,7 +289,7 @@ function Headline({ v, badge, children }: { v: MmrView; badge?: string; children
                 <PlayerName name={v.name} tag={v.tag} fallback="Player" />
               </div>
             )}
-            <div className="t-title mt-0.5 text-[34px] leading-none text-ink m:text-[24px] m:leading-tight">{e.usable ? `Estimated MMR · ${tierName(e.estTier)}` : 'No estimate yet'}</div>
+            <div className="t-title mt-0.5 text-[34px] leading-none text-ink m:text-[24px] m:leading-tight">{e.usable ? (<><span className="m:block m:text-sm m:font-medium m:text-muted">Estimated MMR<span className="m:hidden"> · </span></span><span className="m:mt-1 m:block">{tierName(e.estTier)}</span></>) : 'No estimate yet'}</div>
             {badge && e.usable > 0 && <div className="mt-2 text-sm text-muted">{badge}</div>}
           </div>
         </div>
@@ -497,7 +497,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
         title="Estimated MMR"
         right={
           <form
-            className="flex gap-2"
+            className="flex gap-2 m:w-full"
             onSubmit={(ev) => {
               ev.preventDefault();
               void load(query.trim());

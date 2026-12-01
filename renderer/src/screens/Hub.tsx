@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import type { FriendRequestView, FriendView, LeaderboardView } from '../../../shared/features';
 import { ago, cx } from '../lib/format';
@@ -69,7 +70,8 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
     const r = await act<string[]>('hub:watch', p, on);
     if (r.ok) setWatch(r.data);
   };
-  if (!riotClient) return <Note>Friends and presence come from the Riot Client’s local chat API. Start the Riot Client to see them (a web sign-in can’t reach chat).</Note>;
+  if (!riotClient)
+    return <Note>{onPhone ? 'Friends and their status come from Riot’s chat service, which isn’t on Android yet. The leaderboard, agents, maps and weapons work.' : 'Friends and presence come from the Riot Client’s local chat API. Start the Riot Client to see them (a web sign-in can’t reach chat).'}</Note>;
   const ql = q.trim().toLowerCase();
   const match = (f: FriendView) => !ql || `${f.name}#${f.tag} ${f.note ?? ''}`.toLowerCase().includes(ql);
   // Watched friends first inside each group.

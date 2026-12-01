@@ -1,8 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ScrollContext } from '../shell/scroll';
 
 /**
  * Fixed-row-height virtualized grid. Only rows near the viewport mount, so images
  * load lazily and off-screen preview videos unmount.
+ *
+ * Desktop: the grid is its own scroller. Inside the Android shell (ScrollContext) it virtualizes against the page's
+ * scroller instead, so the screen's header scrolls away with the content and the grid gets the whole phone.
  */
 export function VirtualGrid<T>({
   items,
@@ -22,31 +26,46 @@ export function VirtualGrid<T>({
   keyOf: (item: T) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shell = useContext(ScrollContext);
   const [box, setBox] = useState({ width: 900, height: 600, top: 0 });
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const page = shell?.current ?? null;
     const measure = () => {
       const cs = getComputedStyle(el);
       const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      setBox({ width: el.clientWidth - padX, height: el.clientHeight, top: el.scrollTop });
+      if (page) {
+        // How far the page has scrolled past the grid's top edge.
+        const top = Math.max(0, page.getBoundingClientRect().top - el.getBoundingClientRect().top);
+        setBox({ width: el.clientWidth - padX, height: page.clientHeight, top });
+      } else setBox({ width: el.clientWidth - padX, height: el.clientHeight, top: el.scrollTop });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    const onScroll = () => setBox((b) => ({ ...b, top: el.scrollTop }));
-    el.addEventListener('scroll', onScroll, { passive: true });
+    const target: HTMLElement = page ?? el;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        measure();
+      });
+    };
+    target.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       ro.disconnect();
-      el.removeEventListener('scroll', onScroll);
+      target.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [shell]);
 
-  // Reset scroll when the list changes (new filter).
+  // Reset scroll when the list changes (new filter). On a phone the page keeps its place.
   useLayoutEffect(() => {
-    if (ref.current) ref.current.scrollTop = 0;
-  }, [items]);
+    if (ref.current && !shell) ref.current.scrollTop = 0;
+  }, [items, shell]);
 
   const cols = Math.max(1, Math.floor((box.width + gap) / (minColWidth + gap)));
   const colWidth = (box.width - gap * (cols - 1)) / cols;
@@ -67,7 +86,7 @@ export function VirtualGrid<T>({
     }
   }
   return (
-    <div ref={ref} className={className} style={{ overflowY: 'auto', overflowX: 'hidden', position: 'relative' }}>
+    <div ref={ref} className={className} style={shell ? { position: 'relative' } : { overflowY: 'auto', overflowX: 'hidden', position: 'relative' }}>
       <div style={{ height: Math.max(0, rows * stride - gap), position: 'relative' }}>{visible}</div>
     </div>
   );

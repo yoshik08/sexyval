@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { trsTone } from './RoundBreakdown';
 import { useEffect, useMemo, useState } from 'react';
 import type { LifetimeGroupView, LifetimeView, MatchRow, MmrChip as Chip } from '../../../shared/features';
@@ -44,6 +45,7 @@ export function MmrChip({ puuid, className }: { puuid: string; className?: strin
 
 /** One line of a match list (Profiles history and the lifetime list share it). */
 export function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
+  if (onPhone) return <MatchLinePhone m={m} onOpen={onOpen} />;
   return (
     <button
       onClick={() => onOpen?.(m.matchId)}
@@ -228,5 +230,32 @@ export function LifetimeSection({ puuid, onOpenMatch }: { puuid: string; onOpenM
       </Panel>
       <p className="text-xs text-faint">From Riot’s own match data for a player in your game.</p>
     </div>
+  );
+}
+
+/** Phone: two lines, nothing truncated mid-word. Map and score, then agent · queue · when; K/D/A, RR and ≈ Tracker on the right. */
+function MatchLinePhone({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
+  const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
+  return (
+    <button onClick={() => onOpen?.(m.matchId)} className="press flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-b-0">
+      <span className={cx('h-9 w-1 shrink-0 rounded-full', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
+      <Img src={m.agentIcon} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white/5" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="truncate font-display text-[15px] font-semibold uppercase tracking-wide">{m.mapName ?? 'Unknown'}</span>
+          <span className={cx('num shrink-0 font-display text-[15px] font-semibold', tone)}>{m.score}</span>
+        </div>
+        <div className="truncate text-xs text-muted">
+          {m.agentName} · {m.queueTag} · {when(m.startTime)}
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        <div className="num text-sm text-ink">
+          {m.kills}/{m.deaths}/{m.assists}
+          {m.rrChange != null && <span className={cx('ml-1.5', m.rrChange >= 0 ? 'text-win' : 'text-loss')}>{`${m.rrChange > 0 ? '+' : ''}${m.rrChange}`}</span>}
+        </div>
+        <div className={cx('num text-xs', m.trs != null ? trsTone(m.trs) : 'text-faint')}>{m.trs != null ? `≈${m.trs} TRS` : `${m.acs || '–'} ACS`}</div>
+      </div>
+    </button>
   );
 }

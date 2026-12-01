@@ -11,18 +11,18 @@ const date = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { mo
 
 function Mission({ m }: { m: MissionView }) {
   return (
-    <div className="flex items-center gap-4 border-b border-line px-5 py-3 last:border-b-0">
+    <div className="flex items-center gap-4 border-b border-line px-5 py-3 last:border-b-0 m:gap-3 m:px-4">
       <span className={cx('h-2 w-2 shrink-0 rotate-45', m.complete ? 'bg-win' : 'bg-white/20')} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm">{m.title}</div>
+        <div className="truncate text-sm m:whitespace-normal m:leading-snug">{m.title}</div>
         <div className="mt-1.5 w-full max-w-[360px]">
           <Bar value={m.progress} max={m.target || 1} tone={m.complete ? 'bg-win' : 'bg-accent'} />
         </div>
       </div>
-      <div className="num w-20 shrink-0 text-right text-sm text-muted xl:w-24">
+      <div className="num w-20 shrink-0 text-right text-sm text-muted xl:w-24 m:w-auto m:text-xs">
         {fmt(Math.min(m.progress, m.target))}/{fmt(m.target)}
       </div>
-      <div className="num w-24 shrink-0 text-right text-sm">{fmt(m.xp)} XP</div>
+      <div className="num w-24 shrink-0 text-right text-sm m:w-auto m:text-xs">{fmt(m.xp)} XP</div>
     </div>
   );
 }
@@ -164,9 +164,9 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
 
           <Panel>
             <div className="border-b border-line px-5 py-3 label">Agent contracts</div>
-            <div className="grid grid-cols-2 gap-px bg-line">
+            <div className="grid grid-cols-2 gap-px bg-line m:grid-cols-1">
               {p.agentContracts.map((c) => (
-                <div key={c.id} className="flex items-center gap-3 bg-surface px-5 py-3">
+                <div key={c.id} className="flex items-center gap-3 bg-surface px-5 py-3 m:px-4">
                   {c.agentIcon ? <Img src={c.agentIcon} alt="" className="h-10 w-10 rounded-sm bg-white/5" /> : <div className="h-10 w-10 rounded-sm bg-white/5" />}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -178,7 +178,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
                       <span className="num text-xs text-muted">{c.level}/{c.maxLevel}</span>
                     </div>
                   </div>
-                  {!c.active && <Btn onClick={() => void activate(c.id)}>Activate</Btn>}
+                  {!c.active && <Btn size="sm" onClick={() => void activate(c.id)}>Activate</Btn>}
                 </div>
               ))}
             </div>

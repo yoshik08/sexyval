@@ -81,19 +81,24 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
                 <Btn onClick={() => void run('refresh-pings')} disabled={!!busy}>Refresh pings</Btn>
               </div>
               {p.members.map((m) => (
-                <div key={m.puuid} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0 xl:gap-4">
+                <div key={m.puuid} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-b-0 xl:gap-4 m:px-4">
                   {m.cardIcon ? <Img src={m.cardIcon} alt="" className="h-11 w-11 shrink-0 rounded-sm" /> : <div className="h-11 w-11 shrink-0 rounded-sm bg-white/5" />}
                   <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm font-medium">
+                    <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm font-medium m:flex-wrap m:gap-x-2 m:gap-y-0.5">
                       {m.name ? <PlayerName name={m.name} tag={m.tag} className="min-w-0 truncate" /> : <Skeleton className="h-3.5 w-24" />}
                       {m.isOwner && <span className="font-display text-2xs font-bold uppercase tracking-label text-warn">Owner</span>}
                       {m.isMe && <span className="font-display text-2xs font-bold uppercase tracking-label text-accent">You</span>}
                     </div>
                     <div className="truncate text-xs text-muted">Level {m.level ?? '–'} · best ping {m.pings.length ? `${Math.min(...m.pings.map((x) => x.ping))} ms` : '–'}</div>
                   </div>
-                  <span className="shrink-0"><RankBadge rank={m.rank} /></span>
-                  <span className={cx('w-16 shrink-0 text-right font-display text-xs font-semibold uppercase tracking-label m:w-auto', m.isReady ? 'text-win' : 'text-faint')}>{m.isReady ? 'Ready' : 'Not ready'}</span>
-                  {p.isOwner && !m.isMe && <Btn tone="danger" size="sm" onClick={() => void run('kick', m.puuid)} disabled={!!busy}>Kick</Btn>}
+                  {/* Phone: rank, ready and Kick stack on the right so the name keeps its room. */}
+                  <div className="contents m:flex m:shrink-0 m:flex-col m:items-end m:gap-1.5">
+                    <span className="shrink-0"><RankBadge rank={m.rank} /></span>
+                    <div className="contents m:flex m:items-center m:gap-2">
+                      <span className={cx('w-16 shrink-0 text-right font-display text-xs font-semibold uppercase tracking-label m:w-auto', m.isReady ? 'text-win' : 'text-faint')}>{m.isReady ? 'Ready' : 'Not ready'}</span>
+                      {p.isOwner && !m.isMe && <Btn tone="danger" size="sm" onClick={() => void run('kick', m.puuid)} disabled={!!busy}>Kick</Btn>}
+                    </div>
+                  </div>
                 </div>
               ))}
               <div className="flex justify-end px-5 py-3">

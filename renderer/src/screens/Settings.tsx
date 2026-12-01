@@ -1,4 +1,5 @@
 import { onPhone } from '../lib/platform';
+import { AccountSection } from './mobile/More';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AppState, DebugDump, Settings, UpdateStatus } from '../../../shared/types';
 import type { AccountInfo, OffersStatus } from '../../../shared/features';
@@ -40,7 +41,7 @@ export function SettingsScreen({ state, initialTab }: { state: AppState | null; 
       <PageHeader title="Settings" />
       <Segmented value={tab} options={TABS} onChange={setTab} className="mb-8" />
       {tab === 'general' && <General state={state} />}
-      {tab === 'accounts' && <Accounts state={state} />}
+      {tab === 'accounts' && (onPhone ? <AccountSection state={state} /> : <Accounts state={state} />)}
       {tab === 'data' && <DataRecoveryTab />}
       {tab === 'network' && <NetworkTab />}
       {tab === 'performance' && <PerformanceTab />}
@@ -63,7 +64,7 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-8 py-3.5 m:gap-4">
+    <div className="flex items-center justify-between gap-8 py-3.5 m:flex-col m:items-stretch m:gap-2.5">
       <div className="min-w-0">
         <div className="text-base text-ink">{title}</div>
         {hint && <div className="mt-0.5 text-sm text-muted">{hint}</div>}
@@ -286,6 +287,8 @@ function General({ state }: { state: AppState | null }) {
         </Row>
       </Group>
 
+      {/* The icon picker sets the Windows taskbar and tray icon (the Android launcher icon comes later). */}
+      {!onPhone && (
       <Group title="Appearance">
         <Row title="App icon" hint="Shown in the taskbar and tray.">
           <div className="flex gap-2.5">
@@ -307,11 +310,12 @@ function General({ state }: { state: AppState | null }) {
           </div>
         </Row>
       </Group>
+      )}
 
       <Group title="Riot connection">
-        <Info k="Riot Client" v={c?.riotClient === 'up' ? 'Running' : 'Not running'} />
-        <Info k="Valorant" v={c?.valorant ? 'Running' : 'Closed'} />
-        <Info k="Instant updates" v={c?.events === 'connected' ? 'Connected' : c?.events === 'connecting' ? 'Connecting…' : 'Off (polling)'} />
+        {!onPhone && <Info k="Riot Client" v={c?.riotClient === 'up' ? 'Running' : 'Not running'} />}
+        <Info k="Valorant" v={c?.valorant ? (onPhone ? 'Open on your PC' : 'Running') : 'Closed'} />
+        {!onPhone && <Info k="Instant updates" v={c?.events === 'connected' ? 'Connected' : c?.events === 'connecting' ? 'Connecting…' : 'Off (polling)'} />}
         <Info k="Token source" v={c?.tokenSource === 'riot-client' ? 'Riot Client' : c?.tokenSource === 'signin' ? `Signed in (${c.account ?? '?'})` : 'None'} />
         <Info k="Region" v={c?.region ? `${c.region} / ${c.shard}` : undefined} />
         <Info k="Game version" v={c?.version} />

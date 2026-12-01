@@ -272,7 +272,7 @@ function SquadCard({ r, youTier }: { r: SquadRowView; youTier: number }) {
             </div>
           )}
           {r.eligible && (
-            <div className="mt-4 grid grid-cols-3 gap-6 m:grid-cols-2">
+            <div className="mt-4 grid grid-cols-3 gap-6 m:grid-cols-1 m:gap-3.5">
               <Metric label="Adjusted impact" value={r.beta != null ? `${signed(r.beta, 1)} RR/game` : '–'} hint="Ridge regression over your window: your RR per game with them, other premades, 5-stacks and lobby difficulty held fixed (our own estimate).">
                 <Diverging value={r.beta} />
               </Metric>

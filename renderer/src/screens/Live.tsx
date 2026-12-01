@@ -43,23 +43,23 @@ function QueueBanner({ q }: { q: QueueView }) {
   const now = useNow(1000);
   const secs = q.enteredAt ? Math.max(0, (now - q.enteredAt) / 1000) : null;
   return (
-    <Panel className="mb-6 flex items-center justify-between gap-6 px-6 py-5">
+    <Panel className="mb-6 flex items-center justify-between gap-6 px-6 py-5 m:mb-4 m:gap-3 m:px-4 m:py-4">
       <div className="flex min-w-0 items-center gap-3.5">
         <span className="pulse-dot h-2.5 w-2.5 shrink-0 rounded-full bg-win" />
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <span className="t-head text-lg text-ink">In queue · {q.queueName}</span>
+            <span className="t-head text-lg text-ink m:text-md">In queue · {q.queueName}</span>
             {q.rrPenalty != null && q.rrPenalty > 0 && (
                   <span data-rr-penalty className="rounded-full bg-loss/[0.14] px-2.5 py-1 text-2xs font-semibold text-loss" title="Riot’s RR penalty for this party (SkillDisparityRRPenalty): every player earns and loses this much less RR">
                     RR −{Math.round(q.rrPenalty * 100)}%
                   </span>
                 )}
           </div>
-          <div className="text-pretty mt-0.5 text-sm text-muted">Agent select opens here the moment a match is found.</div>
+          <div className="text-pretty mt-0.5 text-sm text-muted m:text-xs">Agent select opens here the moment a match is found.</div>
         </div>
       </div>
       <div className="shrink-0 text-right">
-        <div data-queue-time className="t-num text-[40px] leading-none text-ink">{secs != null ? clock(secs) : '--'}</div>
+        <div data-queue-time className="t-num text-[40px] leading-none text-ink m:text-[30px]">{secs != null ? clock(secs) : '--'}</div>
         <div className="mt-1.5 text-xs text-muted">in queue</div>
       </div>
     </Panel>
@@ -98,11 +98,11 @@ function Idle({ state }: { state: AppState }) {
   const me = state.me;
   return (
     <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
-      <div className="mb-8 flex items-end justify-between gap-8">
+      <div className="mb-8 flex items-end justify-between gap-8 m:mb-5 m:flex-col m:items-start m:gap-1.5">
         <h1 className="t-title text-page">
           {me?.name ? <PlayerName name={me.name} tag={me.tag} tagClassName="ml-2 text-faint" /> : <Skeleton className="h-9 w-48" />}
         </h1>
-        <p className="max-w-xs text-right text-sm text-muted">{state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
+        <p className="max-w-xs text-right text-sm text-muted m:max-w-none m:text-left">{state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
       </div>
       {state.phase === 'queue' && state.queue && <QueueBanner q={state.queue} />}
       <div className="grid grid-cols-[minmax(0,1fr)_clamp(260px,26vw,340px)] items-start gap-5 xl:gap-6 m:grid-cols-1">
@@ -243,13 +243,13 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
   useLayoutEffect(() => staggerIn(grid.current), [v.matchId]);
   return (
     <div ref={root} className="flex min-h-full flex-col">
-      <div className="relative h-[232px] shrink-0 overflow-hidden">
+      <div className="relative h-[232px] shrink-0 overflow-hidden m:h-auto">
         <Img src={v.map?.splash} alt={v.map?.name ?? ''} className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/80 to-black/20" />
         <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black to-transparent" />
-        <div className="relative flex h-full items-end justify-between px-6 xl:px-10 pb-7">
+        <div className="relative flex h-full items-end justify-between px-6 xl:px-10 pb-7 m:flex-col m:items-stretch m:gap-5 m:px-4 m:pb-5 m:pt-[calc(var(--sat)+20px)]">
           <div className="min-w-0">
-            <h1 className="t-display text-hero">{v.map?.name ?? 'Unknown map'}</h1>
+            <h1 className="t-display text-hero m:text-[46px]">{v.map?.name ?? 'Unknown map'}</h1>
             <div className="mt-3.5 flex flex-wrap items-center gap-2">
               <Chip strong>Agent select</Chip>
               <Chip>{v.modeName}</Chip>
@@ -257,8 +257,8 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
               <Chip>Team {v.allyTeamId || '?'}</Chip>
             </div>
           </div>
-          <div className="flex shrink-0 items-end gap-6 xl:gap-8">
-            <div className="text-right">
+          <div className="flex shrink-0 items-end gap-6 xl:gap-8 m:items-center m:justify-between">
+            <div className="text-right m:text-left">
               <PhaseTimer endsAt={v.phaseEndsAt} />
               <div className="mt-1.5 text-xs text-muted">seconds left</div>
             </div>
@@ -272,21 +272,21 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
         </div>
       </div>
 
-      <div className="px-6 xl:px-10 pb-10 pt-7">
-        <SectionTitle right={<DensityToggle />}>Your team</SectionTitle>
+      <div className="px-6 xl:px-10 pb-10 pt-7 m:px-4 m:pt-5">
+        <SectionTitle right={onPhone ? undefined : <DensityToggle />}>Your team</SectionTitle>
         <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4 m:grid-cols-2">
           {v.allies.map((p) => (
             <AllyCard key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} />
           ))}
         </div>
 
-        <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07]">
+        <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5">
           <div>
             <div className="t-head text-md">Enemy team</div>
             <div className="mt-1 text-sm text-muted">Identities stay hidden until the match loads.</div>
           </div>
-          <div className="flex items-center gap-6">
-            <div className="flex gap-2">
+          <div className="flex items-center gap-6 m:w-full m:justify-between m:gap-3">
+            <div className="flex gap-2 m:gap-1.5">
               {Array.from({ length: Math.max(v.enemySize, 1) }, (_, i) => (
                 <div key={i} className={cx('flex h-11 w-9 items-center justify-center rounded-xl transition-colors duration-[320ms] ease-out', i < v.enemyLocked ? 'bg-atk/20 text-atk' : 'bg-white/[0.05] text-transparent')}>
                   <Lock size={15} weight="fill" />
@@ -315,6 +315,7 @@ const COLS = 'ig-cols';
 /** Compact line: agent, name#tag, current + peak rank, SV Score, last-5 pips. Everything else is in tooltips or the expanded panel. */
 function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion>; enemy?: boolean }) {
   const hidden = isHidden(p);
+  if (onPhone) return <PlayerLinePhone p={p} open={open} x={x} enemy={enemy} />;
   return (
     <div
       data-row
@@ -359,15 +360,55 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
   );
 }
 
+/** Phone: two lines so names never truncate to three letters. Name and rank; agent, SV/≈TRS and the last five. */
+function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion>; enemy?: boolean }) {
+  const hidden = isHidden(p);
+  return (
+    <div data-row {...rowHandlers(p.puuid, open, x, !hidden)} className={cx('relative mx-1.5 rounded-2xl px-2.5 py-2.5 outline-none', p.isMe && 'bg-white/[0.05]', open && !p.isMe && 'bg-white/[0.03]')}>
+      <PartyBar p={p} />
+      <div className="flex items-center gap-3">
+        <Img src={p.agent?.icon} alt={p.agent?.name ?? ''} className="h-11 w-11 shrink-0 rounded-xl bg-white/5" fallback={<div className="h-11 w-11 shrink-0 rounded-xl bg-white/5" />} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium">
+              <span className="min-w-0 truncate">
+                {hidden ? <span className="italic text-faint">Hidden</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="h-3.5 w-28" />}
+              </span>
+              {p.isMe && <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-semibold text-ink">You</span>}
+              <PartyChip p={p} enemy={enemy} />
+            </div>
+            <RankPair p={p} open={open} />
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-xs text-muted">
+              {p.agent?.name ?? '—'}
+              {p.accountLevel != null && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+            </span>
+            <div className="flex shrink-0 items-center gap-3">
+              {!hidden && <ScoreBadge p={p} className="text-right" />}
+              <Last5Pips last5={p.last5} size="sm" />
+            </div>
+          </div>
+        </div>
+      </div>
+      {!hidden && (
+        <ExpandPanel open={open}>
+          <PlayerDetail p={p} narrow open={open} />
+        </ExpandPanel>
+      )}
+    </div>
+  );
+}
+
 function TeamColumn({ title, rows, tone, density }: { title: string; rows: PlayerRow[]; tone: 'ally' | 'enemy'; density: 'compact' | 'detailed' }) {
   const x = useExpansion(density);
   return (
     <Panel className="ig-team overflow-visible">
-      <div className="flex items-center gap-2.5 px-5 pb-2 pt-5">
+      <div className="flex items-center gap-2.5 px-5 pb-2 pt-5 m:px-4 m:pt-4">
         <span className={cx('h-2.5 w-2.5 rounded-full', tone === 'ally' ? 'bg-def' : 'bg-atk')} />
         <h2 className="t-head text-md">{title}</h2>
       </div>
-      <div className={cx(COLS, 'mx-2 px-2.5 py-1.5 text-xs text-faint')}>
+      <div className={cx(COLS, 'mx-2 px-2.5 py-1.5 text-xs text-faint m:hidden')}>
         <span>Player</span>
         <span title="Current rank · peak">Rank</span>
         <span className="text-right">SV</span>
@@ -386,13 +427,13 @@ function InGame({ v }: { v: CoreGameView }) {
   useLayoutEffect(() => staggerIn(wrap.current), [v.matchId]);
   return (
     <div ref={root} className="flex min-h-full flex-col">
-      <div className="relative h-[120px] shrink-0 overflow-hidden">
+      <div className="relative h-[120px] shrink-0 overflow-hidden m:h-auto">
         <Img src={v.map?.splash} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" />
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/85 to-black/30" />
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black to-transparent" />
-        <div className="relative flex h-full items-end justify-between px-6 xl:px-10 pb-5">
-          <h1 className="t-display text-hero-sm">{v.map?.name ?? 'Unknown map'}</h1>
-          <div className="flex items-center gap-2">
+        <div className="relative flex h-full items-end justify-between px-6 xl:px-10 pb-5 m:flex-col m:items-start m:gap-3 m:px-4 m:pb-4 m:pt-[calc(var(--sat)+20px)]">
+          <h1 className="t-display text-hero-sm m:text-[40px]">{v.map?.name ?? 'Unknown map'}</h1>
+          <div className="flex flex-wrap items-center gap-2">
             <Chip strong>In game</Chip>
             <Chip>{v.modeName}</Chip>
             <Chip>{v.queueTag}</Chip>
@@ -403,14 +444,14 @@ function InGame({ v }: { v: CoreGameView }) {
         <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Hidden players are not looked up.</p>
         <div className="flex shrink-0 items-center gap-2">
           <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !(p.incognito && !p.isMe)).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
-          <DensityToggle />
+          {!onPhone && <DensityToggle />}
         </div>
       </div>
-      <div ref={wrap} className="grid grid-cols-2 items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8 m:grid-cols-1">
+      <div ref={wrap} className="grid grid-cols-2 items-start gap-4 px-6 py-5 xl:gap-5 xl:px-8 m:grid-cols-1 m:gap-3 m:px-3 m:py-4">
         <TeamColumn title="Your team" rows={v.myTeam} tone="ally" density={density} />
         <TeamColumn title="Enemy team" rows={v.enemyTeam} tone="enemy" density={density} />
       </div>
-      <p className="px-6 xl:px-10 pb-8 text-xs text-faint">SV Score is SexyVal’s own 0–1000 rating from the last five matches (ACS, K/D, ADR, HS%, first bloods, wins). It is not Tracker Score.</p>
+      <p className="px-6 xl:px-10 pb-8 text-xs text-faint m:px-4">SV Score is SexyVal’s own 0–1000 rating from the last five matches (ACS, K/D, ADR, HS%, first bloods, wins). The ≈ number under it is an estimated Tracker Score (tracker.gg’s formula is private).</p>
     </div>
   );
 }

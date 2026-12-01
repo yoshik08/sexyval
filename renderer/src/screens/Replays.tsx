@@ -38,8 +38,8 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
   const files = data?.items.filter((i) => i.file) ?? [];
   const rest = data?.items.filter((i) => !i.file) ?? [];
   const Row = ({ m }: { m: ReplayListItem }) => (
-    <button type="button" onClick={() => onOpen(m.matchId)} className="group flex w-full items-center gap-4 border-b border-line px-5 py-3 text-left last:border-b-0 hover:bg-white/[0.03]">
-      <div className="relative h-12 w-24 shrink-0 overflow-hidden rounded-xl bg-white/[0.05]">
+    <button type="button" onClick={() => onOpen(m.matchId)} className="group flex w-full items-center gap-4 border-b border-line px-5 py-3 text-left last:border-b-0 hover:bg-white/[0.03] m:gap-3 m:px-4">
+      <div className="relative h-12 w-24 shrink-0 overflow-hidden rounded-xl bg-white/[0.05] m:h-11 m:w-16">
         {m.mapImage && <Img src={m.mapImage} alt="" className="h-full w-full object-cover opacity-80" />}
         {m.agentIcon && <Img src={m.agentIcon} alt="" className="absolute bottom-1 right-1 h-7 w-7 rounded-lg ring-2 ring-black" />}
       </div>
@@ -48,7 +48,7 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
           {m.mapName ?? 'Match'}
           {m.file && <span className="rounded-full bg-white/[0.1] px-2 py-0.5 text-2xs font-semibold text-ink/80">Replay file · {fmtBytes(m.file.size)}</span>}
         </div>
-        <div className="text-xs text-muted">
+        <div className="text-xs text-muted m:truncate">
           {[m.queueTag, m.startTime ? when(m.startTime) : undefined, m.kda].filter(Boolean).join(' · ') || m.matchId.slice(0, 8)}
         </div>
       </div>
@@ -534,7 +534,7 @@ export function ReplaysScreen({ connected }: { connected: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
-      {!open && <PageHeader title="Replays" right={<FilmStrip size={22} className="text-faint" />} />}
+      {!open && <PageHeader title="Replays" right={onPhone ? undefined : <FilmStrip size={22} className="text-faint" />} />}
       {!connected && !open ? <ErrorNote>Needs tokens: start the Riot Client or sign in. Replays are rebuilt from Riot’s match data.</ErrorNote> : open ? <Viewer key={open} id={open} onBack={() => setOpen(null)} /> : <ReplayList onOpen={setOpen} />}
     </div>
   );

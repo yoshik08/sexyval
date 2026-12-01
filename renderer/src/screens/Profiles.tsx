@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useMemo, useState } from 'react';
 import type { Encounter, MatchDetailView, ProfileView } from '../../../shared/features';
 import type { MmrState } from '../../../shared/types';
@@ -42,15 +43,15 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-8 m:z-[60] m:items-stretch m:bg-black m:p-0" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="drawer-in max-h-full w-full max-w-[1160px] overflow-auto rounded-sm border border-line2 bg-surface m:rounded-none m:border-0 m:bg-black m:pb-[var(--sab)] m:pt-[var(--sat)]" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-line px-5 py-3">
-          <div>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 m:sticky m:left-0 m:px-4">
+          <div className="min-w-0">
             <div className="label">Match · {d?.queueTag}</div>
-            <div className="font-display text-lg font-semibold uppercase tracking-wide">
+            <div className="whitespace-nowrap font-display text-lg font-semibold uppercase tracking-wide">
               {d?.mapName ?? '…'} {d && <span className="num ml-2 text-muted">{d.teams.map((t) => t.roundsWon).join(' – ')}</span>}
             </div>
           </div>
           <div className="flex gap-2">
-            {d && <CopyLobby players={d.rows.map((r) => ({ name: r.name, tag: r.tag, team: r.teamId }))} />}
+            {d && !onPhone && <CopyLobby players={d.rows.map((r) => ({ name: r.name, tag: r.tag, team: r.teamId }))} />}
             <Btn onClick={onClose}>Close</Btn>
           </div>
         </div>
@@ -249,7 +250,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
         title="Profiles & history"
         right={
           <form
-            className="flex gap-2"
+            className="flex gap-2 m:w-full"
             onSubmit={(e) => {
               e.preventDefault();
               void load(query.trim());
@@ -280,12 +281,12 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
                   <MmrChip puuid={profile.puuid} />
                 </div>
               </div>
-              <div className="flex gap-8">
+              <div className="flex gap-8 m:flex-wrap m:gap-x-8 m:gap-y-3">
                 <div>
                   <div className="label">Current</div>
                   <div className="mt-1 flex items-center gap-2">
                     <RankBadge rank={profile.rank} />
-                    <span className="num text-sm text-muted">{profile.rr ?? 0} RR</span>
+                    <span className="num shrink-0 whitespace-nowrap text-sm text-muted">{profile.rr ?? 0} RR</span>
                   </div>
                 </div>
                 <div>
@@ -314,7 +315,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
             </Panel>
           </div>
 
-          <TabBar tabs={[['history', `Match history · ${profile.matches.length}`], ['stats', 'Analysis'], ['rounds', 'Rounds'], ['lifetime', 'Lifetime'], ...(profile.isMe ? [['people', 'Recent players'] as ['people', string]] : [])]} value={tab} onChange={setTab} />
+          <TabBar tabs={[['history', `${onPhone ? 'History' : 'Match history'} · ${profile.matches.length}`], ['stats', 'Analysis'], ['rounds', 'Rounds'], ['lifetime', 'Lifetime'], ...(profile.isMe ? [['people', 'Recent players'] as ['people', string]] : [])]} value={tab} onChange={setTab} />
 
           {tab === 'people' ? (
             <RecentPlayers onOpen={(p) => void load(p)} />

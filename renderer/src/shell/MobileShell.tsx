@@ -225,9 +225,7 @@ export function MobileShell() {
             <MoreScreen state={state} onOpen={push} />
           ) : tab === 'shop' ? (
             screen('shop')
-          ) : tab === 'collection' ? (
-            // Collection scrolls its own virtualized grid: it gets the space between the status bar and the tabs.
-            <div className="h-[calc(100dvh-var(--nav-h)-var(--sab)-16px)] pt-[var(--sat)]">{screen('collection')}</div>
+
           ) : (
             <TabScreen>{screen(tab)}</TabScreen>
           )}

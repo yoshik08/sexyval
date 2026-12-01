@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TIER_REWARD, TIER_STANDARD, type CatalogExtra, type CatalogSkin, type CatalogTier, type ExtraKind, type OwnedFilter, type PriceMap, type SkinFilter, type SkinSort } from '../../../shared/features';
@@ -258,18 +259,18 @@ export function CollectionScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-6 xl:px-10 pt-6">
-        <div className="flex items-end justify-between gap-8">
+      <div className="shrink-0 px-6 xl:px-10 pt-6 m:px-4 m:pt-2">
+        <div className="flex items-end justify-between gap-8 m:flex-col m:items-start m:gap-1">
           <div>
             <h1 className="t-title text-page">{TITLES[tab]}</h1>
-            <p className="mt-1.5 h-5 text-sm text-muted">
+            <p className="mt-1.5 h-5 text-sm text-muted m:h-auto m:empty:hidden">
               {signedOut ? 'The full catalog works without signing in. Start the Riot Client to see what you own.' : owned.status === 'loading' ? 'Checking what you own…' : owned.status === 'error' ? <span className="text-loss">{owned.error}</span> : null}
             </p>
           </div>
           {!signedOut && owned.status !== 'loading' && (
-            <div className="text-right">
+            <div className="text-right m:text-left">
               <div className="t-num leading-none">
-                <span ref={num} className="text-stat text-ink">
+                <span ref={num} className="text-stat text-ink m:text-[26px]">
                   {fmtNum(ownedNow)}
                 </span>
                 <span className="ml-1.5 text-md text-faint">of {fmtNum(totalNow)}</span>
@@ -281,16 +282,16 @@ export function CollectionScreen() {
           )}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center gap-3 m:mt-4 m:flex-col m:items-stretch m:gap-2.5">
           <Segmented value={tab} options={TABS} onChange={(t) => setTab(t)} />
-          <label className="relative">
+          <label className="relative m:block">
             <MagnifyingGlass size={15} weight="bold" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
             <input
               value={f.search ?? ''}
               onChange={(e) => setF({ ...f, search: e.target.value })}
               placeholder="Search"
               aria-label="Search"
-              className="h-9 w-56 rounded-full bg-white/[0.08] pl-9 pr-8 text-sm text-ink outline-none transition-colors duration-[200ms] focus:bg-white/[0.13]"
+              className="h-9 w-56 rounded-full bg-white/[0.08] pl-9 pr-8 text-sm m:h-11 m:w-full m:text-[15px] text-ink outline-none transition-colors duration-[200ms] focus:bg-white/[0.13]"
             />
             {f.search && (
               <button onClick={() => setF({ ...f, search: '' })} className="press absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-black" aria-label="Clear search">
@@ -300,7 +301,7 @@ export function CollectionScreen() {
           </label>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 m:gap-2">
           <Segmented<OwnedFilter> size="sm" value={f.owned} onChange={(o) => setF({ ...f, owned: o })} options={[['all', 'All'], ['owned', 'Owned'], ['not-owned', 'Not owned']]} />
           {tab === 'skins' && (
             <>
@@ -331,7 +332,7 @@ export function CollectionScreen() {
               />
             </>
           )}
-          <div className="ml-auto flex items-center gap-3 text-sm text-muted">
+          <div className="ml-auto flex items-center gap-3 text-sm text-muted m:ml-0 m:w-full m:justify-between">
             <span className="num">{fmtNum(shown)} shown</span>
             <Btn tone="ghost" size="sm" onClick={() => void api.rpc('owned:refresh')} title="Re-read what you own">
               <ArrowClockwise size={14} weight="bold" /> Refresh
@@ -362,21 +363,22 @@ export function CollectionScreen() {
           </div>
         ) : tab === 'skins' ? (
           <VirtualGrid
-            className="h-full px-6 xl:px-10 pb-10"
+            className="h-full px-6 xl:px-10 pb-10 m:px-4"
             items={skins}
-            minColWidth={206}
-            rowHeight={290}
-            gap={22}
+            // Phone: two columns of Store-sized tiles (7:10).
+            minColWidth={onPhone ? 148 : 206}
+            rowHeight={onPhone ? 236 : 290}
+            gap={onPhone ? 12 : 22}
             keyOf={(s) => s.id}
             render={(s) => <SkinTile t={tileFor(s)} previews={hoverOn} onOpen={(art) => openSkin(s.id, undefined, art)} />}
           />
         ) : (
           <VirtualGrid
-            className="h-full px-6 xl:px-10 pb-10"
+            className="h-full px-6 xl:px-10 pb-10 m:px-4"
             items={extras}
-            minColWidth={tab === 'card' ? 170 : tab === 'title' ? 260 : 190}
-            rowHeight={tab === 'card' ? 340 : tab === 'title' ? 112 : 200}
-            gap={20}
+            minColWidth={onPhone ? (tab === 'card' ? 100 : tab === 'title' ? 300 : 100) : tab === 'card' ? 170 : tab === 'title' ? 260 : 190}
+            rowHeight={onPhone ? (tab === 'card' ? 230 : tab === 'title' ? 96 : 150) : tab === 'card' ? 340 : tab === 'title' ? 112 : 200}
+            gap={onPhone ? 12 : 20}
             keyOf={(s) => s.id}
             render={(s) => <ExtraTile item={s} owned={extraSet ? extraOwned(s, extraSet) : null} />}
           />
