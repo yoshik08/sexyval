@@ -483,7 +483,7 @@ function PriceSource() {
       title="Price source"
       note={
         <>
-          Prices come from your own store first, then the HenrikDev store offers list (needs a key; unofficial, third party, free at api.henrikdev.xyz), then the price list bundled with SexyVal. Skins newer than all of these show an approximate price (≈) until they appear in your store. The key is stored in settings.json on this PC, sent only to api.henrikdev.xyz and never logged.
+          Prices come from your own store first, then the HenrikDev store offers list (needs a key; unofficial, third party, free at api.henrikdev.xyz), then the price list bundled with SexyVal. Skins newer than all of these show an approximate price (≈) until they appear in your store. The key also names skins released after valorant-api.com's last update (from Riot's content list). The key is stored in settings.json on this PC, sent only to api.henrikdev.xyz and never logged.
         </>
       }
     >

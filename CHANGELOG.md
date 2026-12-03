@@ -4,6 +4,11 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.6.2
+
+- **New skins have names on release day.** With a HenrikDev key in Settings, SexyVal reads skin names from Riot's own content list, so a just-released bundle shows "Prime Warden", "Prime Kunai"… instead of "New skin", and the bundle is named after its skins. Pictures still arrive once valorant-api.com adds them (checked every 30 minutes, no restart).
+- Android 0.3.3 has the same change.
+
 ## What's new in 2.6.1
 
 - **New bundles fill in on their own.** On release day a bundle can be newer than the skin list SexyVal reads names and pictures from (valorant-api.com), so its skins showed as "Unknown item". SexyVal now fetches that list again straight away, keeps checking every 30 minutes, and fills names and pictures in as soon as they're out. Until then the skins say "New skin · Just released".

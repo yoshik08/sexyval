@@ -20,6 +20,7 @@ import type { AccountsProvider } from './auth/provider';
 import type { ArtBytes } from './artGuard';
 import { GameLoop } from './loop';
 import { AssetService } from './services/assets';
+import { ContentNamesService } from './services/contentNames';
 import { HistoryService, NameService } from './services/history';
 import { ShopService } from './services/shop';
 import { DebugStore } from './services/debug';
@@ -187,6 +188,8 @@ export async function createApp(shell: AppShell) {
   let storeSync: StoreSync | null = null;
   const offers = new OffersService(dataDir('offers.json'), shell.offersBase ?? 'https://api.henrikdev.xyz', () => getSettings().henrikKey, () => sendPrices(), onRaw);
   await offers.load();
+  const contentNames = new ContentNamesService(dataDir('content-names.json'), shell.offersBase ?? 'https://api.henrikdev.xyz', () => getSettings().henrikKey);
+  await contentNames.load();
   let reportedFor = '';
   const catalog = new CatalogService((n) => files.join(dataDir('catalog'), n), () => {
     shell.emit('catalog', catalog.catalog);
@@ -213,12 +216,19 @@ export async function createApp(shell: AppShell) {
   const shop = new ShopService(
     api,
     {
-      skin: (id) => assets.skin(id),
+      // valorant-api.com first (names, pictures, tiers); Riot's content list via HenrikDev fills in just the name
+      // on patch day, before valorant-api.com has the skin.
+      skin: (id) => {
+        const full = assets.skin(id);
+        if (full) return full;
+        const n = contentNames.skin(id);
+        return n ? { name: n.name, partial: true } : undefined;
+      },
       // New skins learned for the store also refresh the catalog, so Collection and skin details know them too.
       refresh: async () => {
-        const learned = await assets.refresh();
+        const [learned, named] = await Promise.all([assets.refresh(), contentNames.refresh()]);
         if (learned) void catalog.load(true);
-        return learned;
+        return learned || named;
       },
     },
     {
@@ -752,7 +762,12 @@ export async function createApp(shell: AppShell) {
   onSettings((s: Settings, prev: Settings) => {
     if (s.platformType !== prev.platformType || s.accountMode !== prev.accountMode) loop?.pollNow();
     if (s.netMode !== prev.netMode || s.proxyUrl !== prev.proxyUrl) route?.reset();
-    if (s.henrikKey !== prev.henrikKey) void offers.refresh(catalog.catalog, true).then(sendPrices);
+    if (s.henrikKey !== prev.henrikKey) {
+      void offers.refresh(catalog.catalog, true).then(sendPrices);
+      // A new key can name skins valorant-api.com doesn't know yet: look again now, not in 30 minutes.
+      contentNames.resetThrottle();
+      shop.reresolve();
+    }
   });
 
   /** The fixed channels next to `rpc` (desktop: their own IPC channels; preload.ts names them). */

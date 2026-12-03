@@ -3,6 +3,7 @@ import { HttpError, type HttpResult, type Platform } from '../platform';
 import { nextFetchAt } from '../../shared/storeArchive';
 import type { WishlistStore } from './wishlist';
 import type { WishHit } from '../../shared/wishlist';
+import { sharedNamePrefix } from '../../shared/contentNames';
 
 export const VP = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741';
 export const RAD = 'e59aa87c-4cbf-517a-5983-6e81511be9b7';
@@ -18,7 +19,8 @@ export interface StoreApi {
 
 /** Store offers name level ids; this resolves one to its skin. Desktop: AssetService (main/services/assets.ts). */
 export interface SkinLookup {
-  skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; iconAlts?: string[]; tier?: { name: string; icon?: string; color?: string } } | undefined;
+  /** `partial`: a name only (Riot's content list), no picture yet; the item stays pending so the shop keeps checking. */
+  skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; iconAlts?: string[]; tier?: { name: string; icon?: string; color?: string }; partial?: boolean } | undefined;
   /** Re-download the skin index (throttled by the implementation); true when it learned new skins. */
   refresh?(): Promise<boolean>;
 }
@@ -40,7 +42,7 @@ function secs(v: unknown): number | undefined {
 
 function item(assets: SkinLookup, offerId: string, levelId: string, extra: Partial<ShopItem>): ShopItem {
   const skin = assets.skin(levelId);
-  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'New skin', icon: skin?.icon, iconAlts: skin?.iconAlts, tier: skin?.tier, cost: 0, ...(skin ? {} : { pending: true }), ...extra };
+  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'New skin', icon: skin?.icon, iconAlts: skin?.iconAlts, tier: skin?.tier, cost: 0, ...(skin && !skin.partial ? {} : { pending: true }), ...extra };
 }
 
 /**
@@ -287,7 +289,9 @@ export class ShopService {
       if (hasPending(parsed) && this.assets.refresh && (await this.assets.refresh().catch(() => false))) parsed = parseStorefront(res.json, this.assets);
       for (const b of parsed.bundles ?? []) {
         const n = await this.bundleName(b.id);
-        b.name = n.name;
+        // Not on valorant-api.com yet: name it after what its skins' names share ("Prime Warden", "Prime Ghost" → "Prime").
+        const known = b.items.filter((i) => i.name !== 'New skin').map((i) => i.name);
+        b.name = this.bundleNames.has(b.id) ? n.name : (sharedNamePrefix(known) ?? n.name);
         b.icon = n.icon;
       }
       if (stale()) {
@@ -339,7 +343,7 @@ export class ShopService {
     const ends = [this.view.dailyEndsAt, this.view.night?.endsAt, ...(this.view.bundles ?? []).map((b) => b.endsAt)];
     let delay = Math.min(Math.max(nextFetchAt(now, ends, this.view.fetchedAt ?? now) - now, 10_000), 2 ** 31 - 1);
     // Unnamed skins or bundle: look again in 30 minutes (the asset refresh is throttled to 15).
-    if (hasPending(this.view) || this.view.bundles?.some((b) => !b.icon && b.name === 'Featured bundle')) delay = Math.min(delay, PENDING_RETRY_MS);
+    if (hasPending(this.view) || this.view.bundles?.some((b) => !this.bundleNames.has(b.id))) delay = Math.min(delay, PENDING_RETRY_MS);
     this.timer = setTimeout(() => void this.refresh(), delay);
   }
 }

@@ -823,6 +823,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       return json(res, 200, henrikOffers(p.includes('/v2/') ? 'v2' : 'v1'));
     }
 
+    // HenrikDev content (Riot's content list): names only, including MOCK_NEWBUNDLE's unreleased skins, shaped like
+    // the real response (skins + skinLevels linked by assetName, captured 2026-12-03).
+    if (p === '/henrik/valorant/v1/content') {
+      const auth = req.headers.authorization ?? url.searchParams.get('api_key');
+      if (auth !== MOCK_HENRIK_KEY) return json(res, 401, { errors: [{ code: 0, message: 'Unauthorized', status: 401, details: null }] });
+      const guns = [['Melee', 'Kunai'], ['BattleRifle', 'Warden'], ['Luger', 'Ghost'], ['Burst', 'Bulldog'], ['DS_Gun', 'Outlaw']];
+      return json(res, 200, {
+        status: 200,
+        data: {
+          skins: guns.map(([code, gun], n) => ({ id: uuid(`unreleased-parent-${n}`), name: `Prime ${gun}`, assetName: `Default__${code}_HypeBeast3_PrimaryAsset_C`, assetPath: null, localizedNames: null })),
+          skinLevels: guns.flatMap(([code, gun], n) => [
+            { id: uuid(`unreleased-skin-${n}`), name: `Prime ${gun}`, assetName: `Default__${code}_HypeBeast3_Lv1_PrimaryAsset_C`, assetPath: null, localizedNames: null },
+            { id: uuid(`unreleased-skin-${n}-lv2`), name: `Prime ${gun} Level 2`, assetName: `Default__${code}_HypeBeast3_Lv2_PrimaryAsset_C`, assetPath: null, localizedNames: null },
+          ]),
+        },
+      });
+    }
+
     let m: RegExpExecArray | null;
     if ((m = /^\/glz\/pregame\/v1\/players\/([^/]+)$/.exec(p))) {
       if (phase !== 'pregame' || !scenario || m[1] !== ME) return notFound(res);

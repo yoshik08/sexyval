@@ -60,7 +60,7 @@ function ShopPrice({ item, sale }: { item: ShopItem; sale?: boolean }) {
 
 /** Riot's store names only item ids; names and pictures come from valorant-api.com, which adds new bundles a little after release. */
 function PendingNote() {
-  return <p className="text-pretty mt-1.5 max-w-xl text-xs text-faint">Riot just released this bundle. Names and pictures fill in automatically once valorant-api.com adds them; SexyVal checks every 30 minutes.</p>;
+  return <p className="text-pretty mt-1.5 max-w-xl text-xs text-faint">Riot just released this bundle. Pictures fill in automatically once valorant-api.com adds them; SexyVal checks every 30 minutes. With a HenrikDev key (Settings) the names show right away.</p>;
 }
 
 export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab; connected: boolean; myPuuid?: string }) {
@@ -118,7 +118,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
       art: i.icon,
       // A store cached before 2.4.2 has no iconAlts: the catalog's pictures of the same skin back it up.
       artAlts: [...(i.iconAlts ?? []), ...catalogSkinArt(sk)],
-      sub: i.pending ? 'Just released · details soon' : [sk ? weaponName.get(sk.weaponId) : undefined, i.tier?.name].filter(Boolean).join(' · '),
+      sub: i.pending ? (i.name === 'New skin' ? 'Just released · details soon' : 'Just released · picture soon') : [sk ? weaponName.get(sk.weaponId) : undefined, i.tier?.name].filter(Boolean).join(' · '),
       tierColor: i.tier?.color,
       owned: i.owned,
       watched: i.watched,
