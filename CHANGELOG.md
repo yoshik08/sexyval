@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.6.1
+
+- **New bundles fill in on their own.** On release day a bundle can be newer than the skin list SexyVal reads names and pictures from (valorant-api.com), so its skins showed as "Unknown item". SexyVal now fetches that list again straight away, keeps checking every 30 minutes, and fills names and pictures in as soon as they're out. Until then the skins say "New skin · Just released".
+- **Free bundle items say Free.** Items Riot gives away with a bundle (like the Prime 3.0 Kunai) showed their full price; they now show **Free** with the old price crossed out.
+- **No more ≈ ₹ / $ next to skin prices.** Store, skin details and Collection show VP only. The Spending tab still shows real money from your purchase history.
+- Android 0.3.2 has the same store fixes.
+
 ## What's new in 2.6
 
 ### Desktop
