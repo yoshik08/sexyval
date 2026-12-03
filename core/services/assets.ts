@@ -44,10 +44,10 @@ export class AssetService {
     private readonly platform: Pick<Platform, 'http' | 'json' | 'log' | 'assetUrl'>,
   ) {}
 
-  private async cached<T>(name: string, url: string, transform: (data: any) => T): Promise<T | null> {
+  private async cached<T>(name: string, url: string, transform: (data: any) => T, force = false): Promise<T | null> {
     const file = this.file(`${name}.json`);
     const disk = await this.platform.json.readJson<Cached<T> | null>(file, null);
-    if (disk && Date.now() - disk.fetchedAt < MAX_AGE) return disk.data;
+    if (!force && disk && Date.now() - disk.fetchedAt < MAX_AGE) return disk.data;
     try {
       const r = await this.platform.http.request(url, { timeoutMs: 20000 });
       if (r.status !== 200 || !r.json?.data) throw new Error(`status ${r.status}`);
@@ -74,19 +74,7 @@ export class AssetService {
       this.cached('maps', `${BASE}/maps`, (d: any[]) =>
         d.map((m) => ({ id: m.mapUrl, name: m.displayName, splash: m.splash ?? undefined, listIcon: m.listViewIcon ?? undefined })),
       ),
-      // skins3: entries carry fallback pictures (alts), so the skins2 copy cached before 2.4.2 is not read.
-      this.cached('skins3', `${BASE}/weapons/skins`, (d: any[]) => {
-        // Map every level UUID (store offers use level ids) to its parent skin.
-        const out: [string, SkinEntry][] = [];
-        for (const s of d) {
-          // Never the skin's own displayIcon first: it is Riot's grey X on some skins (shared/skinArt.ts).
-          const [icon, ...alts] = skinArtCandidates(s);
-          const entry: SkinEntry = { skinId: String(s.uuid).toLowerCase(), name: s.displayName, icon, alts: alts.length ? alts : undefined, tierId: s.contentTierUuid?.toLowerCase() };
-          out.push([String(s.uuid).toLowerCase(), entry]);
-          for (const l of s.levels ?? []) out.push([String(l.uuid).toLowerCase(), entry]);
-        }
-        return out;
-      }),
+      this.loadSkins(false),
       this.cached('contenttiers', `${BASE}/contenttiers`, (d: any[]) =>
         d.map((t) => [String(t.uuid).toLowerCase(), { name: t.devName ?? t.displayName, icon: t.displayIcon, color: hex(t.highlightColor) }] as [string, TierEntry]),
       ),
@@ -102,6 +90,49 @@ export class AssetService {
     for (const r of ranks ?? []) this.ranks.set(r.tier, r);
     this.ready = this.agents.size > 0;
     this.platform.log.info(`assets: ${this.agents.size} agents, ${this.maps.size} maps, ${this.skins.size} skin ids, ${this.ranks.size} ranks`);
+  }
+
+  // skins3: entries carry fallback pictures (alts), so the skins2 copy cached before 2.4.2 is not read.
+  private loadSkins(force: boolean) {
+    return this.cached(
+      'skins3',
+      `${BASE}/weapons/skins`,
+      (d: any[]) => {
+        // Map every level UUID (store offers use level ids) to its parent skin.
+        const out: [string, SkinEntry][] = [];
+        for (const s of d) {
+          // Never the skin's own displayIcon first: it is Riot's grey X on some skins (shared/skinArt.ts).
+          const [icon, ...alts] = skinArtCandidates(s);
+          const entry: SkinEntry = { skinId: String(s.uuid).toLowerCase(), name: s.displayName, icon, alts: alts.length ? alts : undefined, tierId: s.contentTierUuid?.toLowerCase() };
+          out.push([String(s.uuid).toLowerCase(), entry]);
+          for (const l of s.levels ?? []) out.push([String(l.uuid).toLowerCase(), entry]);
+        }
+        return out;
+      },
+      force,
+    );
+  }
+
+  private lastForced = 0;
+
+  /**
+   * The store named a skin the index doesn't know: a bundle released after the cached copy (or after
+   * valorant-api.com's last update). Re-download the skin and tier indexes, at most every 15 minutes, and
+   * report whether that taught us any new skin. The shop calls this on its own; nobody has to ask.
+   */
+  async refresh(): Promise<boolean> {
+    if (Date.now() - this.lastForced < 15 * 60 * 1000) return false;
+    this.lastForced = Date.now();
+    const before = this.skins.size;
+    const [skins, tiers] = await Promise.all([
+      this.loadSkins(true),
+      this.cached('contenttiers', `${BASE}/contenttiers`, (d: any[]) => d.map((t) => [String(t.uuid).toLowerCase(), { name: t.devName ?? t.displayName, icon: t.displayIcon, color: hex(t.highlightColor) }] as [string, TierEntry]), true),
+    ]);
+    for (const [k, v] of skins ?? []) this.skins.set(k, v);
+    for (const [k, v] of tiers ?? []) this.tiers.set(k, v);
+    const learned = this.skins.size - before;
+    this.platform.log.info(`assets: forced skin refresh, ${learned} new skin ids`);
+    return learned > 0;
   }
 
   agent(id: string | null | undefined): AgentInfo | undefined {

@@ -15,7 +15,6 @@ import { SkinTile, type TileData } from '../components/SkinTile';
 import { openSkin } from '../components/SkinDetail';
 import { PastBundles, ShopCalendar } from './StoreArchive';
 import { SpendingPanel } from './Spending';
-import { vpMoney } from '../lib/money';
 import { useWindowClass } from '../shell/useWindowClass';
 import { AppBar, BarButton, StickyRail } from '../components/mobile/AppBar';
 import { ScrollSegmented } from '../components/mobile/ScrollSegmented';
@@ -39,16 +38,29 @@ function Balance({ value, label, dot }: { value: number; label: string; dot: str
 }
 
 function ShopPrice({ item, sale }: { item: ShopItem; sale?: boolean }) {
+  const free = !item.cost && !!item.baseCost && (item.discountPercent ?? 0) >= 100;
   const was = sale && item.baseCost && item.baseCost !== item.cost ? item.baseCost : undefined;
   return (
     <div>
       <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
-        <span className="t-num text-md text-ink">{item.cost ? fmtNum(item.cost) : '—'}</span>
-        <span className="text-2xs font-semibold text-faint">VP</span>
+        {/* 0 with a base price is a real giveaway (an item included free with the bundle), not a missing price. */}
+        {free ? (
+          <span className="t-num text-md text-ink">Free</span>
+        ) : (
+          <>
+            <span className="t-num text-md text-ink">{item.cost ? fmtNum(item.cost) : '—'}</span>
+            <span className="text-2xs font-semibold text-faint">VP</span>
+          </>
+        )}
       </div>
       {was && <div className="num text-xs text-faint line-through">{fmtNum(was)}</div>}
     </div>
   );
+}
+
+/** Riot's store names only item ids; names and pictures come from valorant-api.com, which adds new bundles a little after release. */
+function PendingNote() {
+  return <p className="text-pretty mt-1.5 max-w-xl text-xs text-faint">Riot just released this bundle. Names and pictures fill in automatically once valorant-api.com adds them; SexyVal checks every 30 minutes.</p>;
 }
 
 export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab; connected: boolean; myPuuid?: string }) {
@@ -87,12 +99,12 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
     if (active === 'daily' && shop?.daily.length) {
       const total = shop.daily.reduce((a, i) => a + (i.cost || 0), 0);
       const owned = shop.daily.filter((i) => i.owned).length;
-      return `${fmtNum(total)} VP for all ${shop.daily.length} (${vpMoney(total)})${owned ? ` · ${owned} owned` : ''}`;
+      return `${fmtNum(total)} VP for all ${shop.daily.length}${owned ? ` · ${owned} owned` : ''}`;
     }
     if (active === 'night' && night?.items.length) {
       const saved = night.items.reduce((a, i) => a + Math.max(0, (i.baseCost || 0) - (i.cost || 0)), 0);
       const total = night.items.reduce((a, i) => a + (i.cost || 0), 0);
-      return `${fmtNum(total)} VP for all · saves ${fmtNum(saved)} VP (${vpMoney(saved)}) vs full price`;
+      return `${fmtNum(total)} VP for all · saves ${fmtNum(saved)} VP vs full price`;
     }
     return null;
   })();
@@ -106,7 +118,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
       art: i.icon,
       // A store cached before 2.4.2 has no iconAlts: the catalog's pictures of the same skin back it up.
       artAlts: [...(i.iconAlts ?? []), ...catalogSkinArt(sk)],
-      sub: [sk ? weaponName.get(sk.weaponId) : undefined, i.tier?.name].filter(Boolean).join(' · '),
+      sub: i.pending ? 'Just released · details soon' : [sk ? weaponName.get(sk.weaponId) : undefined, i.tier?.name].filter(Boolean).join(' · '),
       tierColor: i.tier?.color,
       owned: i.owned,
       watched: i.watched,
@@ -195,6 +207,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
                         {b.items.length} skin{b.items.length === 1 ? '' : 's'}
                         {b.endsAt ? ` · ends in ${countdown(b.endsAt - now)}` : ''}
                       </p>
+                      {b.items.some((i) => i.pending) && <PendingNote />}
                     </div>
                     {b.total ? (
                       <div className="shrink-0 text-right">
@@ -286,6 +299,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
                         {b.items.length} skin{b.items.length === 1 ? '' : 's'}
                         {b.endsAt ? ` · ends in ${countdown(b.endsAt - now)}` : ''}
                       </p>
+                      {b.items.some((i) => i.pending) && <PendingNote />}
                     </div>
                   </div>
                   {b.total ? (

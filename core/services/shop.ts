@@ -19,6 +19,8 @@ export interface StoreApi {
 /** Store offers name level ids; this resolves one to its skin. Desktop: AssetService (main/services/assets.ts). */
 export interface SkinLookup {
   skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; iconAlts?: string[]; tier?: { name: string; icon?: string; color?: string } } | undefined;
+  /** Re-download the skin index (throttled by the implementation); true when it learned new skins. */
+  refresh?(): Promise<boolean>;
 }
 
 export type ShopPlatform = Pick<Platform, 'http' | 'json' | 'log' | 'assetUrl'>;
@@ -38,7 +40,20 @@ function secs(v: unknown): number | undefined {
 
 function item(assets: SkinLookup, offerId: string, levelId: string, extra: Partial<ShopItem>): ShopItem {
   const skin = assets.skin(levelId);
-  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'Unknown item', icon: skin?.icon, iconAlts: skin?.iconAlts, tier: skin?.tier, cost: 0, ...extra };
+  return { offerId, levelId: levelId.toLowerCase(), skinId: skin?.skinId, name: skin?.name ?? 'New skin', icon: skin?.icon, iconAlts: skin?.iconAlts, tier: skin?.tier, cost: 0, ...(skin ? {} : { pending: true }), ...extra };
+}
+
+/**
+ * One v2 bundle entry. A 0 DiscountedPrice is real: Riot gives some items away with the bundle (Prime 3.0's
+ * Kunai is DiscountPercent 1 = 100% off), so 0 must not fall back to the base price.
+ */
+function bundleItem(assets: SkinLookup, x: any): ShopItem {
+  const base = Number(x?.BasePrice) || 0;
+  const raw = Number(x?.DiscountPercent) || 0;
+  const pct = Math.round(raw * (raw <= 1 ? 100 : 1));
+  const dp = x?.DiscountedPrice;
+  const cost = typeof dp === 'number' && Number.isFinite(dp) && (dp > 0 || pct >= 100) ? dp : pct >= 100 ? 0 : base;
+  return item(assets, String(x.Item.ItemID), String(x.Item.ItemID), { cost, baseCost: base || undefined, discountPercent: pct || undefined });
 }
 
 export function parseStorefront(sf: any, assets: SkinLookup): Pick<ShopView, 'daily' | 'dailyEndsAt' | 'night' | 'bundles'> {
@@ -77,17 +92,14 @@ export function parseStorefront(sf: any, assets: SkinLookup): Pick<ShopView, 'da
     let items: ShopItem[] = [];
     if (Array.isArray(b?.Items) && b.Items.length) {
       items = b.Items.filter((x: any) => String(x?.Item?.ItemTypeID ?? '').toLowerCase() === SKIN_TYPE).map((x: any) =>
-        item(assets, String(x.Item.ItemID), String(x.Item.ItemID), {
-          cost: Number(x.DiscountedPrice) || Number(x.BasePrice) || 0,
-          baseCost: Number(x.BasePrice) || undefined,
-          discountPercent: Math.round((Number(x.DiscountPercent) || 0) * (Number(x.DiscountPercent) <= 1 ? 100 : 1)) || undefined,
-        }),
+        bundleItem(assets, x),
       );
     } else if (Array.isArray(b?.ItemOffers)) {
       items = b.ItemOffers.filter((x: any) => String(x?.Offer?.Rewards?.[0]?.ItemTypeID ?? '').toLowerCase() === SKIN_TYPE).map((x: any) => {
         const lvl = String(x.Offer.Rewards[0].ItemID);
         const base = costOf(x.Offer?.Cost);
-        return item(assets, String(x.BundleItemOfferID ?? lvl), lvl, { cost: costOf(x.DiscountedCost) || base, baseCost: base, discountPercent: Number(x.DiscountPercent) || undefined });
+        const pct = Number(x.DiscountPercent) || 0;
+        return item(assets, String(x.BundleItemOfferID ?? lvl), lvl, { cost: pct >= 100 ? 0 : costOf(x.DiscountedCost) || base, baseCost: base, discountPercent: pct || undefined });
       });
     }
     return {
@@ -100,6 +112,12 @@ export function parseStorefront(sf: any, assets: SkinLookup): Pick<ShopView, 'da
     };
   });
   return { daily, dailyEndsAt: secs(panel.SingleItemOffersRemainingDurationInSeconds), night, bundles };
+}
+
+const PENDING_RETRY_MS = 30 * 60 * 1000;
+
+function hasPending(v: Pick<ShopView, 'daily' | 'night' | 'bundles'>): boolean {
+  return v.daily.some((i) => i.pending) || !!v.night?.items.some((i) => i.pending) || !!v.bundles?.some((b) => b.items.some((i) => i.pending));
 }
 
 export interface ShopHooks {
@@ -262,7 +280,11 @@ export class ShopService {
           return null;
         }),
       ]);
-      const parsed = parseStorefront(res.json, this.assets);
+      let parsed = parseStorefront(res.json, this.assets);
+      // A skin the index doesn't know (a bundle that dropped after the cached copy): fetch the index again
+      // right away instead of waiting out its 24 h cache. If valorant-api.com itself hasn't added the skin yet,
+      // schedule() keeps re-checking every 30 minutes until it has.
+      if (hasPending(parsed) && this.assets.refresh && (await this.assets.refresh().catch(() => false))) parsed = parseStorefront(res.json, this.assets);
       for (const b of parsed.bundles ?? []) {
         const n = await this.bundleName(b.id);
         b.name = n.name;
@@ -315,7 +337,9 @@ export class ShopService {
     if (this.timer) clearTimeout(this.timer);
     const now = Date.now();
     const ends = [this.view.dailyEndsAt, this.view.night?.endsAt, ...(this.view.bundles ?? []).map((b) => b.endsAt)];
-    const delay = Math.min(Math.max(nextFetchAt(now, ends, this.view.fetchedAt ?? now) - now, 10_000), 2 ** 31 - 1);
+    let delay = Math.min(Math.max(nextFetchAt(now, ends, this.view.fetchedAt ?? now) - now, 10_000), 2 ** 31 - 1);
+    // Unnamed skins or bundle: look again in 30 minutes (the asset refresh is throttled to 15).
+    if (hasPending(this.view) || this.view.bundles?.some((b) => !b.icon && b.name === 'Featured bundle')) delay = Math.min(delay, PENDING_RETRY_MS);
     this.timer = setTimeout(() => void this.refresh(), delay);
   }
 }

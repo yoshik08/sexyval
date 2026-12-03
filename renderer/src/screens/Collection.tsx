@@ -15,7 +15,6 @@ import { Btn } from '../components/kit';
 import { SkinTile, type TileData } from '../components/SkinTile';
 import { VirtualGrid } from '../components/VirtualGrid';
 import { openSkin } from '../components/SkinDetail';
-import { vpMoney } from '../lib/money';
 
 type Tab = 'skins' | 'buddy' | 'spray' | 'card' | 'title';
 const TABS: [Tab, string][] = [
@@ -276,7 +275,7 @@ export function CollectionScreen() {
                 <span className="ml-1.5 text-md text-faint">of {fmtNum(totalNow)}</span>
               </div>
               <div className="mt-1.5 text-xs text-muted">
-                owned{tab === 'skins' && ownedVp > 0 ? <span className="num" title="Store prices of the skins you own (Battle Pass and other rewards left out)"> · {fmtNum(ownedVp)} VP {vpMoney(ownedVp)}</span> : null}
+                owned{tab === 'skins' && ownedVp > 0 ? <span className="num" title="Store prices of the skins you own (Battle Pass and other rewards left out)"> · {fmtNum(ownedVp)} VP</span> : null}
               </div>
             </div>
           )}

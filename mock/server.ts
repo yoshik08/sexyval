@@ -616,6 +616,18 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       DurationRemainingInSeconds: 9 * 86400,
       WholesaleOnly: false,
     };
+    // MOCK_NEWBUNDLE=1: the featured bundle is shaped like Prime 3.0 on release day (2026-12-01): skins and a
+    // bundle id valorant-api.com doesn't know yet, and a melee given away with it (DiscountPercent 1, price 0).
+    if (process.env.MOCK_NEWBUNDLE === '1') {
+      const unknown = (n: number) => uuid(`unreleased-skin-${n}`);
+      bundle.DataAssetID = uuid('unreleased-bundle');
+      bundle.Items = [
+        { Item: { ItemTypeID: 'e7c63390-eda7-46e0-bb7a-a6abdacd2433', ItemID: unknown(0), Amount: 1 }, BasePrice: 4350, CurrencyID: VP, DiscountPercent: 1, DiscountedPrice: 0, IsPromoItem: false },
+        ...[1, 2, 3, 4].map((n) => ({ Item: { ItemTypeID: 'e7c63390-eda7-46e0-bb7a-a6abdacd2433', ItemID: unknown(n), Amount: 1 }, BasePrice: 1775, CurrencyID: VP, DiscountPercent: 0, DiscountedPrice: 1775, IsPromoItem: false })),
+      ];
+      bundle.TotalBaseCost = { [VP]: 12625 };
+      bundle.TotalDiscountedCost = { [VP]: 7100 };
+    }
     // A second featured bundle that rotates during the mock run (real valorant-api.com bundle ids so names
     // and art resolve), with a card and a buddy in it like real bundles.
     const period = process.env.MOCK_FAST === '1' ? 30_000 : 90_000;

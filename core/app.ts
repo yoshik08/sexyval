@@ -212,7 +212,15 @@ export async function createApp(shell: AppShell) {
   await wishlist.load();
   const shop = new ShopService(
     api,
-    assets,
+    {
+      skin: (id) => assets.skin(id),
+      // New skins learned for the store also refresh the catalog, so Collection and skin details know them too.
+      refresh: async () => {
+        const learned = await assets.refresh();
+        if (learned) void catalog.load(true);
+        return learned;
+      },
+    },
     {
       onChange: (v: ShopView) => shell.emit('shop', v),
       onError: (m) => shell.toast('error', m),

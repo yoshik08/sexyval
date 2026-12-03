@@ -207,6 +207,8 @@ export interface ShopItem {
   cost: number;
   baseCost?: number;
   discountPercent?: number;
+  /** The skin is newer than valorant-api.com's index: no name or picture yet. The shop re-checks on its own. */
+  pending?: boolean;
 }
 
 export interface ShopView {

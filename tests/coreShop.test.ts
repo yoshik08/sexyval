@@ -2,7 +2,7 @@
 // seam the Android build runs on (docs/android-port.md B2, B9), so nothing here mocks electron.
 import { afterEach, describe, expect, it } from 'vitest';
 import { HttpError } from '../core/platform';
-import { KC, RAD, ShopService, VP, type SkinLookup, type StoreApi } from '../core/services/shop';
+import { KC, RAD, ShopService, VP, parseStorefront, type SkinLookup, type StoreApi } from '../core/services/shop';
 import { WishlistStore } from '../core/services/wishlist';
 import { memoryPlatform, result, type MemoryPlatform } from './platform/memory';
 
@@ -114,5 +114,56 @@ describe('core ShopService on the in-memory platform', () => {
     expect(await s.toggleWish(SKIN)).toEqual([SKIN]);
     expect(s.view.daily[0].watched).toBe(true);
     expect(platform.files.get('wishlist.json')).toContain(SKIN);
+  });
+});
+
+describe('new bundles (Prime 3.0, 2026-12-01: skins newer than valorant-api.com)', () => {
+  const NEW = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+  const KUNAI = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+  const sf = {
+    SkinsPanelLayout: { SingleItemOffers: [], SingleItemStoreOffers: [], SingleItemOffersRemainingDurationInSeconds: 3600 },
+    FeaturedBundle: {
+      Bundles: [
+        {
+          DataAssetID: BUNDLE,
+          DurationRemainingInSeconds: 86400,
+          Items: [
+            // Riot's real shape: the melee is given away with the bundle (DiscountPercent 1, DiscountedPrice 0).
+            { Item: { ItemTypeID: SKIN_TYPE, ItemID: KUNAI }, BasePrice: 4350, DiscountedPrice: 0, DiscountPercent: 1 },
+            { Item: { ItemTypeID: SKIN_TYPE, ItemID: NEW }, BasePrice: 1775, DiscountedPrice: 1775, DiscountPercent: 0 },
+          ],
+        },
+      ],
+    },
+  };
+
+  it('prices a free bundle item at 0, not its base price', () => {
+    const v = parseStorefront(sf, lookup);
+    expect(v.bundles?.[0].items[0]).toMatchObject({ cost: 0, baseCost: 4350, discountPercent: 100 });
+    expect(v.bundles?.[0].items[1]).toMatchObject({ cost: 1775 });
+  });
+
+  it('marks unknown skins pending, refetches the skin index by itself and fills them in', async () => {
+    const known = new Set<string>();
+    let refreshes = 0;
+    const learning: SkinLookup = {
+      skin: (id) => (id && known.has(id.toLowerCase()) ? { skinId: id, name: id === KUNAI ? 'Prime 3.0 Kunai' : 'Prime 3.0 Ghost' } : undefined),
+      refresh: async () => {
+        refreshes++;
+        known.add(KUNAI);
+        known.add(NEW);
+        return true;
+      },
+    };
+    expect(parseStorefront(sf, learning).bundles?.[0].items[0]).toMatchObject({ name: 'New skin', pending: true });
+    const platform = memoryPlatform({ [`https://valorant-api.com/v1/bundles/${BUNDLE}`]: () => result(200, { data: { displayName: 'Prime 3.0' } }) });
+    const wish = new WishlistStore('wishlist.json', platform.json);
+    const s = new ShopService(fakeApi(async () => sf).api, learning, { onChange: () => undefined, onError: () => undefined, isOwnedLevel: () => false, onWishlistHit: () => undefined, afterRefresh: () => undefined }, wish, 'store-cache.json', platform);
+    live.push(s);
+    s.start(ME);
+    await until(() => s.view.status === 'done');
+    expect(refreshes).toBe(1);
+    expect(s.view.bundles?.[0]).toMatchObject({ name: 'Prime 3.0', items: [{ name: 'Prime 3.0 Kunai' }, { name: 'Prime 3.0 Ghost' }] });
+    expect(s.view.bundles?.[0].items.some((i) => i.pending)).toBe(false);
   });
 });
