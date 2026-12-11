@@ -28,10 +28,16 @@ const NAMES: Record<string, string> = {
   '': 'Custom',
 };
 
-/** "competitive" -> "Competitive"; unknown ids are shown as they come. */
+/** "competitive" -> "Competitive"; unknown ids are made readable ("skirmish2v2" -> "Skirmish 2v2"). */
 export function queueName(queueId: string | null | undefined): string {
   const q = String(queueId ?? '').toLowerCase();
-  return NAMES[q] ?? String(queueId ?? '');
+  if (NAMES[q] != null) return NAMES[q];
+  const raw = String(queueId ?? '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([a-zA-Z])(\d+v\d+)/gi, '$1 $2')
+    .trim();
+  return raw ? raw[0].toUpperCase() + raw.slice(1) : '';
 }
 
 export function queueTag(queueId: string | null | undefined): string {

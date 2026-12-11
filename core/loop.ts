@@ -97,6 +97,13 @@ export class GameLoop {
     if (this.timer) clearTimeout(this.timer);
   }
 
+  /** Run one tick now and wait for it (after any tick already running), for buttons that report a result. */
+  async tickNow(): Promise<void> {
+    for (let i = 0; this.ticking && i < 200; i++) await new Promise((r) => setTimeout(r, 50));
+    if (this.timer) clearTimeout(this.timer);
+    await this.tick();
+  }
+
   /** Force an immediate tick (mock controls, screenshots, account changes). */
   pollNow(): void {
     if (this.ticking) this.again = true;

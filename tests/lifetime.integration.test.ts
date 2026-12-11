@@ -17,7 +17,7 @@ process.env.SEXYVAL_QUIET = '1';
 const assets = { agent: (id?: string) => (id ? { id, name: `agent-${id.slice(0, 4)}` } : undefined), mapName: (m?: string) => m?.split('/').pop(), rank: (t: unknown) => ({ tier: Number(t), name: `tier ${t}` }) } as any;
 const catalog = { browse: { seasons: [] as any[] }, catalog: { cards: [], titles: [] } } as any;
 
-describe('lifetime + estimated MMR against the mock', () => {
+describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () => {
   let mock: MockHandle;
   let api: RiotApi;
   let dir: string;

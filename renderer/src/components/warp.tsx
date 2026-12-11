@@ -45,7 +45,8 @@ export function WarpRow() {
     const onVis = () => document.visibilityState === 'visible' && refresh();
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVis);
-    const t = setInterval(() => document.visibilityState === 'visible' && refresh(), 15_000);
+    // hasFocus too: a window started in the tray still reports "visible", and each check spawns warp-cli.
+    const t = setInterval(() => document.visibilityState === 'visible' && document.hasFocus() && refresh(), 15_000);
     return () => {
       off();
       window.removeEventListener('focus', onFocus);
@@ -109,7 +110,7 @@ export function WarpRow() {
   const error = rpcError ?? (s?.install.stage === 'error' ? s.install.error : s?.error);
 
   return (
-    <div className="px-3 pb-2">
+    <div className="px-3 pb-2" title="Whole PC, not just Valorant. Set it before you launch: switching mid-match can drop you.">
       <div className="flex h-9 items-center gap-2.5">
         <Cloud size={20} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1 text-[14px] font-medium text-muted">WARP</span>
@@ -129,7 +130,6 @@ export function WarpRow() {
           {error}
         </p>
       )}
-      <p className="mt-1 text-2xs text-faint">Whole PC, not just Valorant. Set it before you launch: switching mid-match can drop you.</p>
     </div>
   );
 }

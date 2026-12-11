@@ -35,7 +35,7 @@ export async function createSystemServices(o: {
 }): Promise<SystemServices> {
   const dryRun = o.mock || process.env.SEXYVAL_DRY_RUN === '1';
   const helper = new HelperClient(helperExe(), dryRun);
-  const game = new GameWatcher(o.mock ? async () => o.mockGameRunning?.() ?? false : undefined);
+  const game = o.mock ? new GameWatcher(async () => o.mockGameRunning?.() ?? false) : new GameWatcher(undefined, helperExe());
   const elevated = dryRun ? null : new ElevatedRunner(helper, o.dataDir('helper'));
   let run = elevated ? realRunner(elevated) : undefined;
   if (!run) {

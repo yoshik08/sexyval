@@ -8,6 +8,7 @@
 //   stretch.exe restore <device> <w> <h> <hz> <fixedOutput> [--dry-run]
 //   stretch.exe foreground                            exe name of the foreground window's process
 //   stretch.exe watchdog <pid> <stateFile>            restores native if <pid> dies while stretched
+//   stretch.exe procwatch <name> <pid> <ms>           prints 1/0 whenever a process named <name> starts/exits; ends with <pid>
 //   stretch.exe run <commandFile> <resultFile> [--dry-run]   allow-listed reg/sc/powercfg/schtasks lines
 using System;
 using System.Collections.Generic;
@@ -98,6 +99,7 @@ static class Program
             if (cmd == "restore" && a.Count >= 6) { Console.WriteLine(Restore(a[1], Int(a[2]), Int(a[3]), Int(a[4]), Int(a[5]))); return 0; }
             if (cmd == "foreground") { Console.WriteLine(Foreground()); return 0; }
             if (cmd == "watchdog" && a.Count >= 3) { Watchdog(Int(a[1]), a[2]); return 0; }
+            if (cmd == "procwatch" && a.Count >= 4) { ProcWatch(a[1], Int(a[2]), Int(a[3])); return 0; }
             if (cmd == "run" && a.Count >= 3) { return Run(a[1], a[2]); }
             Console.WriteLine("{\"ok\":false,\"error\":\"usage: list | apply <device> <w> <h> <hz> | restore <device> <w> <h> <hz> <fixed> | foreground | watchdog <pid> <state> | run <cmd> <result> [--dry-run]\"}");
             return 2;
@@ -216,6 +218,28 @@ static class Program
         if (!s.TryGetValue("stretched", out v) || v != "1") return;
         Console.WriteLine(Restore(s["device"], Int(s["w"]), Int(s["h"]), Int(s["hz"]), Int(s["fixed"])));
         File.WriteAllText(stateFile, "stretched=0\r\nrestoredBy=watchdog\r\n");
+    }
+
+    // Replaces SexyVal spawning tasklist.exe every 2 s: one long-lived process checks the process list
+    // in-process. Names only, from the system process snapshot: no handle to the game is ever opened.
+    static void ProcWatch(string name, int parentPid, int everyMs)
+    {
+        Process parent;
+        try { parent = Process.GetProcessById(parentPid); } catch { return; }
+        int last = -1;
+        int ms = Math.Max(250, everyMs);
+        while (!parent.WaitForExit(last < 0 ? 0 : ms))
+        {
+            Process[] ps = Process.GetProcessesByName(name);
+            int now = ps.Length > 0 ? 1 : 0;
+            foreach (Process p in ps) p.Dispose();
+            if (now != last)
+            {
+                Console.WriteLine(now);
+                Console.Out.Flush();
+                last = now;
+            }
+        }
     }
 
     // ---------------- elevated command runner ----------------

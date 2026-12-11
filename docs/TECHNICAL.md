@@ -284,6 +284,7 @@ Troubleshooting first install:
 ## Untested against the live game
 
 Built from the docs and verified only against the mock:
+- **2.7:** the sidebar account switcher and "Check now" were run against the owner's real Riot Client with one account. Showing a second saved account while the client runs another (pinned) is covered by tests against the mock only. `stretch.exe procwatch` was checked on Windows 11 with the Riot Client running and Valorant closed, but never while Valorant was starting.
 - **1.2:** the party `MATCHMAKING` state and `QueueEntryTime` during a real queue; the Riot Client WebSocket (handshake, subscription, event URIs) on a real client; how fast `MapID` fills in on a real pregame match.
 - **1.2:** the fullscreen value mapping. A real install read `FullscreenMode=1` while in Windowed Fullscreen; 0 = Fullscreen and 2 = Windowed come from Unreal and were not confirmed by switching modes in game.
 - **1.2:** the overlay over a real borderless Valorant after alt-tab (the z-order re-claim).

@@ -180,6 +180,19 @@ export interface SkinFilter {
 
 // ---------- Accounts / sign-in ----------
 
+/** Sidebar account switcher: who the Riot Client is signed in as, and which account SexyVal shows. */
+export interface AccountsOverview {
+  /** follow: the Riot Client's account. pinned: the active saved account, whatever the client runs. */
+  mode: 'follow' | 'pinned';
+  /** The account SexyVal is showing now (null: none). */
+  shownPuuid: string | null;
+  /** Signed in to the Riot Client right now (null: client closed or signed out). */
+  client: { puuid: string; name?: string; tag?: string } | null;
+  saved: AccountInfo[];
+  /** Set by accounts:recheck: the shown account changed during the check. */
+  changed?: boolean;
+}
+
 export interface AccountInfo {
   id: string;
   name?: string;

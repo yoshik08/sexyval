@@ -14,6 +14,7 @@ import { CommandPalette, type PaletteNav } from './components/CommandPalette';
 import { WhatsNew } from './components/WhatsNew';
 import { VaultTip } from './screens/DataRecovery';
 import { HealthPanel, useHealth } from './components/HealthPanel';
+import { AccountSwitcher, useAccounts } from './components/AccountSwitcher';
 import { LiveScreen } from './screens/Live';
 import { ShopScreen as ShopScreenRaw } from './screens/Shop';
 import { SettingsScreen } from './screens/Settings';
@@ -89,29 +90,46 @@ const PALETTE: PaletteNav[] = [
   { label: 'Performance (lightweight mode)', hint: 'Settings', view: 'settings', sub: 'performance' },
 ];
 
-function ConnectionPill({ conn, onClick, warn }: { conn?: Connection; onClick: () => void; warn?: string }) {
+function ConnectionPill({ conn, onClick, onAccounts, accountName, accountsOpen, warn }: { conn?: Connection; onClick: () => void; onAccounts: () => void; accountName?: string; accountsOpen: boolean; warn?: string }) {
   const status = conn?.status ?? 'connecting';
   const dot = { waiting: 'bg-warn', connecting: 'bg-faint', connected: 'bg-win', error: 'bg-loss' }[status];
   const title = { waiting: 'Waiting for Riot', connecting: 'Connecting', connected: 'Connected', error: 'Connection problem' }[status];
   // Phase text ("In queue", "Agent select", …) comes from the main process (shared/phase.ts).
+  const source = conn?.mock ? 'Mock' : conn?.tokenSource === 'signin' ? 'Saved sign-in' : 'Riot Client';
   const sub =
     status === 'connected'
       ? conn?.valorant
         ? `${conn.mock ? 'Mock' : 'Valorant'} · ${conn.message}`
-        : `${conn?.mock ? 'Mock' : 'Riot Client'} · Valorant closed`
+        : conn?.tokenSource === 'signin' || conn?.mock
+          ? `${source} · Valorant closed`
+          : 'Valorant closed'
       : conn?.mock
         ? 'Mock data'
         : (conn?.message ?? 'Start the Riot Client');
+  // Connected: the line names the account being shown (the switcher's job is to change it).
+  const head = status === 'connected' ? (accountName ?? (conn?.tokenSource === 'signin' ? conn.account : undefined) ?? title) : title;
   return (
-    <button type="button" data-health-pill onClick={onClick} className="press w-full rounded-2xl bg-white/[0.05] px-3.5 py-3 text-left hover:bg-white/[0.08]" title="Connection health">
-      <div className="flex items-center gap-2 text-sm font-medium text-ink">
-        <span className={cx('h-2 w-2 rounded-full', dot, status === 'connected' && 'pulse-dot')} />
-        {title}
-        {conn?.tokenSource === 'signin' && conn.account && <span className="truncate text-xs font-normal text-muted">{conn.account}</span>}
-      </div>
-      <div className="mt-0.5 truncate pl-4 text-xs text-muted">{sub}</div>
-      {warn && <div className="mt-1 truncate pl-4 text-2xs text-warn">{warn}</div>}
-    </button>
+    <div className="flex items-stretch gap-1 rounded-2xl bg-white/[0.05]">
+      <button type="button" data-health-pill onClick={onClick} className="press min-w-0 flex-1 rounded-2xl px-3.5 py-3 text-left hover:bg-white/[0.08]" title="Connection health">
+        <div className="flex items-center gap-2 text-sm font-medium text-ink">
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', dot)} />
+          <span className="truncate">{head}</span>
+        </div>
+        <div className="mt-0.5 truncate pl-4 text-xs text-muted">{sub}</div>
+        {warn && <div className="mt-1 truncate pl-4 text-2xs text-warn">{warn}</div>}
+      </button>
+      <button
+        type="button"
+        data-account-pill
+        onClick={onAccounts}
+        aria-expanded={accountsOpen}
+        className={cx('press my-1.5 mr-1.5 flex w-8 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-white/[0.1] hover:text-ink', accountsOpen && 'bg-white/[0.1] text-ink')}
+        title="Switch Riot account or check for an account change"
+        aria-label="Riot accounts"
+      >
+        <UsersThree size={18} />
+      </button>
+    </div>
   );
 }
 
@@ -124,6 +142,10 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
   const [hl, setHl] = useState<{ y: number; h: number } | null>(null);
   const health = useHealth();
   const [healthOpen, setHealthOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+  const [accounts] = useAccounts(conn?.puuid);
+  const shown = conn?.puuid ? [accounts?.client, ...(accounts?.saved ?? [])].find((a) => a?.puuid === conn.puuid && a?.name) : undefined;
+  const accountName = shown?.name ? `${shown.name}${shown.tag ? `#${shown.tag}` : ''}` : undefined;
   const measure = useCallback((skipSlide: boolean) => {
     const el = wrap.current?.querySelector<HTMLElement>(`[data-nav="${viewRef.current}"]`);
     const next = el ? { y: el.offsetTop, h: el.offsetHeight } : null;
@@ -144,7 +166,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    // The item itself has a fixed height (h-10), so only the container's size can move it; one
+    // The item itself has a fixed height (h-[38px]), so only the container's size can move it; one
     // long-lived observer on `wrap` catches resize, maximize, Windows snap and DPI changes.
     const ro = new ResizeObserver(() => measure(true));
     ro.observe(el);
@@ -161,7 +183,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
         data-nav={id}
         onClick={() => go(id)}
         aria-current={on ? 'page' : undefined}
-        className={cx('press relative z-10 flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
+        className={cx('press relative z-10 flex h-[38px] w-full shrink-0 items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
       >
         <Icon size={20} weight={on ? 'fill' : 'regular'} />
         {label}
@@ -178,7 +200,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
         <span className="flex-1">Search</span>
         <kbd className="rounded-md bg-white/[0.08] px-1.5 py-px text-2xs text-faint">Ctrl K</kbd>
       </button>
-      <div ref={wrap} className="relative flex flex-1 flex-col gap-5 overflow-y-auto">
+      <div ref={wrap} className="relative flex flex-1 flex-col gap-3 overflow-y-auto">
         <span
           ref={highlight}
           aria-hidden
@@ -197,7 +219,15 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
       </div>
       <div className="relative mt-3">
         {healthOpen && health && <HealthPanel h={health} onClose={() => setHealthOpen(false)} onSettings={(tab) => (setHealthOpen(false), go('settings', tab ?? 'accounts'))} />}
-        <ConnectionPill conn={conn} onClick={() => setHealthOpen((o) => !o)} warn={health && health.overall !== 'healthy' && conn?.status === 'connected' ? health.summary : undefined} />
+        {accountsOpen && <AccountSwitcher shownPuuid={conn?.puuid} onClose={() => setAccountsOpen(false)} onSettings={() => (setAccountsOpen(false), go('settings', 'accounts'))} />}
+        <ConnectionPill
+          conn={conn}
+          accountName={accountName}
+          accountsOpen={accountsOpen}
+          onClick={() => (setAccountsOpen(false), setHealthOpen((o) => !o))}
+          onAccounts={() => (setHealthOpen(false), setAccountsOpen((o) => !o))}
+          warn={health && health.overall !== 'healthy' && conn?.status === 'connected' ? health.summary : undefined}
+        />
       </div>
     </nav>
   );

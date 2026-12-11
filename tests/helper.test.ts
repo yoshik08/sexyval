@@ -48,3 +48,29 @@ describe.skipIf(!fs.existsSync(exe))('helper/stretch.exe --dry-run', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe.skipIf(!fs.existsSync(exe))('helper procwatch (Valorant process watcher)', () => {
+  it('prints 1 for a running process name, 0 for a missing one, and exits with its parent', async () => {
+    const { spawn } = await import('node:child_process');
+    const first = (name: string) =>
+      new Promise<string>((resolve, reject) => {
+        const p = spawn(exe, ['procwatch', name, String(process.pid), '500'], { stdio: ['ignore', 'pipe', 'ignore'] });
+        p.stdout.setEncoding('utf8');
+        p.stdout.once('data', (d: string) => (p.kill(), resolve(d.trim())));
+        p.once('error', reject);
+      });
+    expect(await first(path.basename(process.execPath, '.exe'))).toBe('1');
+    expect(await first('sexyval-no-such-process')).toBe('0');
+  });
+
+  it('GameWatcher streams from the helper without spawning tasklist', async () => {
+    const { GameWatcher } = await import('../main/services/system');
+    let probes = 0;
+    const w = new GameWatcher(async () => (probes++, false), exe);
+    w.start(500);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(await w.check()).toBe(false);
+    w.stop();
+    expect(probes).toBe(0);
+  });
+});

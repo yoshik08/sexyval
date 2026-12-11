@@ -6,7 +6,8 @@ import type { AccountInfo, OffersStatus } from '../../../shared/features';
 import { api } from '../lib/api';
 import { ago, cx, fmtBytes } from '../lib/format';
 import { saveSettings, useSettings } from '../lib/store';
-import { Panel, Segmented, Select, Toggle } from '../components/ui';
+import { Panel, Segmented, Select, Toggle, showToast } from '../components/ui';
+import { recheckAccount } from '../components/AccountSwitcher';
 import { WarningCircle } from '../lib/icons';
 import { Bar, BetaTag, Btn, Note, PageHeader } from '../components/kit';
 import { BoostTab, StretchTab } from './SystemSettings';
@@ -344,6 +345,7 @@ function General({ state }: { state: AppState | null }) {
 function Accounts({ state }: { state: AppState | null }) {
   const [list, setList] = useState<AccountInfo[]>([]);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     void api.rpc<AccountInfo[]>('accounts:list').then(setList);
     return api.on<AccountInfo[]>('accounts', setList);
@@ -366,7 +368,20 @@ function Accounts({ state }: { state: AppState | null }) {
               setList(await api.rpc('accounts:list'));
             }}
           >
-            {busy ? 'Waiting for login…' : 'Sign in with Riot'}
+            {busy ? 'Waiting for login…' : 'Add a Riot account'}
+          </Btn>
+        </Row>
+        <Row title="Check for an account change" hint="Switched accounts in the Riot Client? This asks the client who is signed in now and reloads your store and collection. SexyVal also checks on its own every few seconds.">
+          <Btn
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true);
+              await recheckAccount();
+              setChecking(false);
+              setList(await api.rpc('accounts:list'));
+            }}
+          >
+            {checking ? 'Checking…' : 'Check now'}
           </Btn>
         </Row>
       </Group>
@@ -380,7 +395,11 @@ function Accounts({ state }: { state: AppState | null }) {
               <div className="min-w-0 flex-1">
                 <div className="text-base">
                   <PlayerName name={a.name} tag={a.tag} fallback="Account" />
-                  {a.active && <span className="ml-2 rounded-full bg-white/[0.12] px-2 py-0.5 text-2xs font-semibold text-ink">Active</span>}
+                  {state?.conn.puuid && a.puuid === state.conn.puuid ? (
+                    <span className="ml-2 rounded-full bg-white/[0.12] px-2 py-0.5 text-2xs font-semibold text-ink">Showing</span>
+                  ) : (
+                    a.active && <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-2xs font-semibold text-muted">Active</span>
+                  )}
                 </div>
                 <div className="text-sm text-muted">
                   {a.region?.toUpperCase() ?? 'Region not known yet'} · {ACCOUNT_STATE[a.status]}
@@ -388,9 +407,9 @@ function Accounts({ state }: { state: AppState | null }) {
                   {a.error && a.status !== 'ok' ? ` · ${a.error}` : ''}
                 </div>
               </div>
-              {!a.active && (
-                <Btn size="sm" onClick={() => void api.rpc('accounts:switch', a.id)}>
-                  Switch
+              {!(a.active && state?.conn.puuid === a.puuid) && a.status !== 'expired' && (
+                <Btn size="sm" onClick={() => void api.rpc('accounts:use', a.id).then(() => api.rpc<AccountInfo[]>('accounts:list').then(setList)).catch((e) => showToast(String((e as Error).message ?? e), 'error'))}>
+                  Show this account
                 </Btn>
               )}
               {(a.status === 'offline' || a.status === 'error') && (
@@ -419,7 +438,7 @@ function Accounts({ state }: { state: AppState | null }) {
 
 const ACCOUNT_STATE: Record<AccountInfo['status'], string> = {
   ok: 'Signed in',
-  pending: 'Ready (used when the Riot Client is closed)',
+  pending: 'Ready',
   recovering: 'Reconnecting…',
   offline: 'Riot unreachable, kept',
   expired: 'Needs a new login',
@@ -435,7 +454,7 @@ function AccountMode() {
         <div className="text-sm font-medium text-ink">Which account SexyVal shows</div>
         <div className="text-xs text-muted">
           {s.accountMode === 'pinned'
-            ? 'Pinned: the Active saved account above, even while the Riot Client runs another one. Live and friends still follow the Riot Client.'
+            ? 'Pinned: the Active saved account above, even while the Riot Client runs another one. Live and friends still follow the Riot Client. “Show this account” pins it.'
             : 'Follow: whoever is signed in to the Riot Client (switches are picked up within seconds). The Active saved account is used when the client is closed.'}
         </div>
       </div>

@@ -127,6 +127,17 @@ export class RiotSession {
     return this.riotClient === 'up' && !!this.lock;
   }
 
+  /** The account signed in to the Riot Client right now (even while a saved account is pinned). */
+  get clientSubject(): string | null {
+    return this.localAuth?.subject ?? null;
+  }
+
+  /** Force-refresh button: the next probe re-reads the Riot Client's account and re-resolves region/version. */
+  checkAccountNow(): void {
+    this.accountCheckedAt = 0;
+    this.resolvedKey = '';
+  }
+
   invalidateAuth(): void {
     if (this.tokenSource === 'riot-client') this.localAuth = null;
     this.active = null;

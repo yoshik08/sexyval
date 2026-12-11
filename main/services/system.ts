@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,8 +25,16 @@ export class GameWatcher {
   running = false;
   private timer: NodeJS.Timeout | null = null;
   private listeners: ((running: boolean) => void)[] = [];
+  private child: ChildProcess | null = null;
+  /** Helper exe for the streaming watcher; null polls `probe` (mock, tests, or after the helper failed). */
+  private stream: string | null;
 
-  constructor(private readonly probe: () => Promise<boolean> = GameWatcher.tasklist) {}
+  constructor(
+    private readonly probe: () => Promise<boolean> = GameWatcher.tasklist,
+    helperExe?: string,
+  ) {
+    this.stream = helperExe ?? null;
+  }
 
   static async tasklist(): Promise<boolean> {
     const r = await exec(sys32('tasklist.exe'), ['/FI', `IMAGENAME eq ${VALORANT_EXE_NAME}`, '/NH', '/FO', 'CSV'], 8000);
@@ -38,24 +46,67 @@ export class GameWatcher {
   }
 
   async check(): Promise<boolean> {
-    const now = await this.probe().catch(() => this.running);
-    if (now !== this.running) {
-      this.running = now;
-      log.info(`Valorant process ${now ? 'started' : 'exited'}`);
-      for (const l of this.listeners) l(now);
-    }
-    return now;
+    // While streaming, the helper's last line is the truth; no extra tasklist spawn.
+    if (this.child) return this.running;
+    this.set(await this.probe().catch(() => this.running));
+    return this.running;
+  }
+
+  private set(now: boolean): void {
+    if (now === this.running) return;
+    this.running = now;
+    log.info(`Valorant process ${now ? 'started' : 'exited'}`);
+    for (const l of this.listeners) l(now);
   }
 
   start(everyMs = 2000): void {
-    if (this.timer) return;
+    if (this.timer || this.child) return;
+    if (this.stream && this.streamFrom(everyMs)) return;
     const tick = () => void this.check().finally(() => (this.timer = setTimeout(tick, everyMs)));
     tick();
+  }
+
+  /**
+   * One long-lived `stretch.exe procwatch` instead of spawning tasklist.exe every 2 s (each spawn cost
+   * more CPU than the rest of idle SexyVal). Falls back to polling if the helper is missing or dies.
+   */
+  private streamFrom(everyMs: number): boolean {
+    let child: ChildProcess;
+    try {
+      child = spawn(this.stream!, ['procwatch', VALORANT_EXE_NAME.replace(/\.exe$/i, ''), String(process.pid), String(everyMs)], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    } catch {
+      return false;
+    }
+    this.child = child;
+    let buf = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (d: string) => {
+      buf += d;
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line === '1' || line === '0') this.set(line === '1');
+      }
+    });
+    const fallback = () => {
+      if (this.child !== child) return;
+      this.child = null;
+      this.stream = null;
+      log.warn('game watcher: helper stopped, polling tasklist instead');
+      this.start(everyMs);
+    };
+    child.on('error', fallback);
+    child.on('exit', fallback);
+    return true;
   }
 
   stop(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    const c = this.child;
+    this.child = null;
+    c?.kill();
   }
 }
 

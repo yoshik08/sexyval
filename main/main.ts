@@ -194,6 +194,8 @@ function createWindow(): BrowserWindow {
   // Capture runs render off-screen: even an inactive window on screen covers the game being played.
   // SEXYVAL_SHOTS_VISIBLE=1 puts it back on screen for watching a run.
   const offscreen = !!SHOTS && process.env.SEXYVAL_SHOTS_VISIBLE !== '1';
+  // Started at Windows login (--hidden), or relaunching hidden after a silent update, with close-to-tray on: stay in the tray until clicked.
+  const startHidden = !SHOTS && (process.argv.includes('--hidden') || !!resumed?.hiddenInTray) && getSettings().closeToTray;
   const w = new BrowserWindow({
     width: Math.max(1100, s.width),
     height: Math.max(680, s.height),
@@ -203,6 +205,9 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 680,
     show: false,
+    // A window that starts in the tray must not paint: Electron's default kept it "visible", so the Live
+    // radar and status animations ran at full frame rate in the tray (~2% CPU in the GPU process).
+    paintWhenInitiallyHidden: !startHidden,
     backgroundColor: '#000000',
     title: 'SexyVal',
     icon: iconPath(),
@@ -227,8 +232,6 @@ function createWindow(): BrowserWindow {
     if (!url.startsWith('app://sexyval/')) e.preventDefault();
   });
   // Capture modes must never take focus: a focused test window catches keystrokes meant for the game.
-  // Started at Windows login (--hidden), or relaunching hidden after a silent update, with close-to-tray on: stay in the tray until clicked.
-  const startHidden = (process.argv.includes('--hidden') || resumed?.hiddenInTray) && getSettings().closeToTray;
   w.once('ready-to-show', () => (SHOTS || process.env.SEXYVAL_SHOW_INACTIVE === '1' ? w.showInactive() : startHidden ? undefined : w.show()));
   const saveBounds = () => {
     if (w.isDestroyed() || w.isMinimized()) return;

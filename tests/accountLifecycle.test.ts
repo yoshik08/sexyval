@@ -42,6 +42,22 @@ describe('Riot Client account hot-swap', () => {
     expect(s.generation).toBe(g1 + 1);
   });
 
+  it('checkAccountNow (the "Check now" button) picks up a client switch the periodic check would skip', async () => {
+    // Default throttle: the client's account is re-read at most every few seconds.
+    const s = sess(mock, { accountCheckMs: 60_000 });
+    mock.setSubject(ME);
+    await s.ensure();
+    expect(s.puuid).toBe(ME);
+    mock.setSubject(B);
+    await s.ensure();
+    expect(s.puuid).toBe(ME);
+    s.checkAccountNow();
+    await s.ensure();
+    expect(s.puuid).toBe(B);
+    expect(s.clientSubject).toBe(B);
+    mock.setSubject(ME);
+  });
+
   it('pinned mode keeps the saved sign-in even while the Riot Client has another account', async () => {
     const s = sess(mock, {
       accountMode: () => 'pinned',
@@ -51,6 +67,8 @@ describe('Riot Client account hot-swap', () => {
     await s.ensure();
     expect(s.tokenSource).toBe('signin');
     expect(s.puuid).toBe(B);
+    // The switcher still knows who the Riot Client is signed in as.
+    expect(s.clientSubject).toBe(ME);
   });
 
   it('owned items that arrive after an account switch are discarded and read again', async () => {

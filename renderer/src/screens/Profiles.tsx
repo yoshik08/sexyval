@@ -1,4 +1,5 @@
 import { onPhone } from '../lib/platform';
+import { tierName } from '../../../shared/mmr';
 import { useEffect, useMemo, useState } from 'react';
 import type { Encounter, MatchDetailView, ProfileView } from '../../../shared/features';
 import type { MmrState } from '../../../shared/types';
@@ -304,10 +305,10 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               <div className="label mb-2">Rank rating over time</div>
               <LineChart
                 title="Rank rating"
-                points={profile.rrHistory.map((h) => ({ x: h.t, y: h.tier * 100 + h.rr, label: `${when(h.t)} · tier ${h.tier}` }))}
-                format={(v) => `${Math.floor(v / 100)}·${Math.round(v % 100)}`}
+                points={profile.rrHistory.map((h) => ({ x: h.t, y: h.tier * 100 + h.rr, label: `${when(h.t)} · ${tierName(h.tier)} · ${h.rr} RR` }))}
+                format={(v) => `${Math.floor(v / 100)}·${String(Math.round(v % 100)).padStart(2, '0')}`}
               />
-              <p className="mt-1 text-2xs text-faint">Y axis: tier · RR (e.g. 15·40 = tier 15, 40 RR).</p>
+              <p className="mt-1 text-2xs text-faint">Y axis: tier · RR (e.g. 15·40 = Platinum 1, 40 RR). Hover for the rank name.</p>
             </Panel>
             <Panel className="p-5">
               <div className="label mb-2">RR per match</div>

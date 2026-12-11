@@ -4,6 +4,16 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.7 (bugs fixed)
+
+- **Switch Riot accounts from the sidebar.** The account button next to the status pill lists the account signed in to the Riot Client plus every account you've added. Pick one and SexyVal shows it, even while the Riot Client is signed in to another. You can also add a second account from the same menu.
+- **Check now.** If you just switched accounts in the Riot Client, this button asks the client who is signed in right now and reloads your store and collection. It's in the account menu and in Settings › Accounts.
+- **"Switch" in Settings › Accounts now works while the Riot Client is running.** Before, it did nothing unless "Pinned" was on. The button is now called "Show this account".
+- **Lighter in the tray.** When SexyVal started with Windows, it kept drawing its animations in a window nobody could see. It also launched `tasklist.exe` every 2 seconds to look for Valorant. Now nothing is drawn until you open the window, and one small watcher replaces the tasklist runs. Idle CPU went from about 4% of a core to about 1%.
+- **The sidebar fits again.** Settings no longer slips below the bottom edge, WARP's warning is now a tooltip, and the status pill shows which account you're on.
+- **Replays recorded on another account** show their final score instead of a blank row.
+- Small fixes: Hub says "Skirmish 2v2" instead of "Skirmish2v2", and the RR chart reads 10·06 instead of 10·6, with the rank name on hover.
+
 ## What's new in 2.6.2
 
 - **New skins have names on release day.** With a HenrikDev key in Settings, SexyVal reads skin names from Riot's own content list, so a just-released bundle shows "Prime Warden", "Prime Kunai"… instead of "New skin", and the bundle is named after its skins. Pictures still arrive once valorant-api.com adds them (checked every 30 minutes, no restart).

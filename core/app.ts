@@ -4,7 +4,7 @@
 // main/main.ts startServices(); the wiring and every RPC behave as they did there.
 import { RiotChat, type ChatConnect } from './services/riotChat';
 import type { AppState, MmrState, Settings, ShopView, Toast } from '../shared/types';
-import type { NetworkStatus } from '../shared/features';
+import type { AccountsOverview, NetworkStatus } from '../shared/features';
 import type { RouteStatus as NetRouteStatus } from '../shared/netRoute';
 import type { UiReport, UiResumeState } from '../shared/update';
 import type { ActRef, AgentMeta } from '../shared/mastery';
@@ -294,7 +294,7 @@ export async function createApp(shell: AppShell) {
   const encounters = new EncounterService(dataDir('matches'), () => session.puuid);
   // Round-by-round performance (2.5): per-match breakdowns and the last 25 matches' form.
   const performance = new PerformanceService(api, assets, history, names, profiles, hiddenInMatch);
-  const replays = new ReplayService(api, assets, catalog, history, names, dataDir('replays'), shell.demosDir ?? null);
+  const replays = new ReplayService(api, assets, catalog, history, names, dataDir('replays'), shell.demosDir ?? null, () => (accounts.list() ?? []).flatMap((a) => (a.puuid ? [a.puuid] : [])));
   const spending = new SpendingService(
     api,
     catalog,
@@ -413,6 +413,17 @@ export async function createApp(shell: AppShell) {
     },
   });
   emitLater = () => loop?.requestEmit();
+  const overview = (): AccountsOverview => {
+    const c = session.clientSubject;
+    const n = c ? names.get(c) : undefined;
+    if (c && !n) names.request([c]);
+    return {
+      mode: getSettings().accountMode === 'pinned' ? 'pinned' : 'follow',
+      shownPuuid: session.puuid,
+      client: c ? { puuid: c, name: n?.name, tag: n?.tag } : null,
+      saved: accounts.list() ?? [],
+    };
+  };
   // Connection health (status pill → details): recomputed on every state emit, sent only when it changed.
   let lastHealth = '';
   const healthNow = (): HealthReport => {
@@ -585,6 +596,34 @@ export async function createApp(shell: AppShell) {
     },
     'wishlist:toggle': (id: unknown) => shop.toggleWish(str(id, 64)),
     'accounts:list': () => accounts.list() ?? [],
+    'accounts:overview': () => overview(),
+    // Switcher: 'client' follows the Riot Client; a saved account id is pinned, so it shows even while the
+    // client runs another account (in follow mode a saved account was only used with the client closed).
+    'accounts:use': async (target: unknown) => {
+      const t = str(target, 32);
+      if (t === 'client') updateSettings({ accountMode: 'follow' });
+      else {
+        if (!(accounts.list() ?? []).some((a) => a.id === t)) throw new Error('That account is no longer saved');
+        accounts.switchTo(t);
+        updateSettings({ accountMode: 'pinned' });
+      }
+      session.checkAccountNow();
+      await loop?.tickNow();
+      return overview();
+    },
+    // Force refresh: ask the Riot Client who is signed in now, then reload the store and collection.
+    'accounts:recheck': async () => {
+      const before = session.puuid;
+      session.checkAccountNow();
+      await loop?.tickNow();
+      const after = session.puuid;
+      if (after && after === before) {
+        // Same account: the switch handler didn't run, so reload what it would have.
+        void shop.refresh();
+        void owned.refresh();
+      }
+      return { ...overview(), changed: before !== after };
+    },
     'accounts:add': async () => {
       try {
         const a = await accounts.add();

@@ -30,6 +30,8 @@ export class ReplayService {
     private readonly dir: string,
     /** Where Valorant saves downloaded replays (desktop: main/riot/localPaths.ts); null on a phone (no game files). */
     private readonly demos: string | null = null,
+    /** Your other saved accounts: a replay recorded on one of them still shows its agent and K/D/A. */
+    private readonly ownPuuids: () => string[] = () => [],
   ) {}
 
   private async localFiles(): Promise<Map<string, { size: number; savedAt: number; file: string }>> {
@@ -64,7 +66,11 @@ export class ReplayService {
     const items = await Promise.all(
       ids.map(async (id): Promise<ReplayListItem> => {
         const d = await this.history.getDetails(id, { cachedOnly: !recent.includes(id) }).catch(() => null);
-        const s = d && me ? summarizeMatch(d, me) : null;
+        const who = d ? [me, ...this.ownPuuids()].find((p) => p && d.players.some((x) => x.subject === p)) : undefined;
+        const s = d && who ? summarizeMatch(d, who) : null;
+        // None of your accounts played it (watched or downloaded): still show the final score, uncoloured.
+        const teams = d && !s ? [...(d.teams ?? [])].sort((a, b) => b.roundsWon - a.roundsWon) : [];
+        const neutral = teams.length === 2 ? `${teams[0].roundsWon}-${teams[1].roundsWon}` : undefined;
         const f = local.get(id);
         const map = this.assets.map(d?.mapId);
         return {
@@ -75,7 +81,7 @@ export class ReplayService {
           queueTag: d ? queueTag(d.queueId) : undefined,
           agentIcon: s ? this.assets.agent(s.characterId)?.icon : undefined,
           result: s?.result,
-          score: s?.score,
+          score: s?.score ?? neutral,
           kda: s ? `${s.kills}/${s.deaths}/${s.assists}` : undefined,
           file: f ? { size: f.size, savedAt: f.savedAt } : undefined,
         };
