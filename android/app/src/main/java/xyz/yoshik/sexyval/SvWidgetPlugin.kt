@@ -1,0 +1,84 @@
+package xyz.yoshik.sexyval
+
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * The app's side of the Store widget (mobile/live/widget.ts): today's four, the skin index and the background
+ * refresh's settings, each saved by WidgetData, then the widget redrawn and the refresh (re)scheduled.
+ */
+@CapacitorPlugin(name = "SvWidget")
+class SvWidgetPlugin : Plugin() {
+
+    private val io = Executors.newSingleThreadExecutor()
+
+    @PluginMethod
+    fun setStore(call: PluginCall) {
+        val json = call.getString("json") ?: return call.reject("Missing store", "bad_request")
+        io.execute {
+            try {
+                val incoming = WidgetData.parseStore(JSONObject(json)) ?: return@execute call.reject("Unreadable store", "bad_request")
+                // The app's copy wins (it is the freshest), keeping what the refresh already notified about.
+                val prev = WidgetData.store(context)?.takeIf { it.puuid == incoming.puuid }
+                WidgetData.saveStore(context, incoming.copy(source = "app", notifiedFor = prev?.notifiedFor))
+                StoreWidget.renderAll(context, fetchImages = true)
+                StoreScheduler.sync(context)
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(e.javaClass.simpleName, "error")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun setSkins(call: PluginCall) {
+        val json = call.getString("json") ?: return call.reject("Missing skins", "bad_request")
+        io.execute {
+            try {
+                if (JSONObject(json).optJSONArray("skins") == null) return@execute call.reject("Unreadable skins", "bad_request")
+                WidgetData.write(context, "skins.json", json)
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(e.javaClass.simpleName, "error")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun configure(call: PluginCall) {
+        val json = call.getString("json") ?: return call.reject("Missing settings", "bad_request")
+        io.execute {
+            try {
+                JSONObject(json) // must parse
+                val before = WidgetData.config(context)
+                WidgetData.write(context, "config.json", json)
+                val after = WidgetData.config(context) ?: return@execute call.reject("Unreadable settings", "bad_request")
+                // Another account now: its store is not the one on screen.
+                if (before != null && before.puuid != after.puuid) WidgetData.delete(context, "store.json")
+                StoreWidget.renderAll(context, fetchImages = true)
+                StoreScheduler.sync(context)
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(e.javaClass.simpleName, "error")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun clear(call: PluginCall) {
+        io.execute {
+            WidgetData.delete(context, "config.json", "store.json")
+            StoreScheduler.cancelAll(context)
+            StoreWidget.renderAll(context, fetchImages = false)
+            call.resolve()
+        }
+    }
+
+    override fun handleOnDestroy() {
+        io.shutdown()
+    }
+}

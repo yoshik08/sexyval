@@ -848,6 +848,7 @@ export async function createApp(shell: AppShell) {
     },
     session,
     api,
+    assets,
     shop,
     catalog,
     offers,

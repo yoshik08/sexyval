@@ -34,27 +34,42 @@ class SvMedia(cacheRoot: File) {
     }
 
     private fun image(remote: String): WebResourceResponse {
+        val got = load(remote, download = true)
+        return if (got.bytes != null) ok(got.bytes, mimeOf(remote, got.type)) else status(got.status)
+    }
+
+    /**
+     * A picture's bytes through the same cache and placeholder rule as the WebView's, for the home-screen widget
+     * (StoreWidget.kt). Null when it's missing, failed or Riot's grey X. Downloads only with [download], which must not
+     * be on the main thread.
+     */
+    fun imageBytes(remote: String, download: Boolean): ByteArray? = load(remote, download).bytes
+
+    private class Loaded(val status: Int, val bytes: ByteArray?, val type: String?)
+
+    private fun load(remote: String, download: Boolean): Loaded {
         val file = File(imgDir, sha1Hex(remote.toByteArray()) + extensionOf(remote))
         if (file.exists()) {
             val cached = file.readBytes()
             when {
                 // Empty: a crash landed before the data reached the disk (seen after emulator crashes). Fetch it again.
                 cached.isEmpty() -> file.delete()
-                !isPlaceholder(cached) -> return ok(cached, mimeOf(remote, null))
+                !isPlaceholder(cached) -> return Loaded(200, cached, null)
                 else -> {
                     file.delete() // never shown again, even if an older build cached it
-                    return status(404)
+                    return Loaded(404, null, null)
                 }
             }
         }
+        if (!download) return Loaded(404, null, null)
         // One retry: the CDN occasionally resets a connection under a burst of grid thumbnails (desktop does the same).
-        val got = fetch(remote) ?: fetch(remote) ?: return status(502)
-        if (got.status != 200) return status(if (got.status == 404) 404 else 502)
-        if (got.bytes.isEmpty()) return status(502)
+        val got = fetch(remote) ?: fetch(remote) ?: return Loaded(502, null, null)
+        if (got.status != 200) return Loaded(if (got.status == 404) 404 else 502, null, null)
+        if (got.bytes.isEmpty()) return Loaded(502, null, null)
         // 404 makes <Img> move on to the skin's next picture (renderer/src/components/ui.tsx).
-        if (isPlaceholder(got.bytes)) return status(404)
+        if (isPlaceholder(got.bytes)) return Loaded(404, null, null)
         writeAtomic(file, got.bytes)
-        return ok(got.bytes, mimeOf(remote, got.type))
+        return Loaded(200, got.bytes, got.type)
     }
 
     private class Fetched(val status: Int, val type: String?, val bytes: ByteArray)

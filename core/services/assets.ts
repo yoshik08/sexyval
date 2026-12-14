@@ -164,6 +164,28 @@ export class AssetService {
     return { ...r, icon: this.platform.assetUrl(r.icon) };
   }
 
+  /**
+   * Every store skin once (those with a content tier), with all its level ids, its tier colour and its pictures as
+   * remote URLs in the order `skin()` would try them. The Android widget's background refresh names a new day's
+   * offers with it while the app is closed (mobile/live/widget.ts).
+   */
+  skinIndex(): { skinId: string; name: string; color?: string; images: string[]; levels: string[] }[] {
+    const bySkin = new Map<string, { entry: SkinEntry; levels: string[] }>();
+    for (const [id, entry] of this.skins) {
+      if (!entry.skinId || !entry.tierId) continue;
+      let group = bySkin.get(entry.skinId);
+      if (!group) bySkin.set(entry.skinId, (group = { entry, levels: [] }));
+      if (id !== entry.skinId) group.levels.push(id);
+    }
+    return [...bySkin.values()].map(({ entry, levels }) => ({
+      skinId: entry.skinId!,
+      name: entry.name,
+      color: this.tiers.get(entry.tierId!)?.color,
+      images: [entry.icon, ...(entry.alts ?? [])].filter((u): u is string => typeof u === 'string' && u.startsWith('https://')),
+      levels,
+    }));
+  }
+
   skin(levelId: string | null | undefined): { skinId?: string; name: string; icon?: string; iconAlts?: string[]; tier?: TierEntry } | undefined {
     if (!levelId) return undefined;
     const s = this.skins.get(String(levelId).toLowerCase());

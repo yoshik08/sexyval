@@ -15,6 +15,10 @@ import { SvSocket } from './plugins/svSocket';
 import { SvNotify } from './plugins/svNotify';
 import { SvUpdate } from './plugins/svUpdate';
 import { AndroidUpdater } from './live/updater';
+import { SvWidget } from './plugins/svWidget';
+import { WidgetFeed } from './live/widget';
+import { BROWSER_HEADERS } from '../core/auth/signIn';
+import { riotHeaders } from '../core/riot/headers';
 import type { ChatConnect } from '../core/services/riotChat';
 
 /** One TLS connection to Riot chat; the plugin's events are filtered to this socket's id. */
@@ -58,7 +62,14 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
   // Like Electron's IPC (and a Web Worker's postMessage): the UI gets a copy, never the core's live objects. React
   // needs that too: the game loop updates its state object in place.
   const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+  // The home-screen Store widget follows the app's store, account, watchlist and settings (mobile/live/widget.ts).
+  let widget: WidgetFeed | null = null;
   const emit = (event: string, v: unknown) => {
+    if (widget) {
+      if (event === 'shop') widget.shop(v as ShopView);
+      if (event === 'catalog' || event === 'shop') widget.skinsChanged();
+      if (event === 'state' || event === 'accounts' || event === 'wishlist' || event === 'catalog') widget.sync();
+    }
     const set = listeners.get(event);
     if (!set?.size) return;
     const c = copy(v);
@@ -193,6 +204,27 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       'notify:request': async () => (await SvNotify.request()).permission,
       'notify:openSettings': () => SvNotify.openSettings(),
     });
+    const core = app;
+    widget = new WidgetFeed(
+      SvWidget,
+      {
+        active: () => {
+          const a = accounts.active();
+          return a ? { id: a.id, puuid: a.puuid, region: a.region, label: accounts.label(a) ?? 'Riot account' } : null;
+        },
+        riotHeaders: () => (core.session.version ? riotHeaders({ accessToken: '', entitlement: '' }, core.session.version) : null),
+        pd: (region) => core.session.pdBaseFor(region),
+        authorize: accounts.targets.auth.authorize,
+        entitlements: accounts.targets.auth.entitlements,
+        authorizeHeaders: BROWSER_HEADERS,
+        wishlist: async () => ((await core.rpc['wishlist:get']()) as string[]) ?? [],
+        notifications: () => getSettings().notifications,
+        skinIndex: () => core.assets.skinIndex(),
+      },
+      log,
+    );
+    widget.shop(core.channels['shop:get']() as ShopView);
+    widget.sync();
     // Debug builds only: the core and its HTTP client on window for poking real endpoints over CDP.
     if (o.debugBuild) Object.assign(globalThis, { __svApp: app, __svHttp: httpRequest });
     return app;
@@ -219,7 +251,11 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     refreshShop: async () => copy(await ((await ready).channels['shop:refresh']() as Promise<ShopView>)),
     onShop: (cb) => on('shop', cb),
     getSettings: async () => copy((await ready).channels['settings:get']() as Settings),
-    setSettings: async (patch) => copy((await ready).channels['settings:set'](copy(patch)) as Settings),
+    setSettings: async (patch) => {
+      const next = copy((await ready).channels['settings:set'](copy(patch)) as Settings);
+      widget?.sync(); // the notifications switch reaches the widget's background refresh
+      return next;
+    },
     getDebug: async () => copy((await ready).channels['debug:get']()),
     isMock: async () => mock != null,
     // The mock server's own control URL (debug builds only).

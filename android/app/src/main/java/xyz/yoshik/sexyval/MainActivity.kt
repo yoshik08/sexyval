@@ -31,6 +31,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SvSocketPlugin::class.java)
         registerPlugin(SvNotifyPlugin::class.java)
         registerPlugin(SvUpdatePlugin::class.java)
+        registerPlugin(SvWidgetPlugin::class.java)
         super.onCreate(savedInstanceState)
         // Light status and navigation bar icons over the black UI, whatever the system theme is.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))

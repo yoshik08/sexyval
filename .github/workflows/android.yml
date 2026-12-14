@@ -104,6 +104,10 @@ jobs:
             "$bt/apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256)"
           done
 
+      # The mock Riot server the widget check signs in to (npm run mock:server's build step).
+      - name: Build the mock server
+        run: npm run build:main
+
       # Ubuntu runners have /dev/kvm; this lets the emulator use it.
       - name: Enable KVM
         run: |
@@ -124,7 +128,7 @@ jobs:
           done
           ls -l "$image"
 
-      - name: On an emulator, smoke test both APKs, then update the debug app in-app
+      - name: On an emulator, smoke test both APKs, update the debug app in-app, and check the Store widget
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -137,6 +141,7 @@ jobs:
             node scripts/android-smoke.mjs android/app/build/outputs/apk/release/app-release.apk xyz.yoshik.sexyval smoke/release
             node scripts/android-smoke.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/debug
             node scripts/android-update-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk update-test/app-debug-9.9.9.apk 9.9.9 xyz.yoshik.sexyval.debug smoke/update
+            node scripts/android-widget-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/widget
 
       # main only: the same release APK unsigned, for signing outside CI while the key isn't in repository secrets
       # (docs/TECHNICAL.md#android-release). Built after the emulator checks, which use the CI-signed copy.

@@ -95,52 +95,59 @@ class RiotNativePlugin : Plugin() {
         val asBase64 = call.getString("as") == "base64"
         val timeout = (call.getInt("timeoutMs") ?: 20_000).coerceIn(1_000, 60_000)
         io.execute {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = method
-                    instanceFollowRedirects = follow
-                    connectTimeout = timeout.coerceAtMost(15_000)
-                    readTimeout = timeout
-                    useCaches = false
-                    for (k in headers.keys()) setRequestProperty(k, headers.getString(k))
-                }
-                val saved = cookiesFrom?.let { store.load(it) } ?: emptyMap()
-                if (saved.isNotEmpty()) conn.setRequestProperty("Cookie", RiotWeb.cookieHeader(saved))
-                if (body != null && method != "GET") {
-                    conn.doOutput = true
-                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                }
-                val status = conn.responseCode
-                val bytes = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { readCapped(it) } ?: ByteArray(0)
-                val text = if (asBase64) android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) else bytes.toString(Charsets.UTF_8)
-                val out = JSObject()
-                for ((k, v) in conn.headerFields) {
-                    if (k == null) continue
-                    // Riot's cookies stay native: merged into the store below, never handed to JS.
-                    if (k.equals("set-cookie", true)) continue
-                    out.put(k.lowercase(), v.joinToString(", "))
-                }
-                if (cookiesFrom != null) {
-                    val set = conn.headerFields.entries.filter { it.key?.equals("set-cookie", true) == true }.flatMap { it.value }
-                    val merged = RiotWeb.mergeSetCookies(saved, set)
-                    if (merged != saved && merged.isNotEmpty()) store.save(cookiesFrom, merged)
-                }
-                call.resolve(
-                    JSObject()
-                        .put("status", status)
-                        .put("url", conn.url.toString())
-                        .put("headers", out)
-                        .put("body", text)
-                        .put("sentCookies", saved.size),
-                )
-            } catch (e: IOException) {
-                call.reject(e.javaClass.simpleName, "network")
-            } catch (e: Exception) {
-                call.reject(e.javaClass.simpleName, "error")
-            } finally {
-                conn?.disconnect()
+            // With cookies: one request at a time per account, shared with the widget's background refresh
+            // (RiotCookies), so neither saves cookies Riot already rotated for the other.
+            if (cookiesFrom != null) synchronized(RiotCookies.lockFor(cookiesFrom)) { request(call, url, method, headers, body, follow, asBase64, timeout, cookiesFrom) }
+            else request(call, url, method, headers, body, follow, asBase64, timeout, null)
+        }
+    }
+
+    private fun request(call: PluginCall, url: String, method: String, headers: JSObject, body: String?, follow: Boolean, asBase64: Boolean, timeout: Int, cookiesFrom: String?) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                instanceFollowRedirects = follow
+                connectTimeout = timeout.coerceAtMost(15_000)
+                readTimeout = timeout
+                useCaches = false
+                for (k in headers.keys()) setRequestProperty(k, headers.getString(k))
             }
+            val saved = cookiesFrom?.let { store.load(it) } ?: emptyMap()
+            if (saved.isNotEmpty()) conn.setRequestProperty("Cookie", RiotWeb.cookieHeader(saved))
+            if (body != null && method != "GET") {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val status = conn.responseCode
+            val bytes = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { readCapped(it) } ?: ByteArray(0)
+            val text = if (asBase64) android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) else bytes.toString(Charsets.UTF_8)
+            val out = JSObject()
+            for ((k, v) in conn.headerFields) {
+                if (k == null) continue
+                // Riot's cookies stay native: merged into the store below, never handed to JS.
+                if (k.equals("set-cookie", true)) continue
+                out.put(k.lowercase(), v.joinToString(", "))
+            }
+            if (cookiesFrom != null) {
+                val set = conn.headerFields.entries.filter { it.key?.equals("set-cookie", true) == true }.flatMap { it.value }
+                val merged = RiotWeb.mergeSetCookies(saved, set)
+                if (merged != saved && merged.isNotEmpty()) store.save(cookiesFrom, merged)
+            }
+            call.resolve(
+                JSObject()
+                    .put("status", status)
+                    .put("url", conn.url.toString())
+                    .put("headers", out)
+                    .put("body", text)
+                    .put("sentCookies", saved.size),
+            )
+        } catch (e: IOException) {
+            call.reject(e.javaClass.simpleName, "network")
+        } catch (e: Exception) {
+            call.reject(e.javaClass.simpleName, "error")
+        } finally {
+            conn?.disconnect()
         }
     }
 

@@ -4,4 +4,7 @@
     <string name="title_activity_main">SexyVal</string>
     <string name="package_name">xyz.yoshik.sexyval</string>
     <string name="custom_url_scheme">xyz.yoshik.sexyval</string>
+    <string name="widget_name">Store</string>
+    <string name="widget_description">Today\'s four skins, refreshed after the daily reset</string>
+    <string name="widget_refresh">Refresh the store</string>
 </resources>

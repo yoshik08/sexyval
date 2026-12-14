@@ -8,6 +8,10 @@ ext {
     androidxCoreVersion = '1.19.1'
     androidxFragmentVersion = '1.9.1'
     coreSplashScreenVersion = '1.2.0'
+    // The Store widget's background refresh (StoreWorker.kt).
+    androidxWorkVersion = '2.10.1'
+    // Android's org.json is stubbed in JVM unit tests; the real one runs WidgetRulesTest.
+    orgJsonVersion = '20240303'
     androidxWebkitVersion = '1.17.1'
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.3.0'

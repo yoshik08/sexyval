@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget picker's preview: the card with four tiles and the refresh circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="130dp"
+    android:viewportWidth="250"
+    android:viewportHeight="130">
+    <path android:fillColor="#FF000000" android:pathData="M18,0h214a18,18 0,0 1,18 18v94a18,18 0,0 1,-18 18h-214a18,18 0,0 1,-18 -18v-94a18,18 0,0 1,18 -18z" />
+    <path android:fillColor="#40D1548D" android:pathData="M62,32m-34,0a34,24 0,1 1,68 0a34,24 0,1 1,-68 0" />
+    <path android:fillColor="#40F5955B" android:pathData="M188,32m-34,0a34,24 0,1 1,68 0a34,24 0,1 1,-68 0" />
+    <path android:fillColor="#4000958A" android:pathData="M62,90m-34,0a34,24 0,1 1,68 0a34,24 0,1 1,-68 0" />
+    <path android:fillColor="#40D1548D" android:pathData="M188,90m-34,0a34,24 0,1 1,68 0a34,24 0,1 1,-68 0" />
+    <path android:fillColor="#FFE5E5EA" android:pathData="M34,28h56v8h-56z M160,28h56v8h-56z M34,86h56v8h-56z M160,86h56v8h-56z" />
+    <path android:fillColor="#99FFFFFF" android:pathData="M42,50h40v4h-40z M168,50h40v4h-40z M42,108h40v4h-40z M168,108h40v4h-40z" />
+    <path android:fillColor="#1FFFFFFF" android:pathData="M228,20m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+</vector>
