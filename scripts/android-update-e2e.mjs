@@ -34,8 +34,10 @@ adb('logcat', '-b', 'all', '-c');
 adb('install', oldApk);
 const before = installedVersion();
 r.pass(`installed ${before}`);
-// What the user does once when Android asks: allow SexyVal to install apps.
+// What the user does once when Android asks: allow SexyVal to install apps. Android may stop the app when a special
+// permission like this changes, so let that settle before starting it.
 adb('shell', 'appops', 'set', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow');
+await sleep(3000);
 
 launch(pkg);
 if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the app did not reach the sign-in screen');

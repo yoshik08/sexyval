@@ -153,7 +153,15 @@ export function launch(pkg) {
  * expression in the page and awaits its promise.
  */
 export async function webView(pkg, port = 9333) {
-  const pid = adb('shell', 'pidof', pkg).trim().split(/\s+/)[0];
+  let pid = '';
+  for (let i = 0; i < 15 && !pid; i++) {
+    try {
+      pid = adb('shell', 'pidof', pkg).trim().split(/\s+/)[0];
+    } catch {
+      await sleep(1000);
+    }
+  }
+  if (!pid) throw new Error(`${pkg} isn't running\n${diagnostics(pkg)}`);
   adb('forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`);
   let target = null;
   for (let i = 0; i < 30 && !target; i++) {
