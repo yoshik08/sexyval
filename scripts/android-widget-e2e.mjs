@@ -109,9 +109,19 @@ r.pass('watchlist skin added');
 // The app goes away; the widget refreshes on its own. (The refresh skips a store fetched less than a minute ago.)
 adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
 await sleep(2000);
-adb('shell', 'am', 'kill', pkg);
-await sleep(2000);
+// Like Android reclaiming a backgrounded app (not a force-stop, which would also block its broadcasts). `am kill`
+// leaves a process that is running a job, such as the widget's picture download: then the app's own uid ends it.
+for (let i = 0; i < 10 && alive(pkg); i++) {
+  adb('shell', 'am', 'kill', pkg);
+  await sleep(1500);
+  if (alive(pkg) && i >= 3) {
+    const pid = adb('shell', 'pidof', pkg).trim().split(/\s+/)[0];
+    if (pid) adb('shell', 'run-as', pkg, 'kill', '-9', pid);
+    await sleep(1500);
+  }
+}
 if (alive(pkg)) r.fail('the app process is still running');
+r.pass('the app is closed (its process is gone)');
 const wait = 65_000 - (Date.now() - fromApp.fetchedAt);
 if (wait > 0) await sleep(wait);
 adb('logcat', '-b', 'all', '-c');
