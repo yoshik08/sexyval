@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- No Auto Backup: sign-in data must never reach a backup (CLAUDE.md rule 4). The SSO cookies are also sealed
          with a Keystore key (SsoStore.kt), so a copied file is useless on another device. -->
@@ -36,6 +37,20 @@
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- No EmojiCompat at start-up: it binds Google Play services' font provider, and Android kills every app bound
+             to it whenever Play services restarts or updates (seen on the CI emulator: "depends on provider
+             com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). The UI is a WebView with its own
+             emoji. WorkManager's initializer stays. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
 
         <!-- The home-screen Store widget (StoreWidget.kt). Exported because the launcher sends it its updates; its own
              refresh action only queues StoreWorker, which refreshes at most once a minute. -->

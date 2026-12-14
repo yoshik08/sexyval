@@ -181,6 +181,20 @@ export async function start(pkg) {
   throw new Error(`${pkg} never came to the front\n${diagnostics(pkg)}`);
 }
 
+/**
+ * Starts the app and waits for its first screen. Once more if Android killed it on the way (a Play services restart
+ * on the emulator takes bound apps down with it); the log says so.
+ */
+export async function startTo(pkg, label, ms = 45_000) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await start(pkg);
+    const hits = await waitFor(label, ms);
+    if (hits && foreground() === pkg) return hits;
+    console.log(`"${label}" didn't show (in front: ${foreground() || 'nothing'}, running: ${alive(pkg)}); starting again.\n${diagnostics(pkg)}`);
+  }
+  return null;
+}
+
 export function launch(pkg) {
   const out = adb('shell', 'am', 'start', '-W', '-n', `${pkg}/xyz.yoshik.sexyval.MainActivity`);
   const total = /TotalTime:\s*(\d+)/.exec(out)?.[1];
