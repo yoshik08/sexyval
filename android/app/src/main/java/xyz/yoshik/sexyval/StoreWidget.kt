@@ -88,7 +88,6 @@ object StoreWidget {
         val manager = AppWidgetManager.getInstance(context)
         val cfg = WidgetData.config(context)
         val store = WidgetData.store(context)?.takeIf { cfg != null && it.puuid == cfg.puuid }
-        if (store?.source == "refresh" && store.fetchedAt > refreshing) refreshing = 0
         val media = Pictures(SvMedia(context.cacheDir), fetchImages)
         for (id in ids) {
             val o = manager.getAppWidgetOptions(id)
@@ -211,14 +210,14 @@ object StoreWidget {
         }
         if (note != null) {
             val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
+                color = Color.argb(230, 255, 255, 255)
                 typeface = font(context)
-                textSize = dp(11f)
+                textSize = dp(9.5f)
             }
             val tw = small.measureText(note)
-            val box = RectF(dp(10f), dp(10f), dp(10f) + tw + dp(16f), dp(10f) + dp(22f))
-            c.drawRoundRect(box, dp(11f), dp(11f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 28, 28, 30) })
-            c.drawText(note, box.left + dp(8f), box.centerY() + dp(4f), small)
+            val box = RectF(dp(8f), dp(8f), dp(8f) + tw + dp(14f), dp(8f) + dp(18f))
+            c.drawRoundRect(box, dp(9f), dp(9f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(215, 28, 28, 30) })
+            c.drawText(note, box.left + dp(7f), box.centerY() + dp(3.4f), small)
         }
         return bmp
     }

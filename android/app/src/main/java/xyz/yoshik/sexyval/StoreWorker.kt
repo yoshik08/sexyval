@@ -66,6 +66,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
             }
             is StoreFetcher.Outcome.Failed -> {
                 Log.i(TAG, "refresh: ${r.why}")
+                StoreWidget.refreshing = 0
                 StoreWidget.renderAll(ctx, fetchImages = true)
                 if (runAttemptCount < 2) Result.retry() else Result.success()
             }
@@ -73,6 +74,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
     }
 
     private fun done(ctx: Context, endsAt: Long?): Result {
+        StoreWidget.refreshing = 0 // this run was the refresh the button asked for, whatever it found
         StoreWidget.renderAll(ctx, fetchImages = true)
         StoreScheduler.scheduleReset(ctx, endsAt)
         return Result.success()
