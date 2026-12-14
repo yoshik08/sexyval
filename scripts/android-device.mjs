@@ -57,16 +57,28 @@ export function reporter(outDir, pkg) {
   return r;
 }
 
-/** What Android said about the app: its own log lines, process starts and deaths, crashes, package changes. */
+/** What Android said about the app: crashes, its own log lines, what's in front, and the text on screen. */
 export function diagnostics(pkg) {
-  try {
-    const lines = adb('logcat', '-d', '-v', 'time', '-b', 'main,system,crash')
-      .split('\n')
-      .filter((l) => l.includes(pkg) || /AndroidRuntime|FATAL|Process .* has died|Killing \d+:|Start proc \d+:|ActivityManager: Force stopping|PackageManager.*(install|replac)/i.test(l));
-    return `--- logcat (${lines.length} matching lines, last 80) ---\n${lines.slice(-80).join('\n')}\n--- end logcat ---`;
-  } catch (e) {
-    return `(no logcat: ${e})`;
-  }
+  const part = (title, fn) => {
+    try {
+      return `--- ${title} ---\n${fn()}`;
+    } catch (e) {
+      return `--- ${title} --- (unavailable: ${e})`;
+    }
+  };
+  return [
+    part('crash buffer', () => adb('logcat', '-d', '-v', 'time', '-b', 'crash').split('\n').slice(-60).join('\n')),
+    part(`lines about ${pkg}`, () =>
+      adb('logcat', '-d', '-v', 'time', '-b', 'main,system')
+        .split('\n')
+        .filter((l) => (l.includes(pkg) || /SvStore|SvMedia|Capacitor|WorkManager|WM-/.test(l)) && !/uiautomator/.test(l))
+        .slice(-60)
+        .join('\n'),
+    ),
+    part('in front', () => adb('shell', 'dumpsys', 'activity', 'activities').split('\n').filter((l) => /ResumedActivity|mFocusedApp/.test(l)).join('\n')),
+    part('on screen', () => [...dump().matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((m) => m[1]).slice(0, 40).join(' | ')),
+    '--- end ---',
+  ].join('\n');
 }
 
 /** The screen as uiautomator sees it. */
@@ -131,7 +143,9 @@ export function crashes(pkg) {
 
 export function launch(pkg) {
   const out = adb('shell', 'am', 'start', '-W', '-n', `${pkg}/xyz.yoshik.sexyval.MainActivity`);
-  return /TotalTime:\s*(\d+)/.exec(out)?.[1] ?? '?';
+  const total = /TotalTime:\s*(\d+)/.exec(out)?.[1];
+  if (!total) console.log(`am start said:\n${out.trim()}`);
+  return total ?? '?';
 }
 
 /**

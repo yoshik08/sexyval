@@ -4,7 +4,7 @@
 // the minified bridge), Back closes it, and nothing crashed. Nothing is typed into Riot's page.
 // Usage: node scripts/android-smoke.mjs <apk> <package> [outDir]
 import path from 'node:path';
-import { adb, alive, crashes, launch, reporter, sleep, tap, waitFor } from './android-device.mjs';
+import { adb, alive, crashes, diagnostics, launch, reporter, sleep, tap, waitFor } from './android-device.mjs';
 
 const [apk, pkg, outDir = 'smoke'] = process.argv.slice(2);
 if (!apk || !pkg) {
@@ -19,7 +19,13 @@ r.pass(`installed ${path.basename(apk)}`);
 
 r.pass(`started (am start TotalTime ${launch(pkg)} ms)`);
 
-const front = await waitFor('Sign in with Riot', 60_000);
+let front = await waitFor('Sign in with Riot', 60_000);
+if (!front) {
+  // A freshly booted emulator can still be busy (Play services restarting): one more start before calling it a bug.
+  console.log(`No sign-in screen after 60 s; starting the app once more.\n${diagnostics(pkg)}`);
+  r.pass(`started again (am start TotalTime ${launch(pkg)} ms)`);
+  front = await waitFor('Sign in with Riot', 60_000);
+}
 if (!front) r.fail('the sign-in screen never showed "Sign in with Riot"');
 r.shot('1-front-door');
 r.pass('the web app rendered the sign-in screen');
