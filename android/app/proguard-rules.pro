@@ -12,10 +12,7 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Line numbers stay in the release build, so a stack trace from a user's logcat can be read with the R8 mapping the
+# Release workflow keeps (artifact android-r8-mapping). File names are collapsed to "SourceFile".
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

@@ -20,6 +20,7 @@ For what SexyVal is and how to use it, see the [README](../README.md). For what 
 - [Stretched resolution](#stretched-resolution)
 - [Game boost](#game-boost)
 - [Run from source](#run-from-source)
+- [Android](#android)
 - [Mock mode](#mock-mode)
 - [Verified against a live account](#verified-against-a-live-account)
 - [Untested against the live game](#untested-against-the-live-game)
@@ -250,6 +251,37 @@ Troubleshooting first install:
 - **Electron download hangs extracting on very new Node**: unzip `%LOCALAPPDATA%\electron\Cache\*\electron-v*-win32-x64.zip` into `node_modules/electron/dist` and write `electron.exe` into `node_modules/electron/path.txt`.
 - **App starts as plain Node** (`Cannot read properties of undefined (reading 'setPath')`): your shell has `ELECTRON_RUN_AS_NODE=1` (VS Code terminals set it). The npm scripts use `scripts/run-electron.mjs`, which strips it.
 
+## Android
+
+The Android app is a Capacitor project: `mobile/` is the web entry and bridge, `android/` the Gradle project with the Kotlin plugins, and it runs the same `core/` services and RPCs as desktop (`core/app.ts`). The plan, the spikes and what was verified where are in [android-port.md](android-port.md) (B0, B13).
+
+```bash
+npm run android:debug   # web build + cap sync + debug APK: android/app/build/outputs/apk/debug/app-debug.apk ("SexyVal debug")
+npm run mobile:dev      # the phone UI with demo data in a desktop browser
+npm run android:release # release APK: android/app/build/outputs/apk/release/ (signed when a key is set up, below)
+```
+
+Needs Node 24+ (Capacitor 9's CLI), JDK 21 and the Android SDK (compileSdk 37). The debug build is a separate app (`xyz.yoshik.sexyval.debug`) with its own data, so it installs next to the release app.
+
+### Android release
+
+- **Version:** `versionName` in `android/version.properties`, separate from the desktop version. `versionCode` is derived from it (major×10000 + minor×100 + patch), so it always rises. Bump it in every release that changes Android behaviour (anything in `mobile/`, `android/`, `core/`, `shared/` or `renderer/`). If it isn't bumped, the release carries the previous release's APK again (with a warning in the run), so installed apps are never offered a rebuild under an old version number.
+- **Signing key (once):** Android only installs an update signed with the same key as the installed app, so this key must never change or be lost. Keep the `.jks` file and its password somewhere safe outside GitHub.
+  ```bash
+  keytool -genkeypair -v -keystore sexyval-release.jks -alias sexyval -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=SexyVal"
+  ```
+  Then add four repository secrets (GitHub → Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_B64` (the file as base64: `base64 -w0 sexyval-release.jks` on Linux, `base64 -i sexyval-release.jks` on macOS, `[Convert]::ToBase64String([IO.File]::ReadAllBytes("sexyval-release.jks"))` in PowerShell), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`sexyval`) and, only if it differs from the store password, `ANDROID_KEY_PASSWORD`. For a signed build on a PC, `android/keystore.properties` (gitignored) takes the same values as `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
+- **Release → Run workflow** builds the Android app next to the Windows one (untick **Build and attach the Android app** to release desktop alone). The `android` job builds the minified release APK, runs the Kotlin tests, and refuses an APK that isn't `xyz.yoshik.sexyval` at the version in `version.properties`, is signed with a debug key, or is signed with a different key than the last release (`signerSha256` in its `latest-android.json`). The `publish` job attaches `SexyVal-Android.apk` and `latest-android.json` and publishes only once every desktop and Android file is on the release.
+- **CI** (`.github/workflows/android.yml`, every push that touches the app): lint, typecheck, tests (minus the two Windows-only desktop tests), both APKs (the release one signed with a throwaway key), the Kotlin tests, then on an Android 14 emulator: a smoke test of each APK (the sign-in screen renders, **Sign in with Riot** opens Riot's page in the native screen, Back closes it, no crash; nothing is typed into Riot's page) and a real in-app update of the debug app from a local feed. Its artifacts hold the debug APK, the R8 mapping and the screenshots.
+
+### In-app updates
+
+`mobile/live/updater.ts` and `shared/androidUpdate.ts` decide, `SvUpdatePlugin.kt` (rules in `UpdateRules.kt`) does the native part. 20 s after start, every 6 hours while the app is open and when it comes back to the foreground with a check due, the app reads `https://github.com/yoshik08/sexyval/releases/latest/download/latest-android.json`: version, versionCode, minSdk, the APK's URL (this repository's releases only), size and SHA-256. A newer versionCode downloads in the background when **Download updates automatically** is on (Settings › General › Updates), else on **Update now**. Every hop of every download stays on github.com or GitHub's release-asset hosts over HTTPS (redirects are followed one at a time and checked). The APK lands in the app's cache and is checked before Android sees it: exact size, SHA-256, package name, the announced versionCode, newer than the installed one, and the installed app's signing certificate. **Update now** hands it to `PackageInstaller`; Android shows its confirmation (on Android 12+ it may skip it once SexyVal itself installed the current version), and asks once to let SexyVal install apps. Nothing installs on its own. Downloads of installed versions are deleted at the next start. A debug build never updates from GitHub (the release APK is a different app); `localStorage['sv:dev:updateFeed']` plus `node scripts/android-update-feed.mjs <apk> <version> [port]` let it update from a feed on the PC instead, like desktop's `SEXYVAL_UPDATE_FEED_URL`.
+
+### Notifications
+
+`SvNotifyPlugin.kt` and `Notify.kt`, used by `AppShell.notify` (desktop: Windows notifications). Channels, each switchable in Android's settings: **Store & watchlist** (a watched skin in your store or another account's, a new bundle; opens the Store, Night Market or Bundles), **Friends** (a watched friend comes online or finishes a match; opens Hub › Friends) and **Updates** (opens Settings › General). Every notification also shows as a toast in the app, as on desktop. Android 13+ asks for permission: once after sign-in, with a card that says what they're for, or from Settings › General › Notifications, which also links to Android's settings when they're off there. They are sent while the app's process runs (open, or still alive in the background). Checks with the app closed need the background worker (B8 `StoreWorker`), which isn't built yet.
+
 ## Mock mode
 
 `MOCK=1` starts a fake Riot server (`mock/server.ts` + `mock/extra.ts`) inside the app, writes a fake lockfile, and points glz/pd/shared/auth at it. Shapes follow valorant-api-types. It covers: local entitlements, external-sessions, region-locale, chat friends/presences/requests, sign-in (authorize redirect, entitlement, userinfo, geo), pregame/core-game, history/details (with a 429), name-service, storefront (v3, bundles, night market), wallet, owned items (docs `EntitlementsByTypes` shape), contracts, account XP, loadout v3 GET/PUT (`ActiveExpressions`), MMR, competitive updates, leaderboard, content, the party endpoints (with a real `MATCHMAKING` state and `QueueEntryTime` in the queue phase), the local WebSocket (same handshake and `OnJsonApiEvent` frames as the Riot Client, sent on every phase change and party action), and HenrikDev store offers at `/henrik` (401 for a bad key; with the key `HDEV-mock-0000-key` it answers 404 RiotImplementationRemoved like production, or a v1/v2 offers payload with `MOCK_HENRIK=offers`). It also writes a fake `GameUserSettings.ini` in exclusive Fullscreen so the overlay warning can be seen. Retired routes (`store/v1/offers`, personalization v2) answer 404 as they do in production.
@@ -313,6 +345,7 @@ Built from the docs and verified only against the mock:
 - The starting side for queues other than competitive.
 - **1.7:** a real Riot Client account switch while SexyVal runs (simulated with the mock's subject switch only); a real network outage on a saved sign-in; the store proxy against Riot's real pd servers (SOCKS5 + TLS was verified against a public HTTPS host, not against Riot); the NSIS uninstall prompt; Vault restore/import on the installed app; whether `warp-cli settings` prints the proxy port in proxy mode (the Network tab falls back to 40000).
 - **Android (debug builds, `mobile/` + `android/`):** every Riot call. Sign in with Riot (`RiotNativePlugin.kt`, `RiotSignInActivity.kt`, `mobile/live/accounts.ts`), the Keystore-encrypted SSO cookie store (`SsoStore.kt`), the cookie-only re-auth on every app start and the live Store (`mobile/live/bridge.ts`) were built against the mock server (`npm run mock:server`, reached as `10.0.2.2` from the emulator or through `adb reverse` from the Nord 4). Live on 2026-12-01, on the Nord 4 only: a real sign-in, the cookie re-auth across an app update and three cold starts (Riot rotating the cookies), the live Store and a skin sheet. Not yet live: the 48-hour re-auth run, account switching, reboot, and Riot's "sign in again" answer (spike S2). The canned demo Store (`mobile/mock/`, `sv:dev:demo`) makes no Riot calls. Verified on an Android 16 emulator (WebView 133, padded under the status bar) and the owner's Nord 4 (Android 16, WebView 157, edge to edge). The plan and the spike log are in `docs/android-port.md` (B0, B13).
+- **Android 1.0 updater and notifications (2026-12-14):** the in-app update was run end to end only on CI's Android 14 emulator, debug app from a local feed (`scripts/android-update-e2e.mjs`: check, background download, every check, `PackageInstaller`, Android's dialog, new version installed, download cleaned up). The GitHub path (the real `latest-android.json`, GitHub's redirects, a release-signed APK) runs for the first time with the first release that carries it, and was only covered by unit tests (`UpdateRulesTest.kt`, `tests/androidUpdate.test.ts`). Notifications, the permission card and a tap opening its screen were checked in the browser build (`?mock=`) with the web stand-in; Android's own notifications and permission dialog have not been seen on a device yet. The minified release APK passed the emulator smoke test with a throwaway key, not the release key.
 
 ## Limits
 

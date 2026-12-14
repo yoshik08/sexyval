@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.7.1 (SexyVal for Android 1.0)
+
+- **SexyVal for Android is a real release now.** `SexyVal-Android.apk` on the [latest release](https://github.com/yoshik08/sexyval/releases/latest) is the full app, signed with SexyVal's own key and optimised for phones (about a third of the size of the test builds). The APKs on earlier releases were test builds named "SexyVal debug". The new app installs next to them: sign in once in **SexyVal**, then uninstall **SexyVal debug**.
+- **The Android app updates itself.** It checks GitHub for a new version, downloads it in the background and installs it when you tap **Update now** in Settings › General › Updates (Android asks you to confirm). Each download is checked against the release (size, SHA-256, package and signing key) before Android sees it.
+- **Notifications on Android:** a skin on your watchlist is in your store, a new bundle is out, a friend you watch comes online, or an update is ready. Tap one to open that screen. SexyVal asks once after you sign in, and Settings › General › Notifications turns them on or off. They arrive while SexyVal is open or still running in the background; checking your store while the app is closed comes in a later version.
+- The Windows app is the same as 2.7.0.
+
 ## What's new in 2.7 (bugs fixed)
 
 - **Switch Riot accounts from the sidebar.** The account button next to the status pill lists the account signed in to the Riot Client plus every account you've added. Pick one and SexyVal shows it, even while the Riot Client is signed in to another. You can also add a second account from the same menu.

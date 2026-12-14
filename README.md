@@ -37,8 +37,15 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.7.0</a>, see <a href="#whats-new-in-27-bugs-fixed">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.7.1</a> and SexyVal for Android 1.0, see <a href="#whats-new-in-271-sexyval-for-android-10">what's new</a></td></tr>
 </table>
+
+## What's new in 2.7.1 (SexyVal for Android 1.0)
+
+- **SexyVal for Android is a real release now.** `SexyVal-Android.apk` on the [latest release](https://github.com/yoshik08/sexyval/releases/latest) is the full app, signed with SexyVal's own key and optimised for phones (about a third of the size of the test builds). The APKs on earlier releases were test builds named "SexyVal debug". The new app installs next to them: sign in once in **SexyVal**, then uninstall **SexyVal debug**.
+- **The Android app updates itself.** It checks GitHub for a new version, downloads it in the background and installs it when you tap **Update now** in Settings › General › Updates (Android asks you to confirm). Each download is checked against the release (size, SHA-256, package and signing key) before Android sees it.
+- **Notifications on Android:** a skin on your watchlist is in your store, a new bundle is out, a friend you watch comes online, or an update is ready. Tap one to open that screen. SexyVal asks once after you sign in, and Settings › General › Notifications turns them on or off. They arrive while SexyVal is open or still running in the background; checking your store while the app is closed comes in a later version.
+- The Windows app is the same as 2.7.0.
 
 ## What's new in 2.7 (bugs fixed)
 
@@ -145,7 +152,11 @@ Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, 
 
 ## SexyVal on Android
 
-The full app on your phone: store, collection, loadout, missions, mastery, profiles, MMR, friends, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (allow installs from your browser when Android asks), open it and sign in with Riot.
+The full app on your phone: store, collection, loadout, missions, mastery, profiles, MMR, friends, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8 or newer; allow installs from your browser when Android asks), open it and sign in with Riot.
+
+- **Updates:** the app downloads new versions by itself and installs them when you tap **Update now** in Settings › General › Updates. Android asks you to confirm, and asks once to let SexyVal install apps.
+- **Notifications:** watchlist skins in your store, new bundles, friends you watch, and updates. Android 13 and newer ask for permission once after you sign in.
+- **Coming from "SexyVal debug"?** That was a test build. The real app installs next to it: sign in once in SexyVal, then uninstall SexyVal debug.
 
 ## Your store on your phone
 
@@ -168,7 +179,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.7.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.7.1.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.

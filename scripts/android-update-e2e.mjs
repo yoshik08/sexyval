@@ -2,7 +2,8 @@
 // serves <new.apk> from a local feed (scripts/android-update-feed.mjs), points the app at it through the debug-only
 // `sv:dev:updateFeed` switch over the WebView's DevTools socket, then runs the app's own update:* RPCs: check (which
 // downloads in the background), Update now, Android's confirmation, and checks the new version is installed and its
-// download was cleaned up.
+// download was cleaned up. On the way it checks Android's notification permission as the app sees it and that the
+// "update ready" notification is really posted (SvNotifyPlugin, the updates channel).
 // Usage: node scripts/android-update-e2e.mjs <old.apk> <new.apk> <newVersionName> <package> [outDir]
 import { adb, alive, crashes, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
 import { serveFeed } from './android-update-feed.mjs';
@@ -48,12 +49,32 @@ for (let i = 0; i < 30; i++) {
   await sleep(1000);
 }
 
+// Android 13+: undecided on a fresh install, then granted the way the permission dialog would.
+const permBefore = await page.evaluate("window.sexyval.rpc('notify:permission')");
+if (permBefore !== 'prompt') r.fail(`notification permission on a fresh install: ${permBefore}, expected prompt`);
+adb('shell', 'pm', 'grant', pkg, 'android.permission.POST_NOTIFICATIONS');
+const permAfter = await page.evaluate("window.sexyval.rpc('notify:permission')");
+if (permAfter !== 'granted') r.fail(`notification permission after the grant: ${permAfter}`);
+r.pass('notify:permission reads Android 13+\'s permission (prompt, then granted)');
+
 const checked = await page.evaluate("window.sexyval.rpc('update:check')", 180_000);
 console.log('update:check →', JSON.stringify(checked));
 if (checked?.state !== 'downloaded' || checked.availableVersion !== newVersion) r.fail(`expected ${newVersion} downloaded, got ${JSON.stringify(checked)}`);
 if (!feed.requests.includes('/update.apk')) r.fail('the APK was never requested from the feed');
 if (!cached().includes(`SexyVal-${feed.manifest.versionCode}.apk`)) r.fail(`the download isn't in the cache (${cached() || 'empty'})`);
 r.pass(`checked the feed and downloaded ${newVersion} (${feed.manifest.size} bytes, SHA-256, package, version and key checked)`);
+
+// The "ready to install" notification, posted natively on the updates channel.
+let posted = '';
+for (let i = 0; i < 10 && !posted; i++) {
+  const all = adb('shell', 'dumpsys', 'notification', '--noredact');
+  posted = all.split(/\n(?=\s*NotificationRecord\()/).find((n) => n.includes(`pkg=${pkg}`) && n.includes(`SexyVal ${newVersion} is ready to install`)) ?? '';
+  if (!posted) await sleep(1000);
+}
+if (!posted) r.fail('the "update ready" notification was not posted');
+if (!/channel=updates\b|mChannelId=updates|channelId=updates/.test(posted)) console.log(`(channel not found in the record; first lines:)\n${posted.split('\n').slice(0, 6).join('\n')}`);
+r.shot('0-update-notification-posted');
+r.pass('Android shows the "update ready" notification');
 
 const installing = await page.evaluate("window.sexyval.rpc('update:install')", 60_000);
 console.log('update:install →', JSON.stringify(installing));

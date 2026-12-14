@@ -82,14 +82,6 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     else pendingNav = nav;
   }).catch(() => undefined);
 
-  // Like desktop: always a toast in the app, plus an Android notification when they're on (Settings, and Android's
-  // own permission). Tapping it opens the screen it's about.
-  const notify = (title: string, body: string, o?: NotifyOptions) => {
-    toast('info', `${title}: ${body}`);
-    if (!getSettings().notifications) return;
-    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag }).catch((e) => log.warn('notification failed', e));
-  };
-
   // The same toast rule as desktop: one message at most every 30 s.
   const recent = new Map<string, number>();
   const toast = (level: Toast['level'], message: string) => {
@@ -97,6 +89,14 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     if (now - (recent.get(message) ?? 0) < 30_000) return;
     recent.set(message, now);
     emit('toast', { id: `${now}-${Math.random().toString(36).slice(2, 7)}`, level, message, at: now } satisfies Toast);
+  };
+
+  // Like desktop: always a toast in the app, plus an Android notification when they're on (Settings, and Android's
+  // own permission). Tapping it opens the screen it's about.
+  const notify = (title: string, body: string, o?: NotifyOptions) => {
+    toast('info', `${title}: ${body}`);
+    if (!getSettings().notifications) return;
+    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag }).catch((e) => log.warn('notification failed', e));
   };
 
   let app: App | null = null;

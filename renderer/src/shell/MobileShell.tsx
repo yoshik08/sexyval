@@ -141,7 +141,7 @@ export function MobileShell() {
     const [main, sub] = v.split(':') as [string, string | undefined];
     if (main === 'shop') setShopTab(sub === 'night' || sub === 'bundles' ? sub : 'daily');
     if ((TABS as { id: string }[]).some((t) => t.id === main)) go(main as Tab);
-    else if (main in TITLE) push(main as View, sub);
+    else if (MORE.some((m) => m.view === main)) push(main as View, sub);
   };
   useEffect(() => api.onNav((v) => navTo.current(v)), []);
 
