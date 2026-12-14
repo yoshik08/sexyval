@@ -26,6 +26,8 @@ export function reporter(outDir, pkg) {
     },
     fail(what) {
       console.error(`FAIL ${what}`);
+      // CI artifacts can't always be fetched, so the evidence goes into the job log too.
+      console.error(diagnostics(pkg));
       r.shot('failure');
       try {
         writeFileSync(path.join(outDir, 'ui-failure.xml'), dump());
@@ -53,6 +55,18 @@ export function reporter(outDir, pkg) {
     },
   };
   return r;
+}
+
+/** What Android said about the app: its own log lines, process starts and deaths, crashes, package changes. */
+export function diagnostics(pkg) {
+  try {
+    const lines = adb('logcat', '-d', '-v', 'time', '-b', 'main,system,crash')
+      .split('\n')
+      .filter((l) => l.includes(pkg) || /AndroidRuntime|FATAL|Process .* has died|Killing \d+:|Start proc \d+:|ActivityManager: Force stopping|PackageManager.*(install|replac)/i.test(l));
+    return `--- logcat (${lines.length} matching lines, last 80) ---\n${lines.slice(-80).join('\n')}\n--- end logcat ---`;
+  } catch (e) {
+    return `(no logcat: ${e})`;
+  }
 }
 
 /** The screen as uiautomator sees it. */

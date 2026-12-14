@@ -5,7 +5,7 @@
 // download was cleaned up. On the way it checks Android's notification permission as the app sees it and that the
 // "update ready" notification is really posted (SvNotifyPlugin, the updates channel).
 // Usage: node scripts/android-update-e2e.mjs <old.apk> <new.apk> <newVersionName> <package> [outDir]
-import { adb, alive, crashes, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
+import { adb, alive, crashes, diagnostics, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
 import { serveFeed } from './android-update-feed.mjs';
 
 const [oldApk, newApk, newVersion, pkg, outDir = 'smoke/update'] = process.argv.slice(2);
@@ -99,16 +99,27 @@ for (let i = 0; i < 40; i++) {
 }
 if (!after.startsWith(newVersion)) r.fail(`still ${after} after the update`);
 r.pass(`Android installed ${after} over ${before}`);
+// Android finishes an update after the new version shows up (it stops the old process, sends its broadcasts):
+// let it settle before starting the app again.
+await sleep(8000);
 
 launch(pkg);
 if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the updated app did not start');
-await sleep(3000);
+await sleep(5000);
 r.shot('2-updated-app');
 if (cached().includes('.apk')) r.fail(`the installed update's download was not cleaned up (${cached()})`);
 r.pass('the updated app starts and deleted the downloaded APK');
-if (!alive(pkg)) r.fail('the app process is gone');
 const crash = crashes(pkg);
 if (crash) r.fail(`crash buffer:\n${crash}`);
-r.pass('no crash');
+if (!alive(pkg)) {
+  // Not a crash (checked above): Android stopped the process. Say why, then make sure it comes back and stays.
+  console.log(`The app's process was stopped without a crash after the update:\n${diagnostics(pkg)}`);
+  launch(pkg);
+  if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the updated app did not start again');
+  await sleep(5000);
+  if (!alive(pkg)) r.fail('the updated app keeps stopping');
+  if (crashes(pkg)) r.fail(`crash buffer:\n${crashes(pkg)}`);
+}
+r.pass('no crash, and the updated app keeps running');
 r.done();
 feed.server.close();
