@@ -103,8 +103,10 @@ const UPDATE_LABEL: Record<UpdateStatus['state'], string> = {
   idle: 'Not checked yet',
   checking: 'Checking…',
   'up-to-date': "You're on the latest version",
+  available: 'Update available',
   downloading: 'Downloading update…',
-  downloaded: 'Update ready — installing at the next quiet moment',
+  // Android installs only on a tap (and asks to confirm); desktop waits for a quiet moment.
+  downloaded: onPhone ? 'Update ready to install' : 'Update ready — installing at the next quiet moment',
   error: 'Update check failed',
 };
 
@@ -119,7 +121,7 @@ function Updates({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => v
     return (
       <Group title="Updates">
         <Info k="Version" v={status.currentVersion} />
-        <Row title="Portable build" hint="This build can't update itself.">
+        <Row title={onPhone ? 'Debug build' : 'Portable build'} hint="This build can't update itself.">
           <Btn size="sm" tone="ghost" onClick={() => void api.rpc('update:openReleases')}>
             New version on GitHub
           </Btn>
@@ -127,9 +129,14 @@ function Updates({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => v
       </Group>
     );
   }
+  const canUpdate = status.state === 'downloaded' || (onPhone && status.state === 'available');
   return (
     <Group title="Updates">
-      <Toggle checked={s.autoUpdate} onChange={(v) => set({ autoUpdate: v })} label="Install updates automatically" hint="Downloads in the background and installs itself the next time you're away, with no prompts." />
+      {onPhone ? (
+        <Toggle checked={s.autoUpdate} onChange={(v) => set({ autoUpdate: v })} label="Download updates automatically" hint="New versions download in the background. You tap Update now, and Android asks you to confirm." />
+      ) : (
+        <Toggle checked={s.autoUpdate} onChange={(v) => set({ autoUpdate: v })} label="Install updates automatically" hint="Downloads in the background and installs itself the next time you're away, with no prompts." />
+      )}
       <Row
         title="Version"
         hint={
@@ -138,11 +145,12 @@ function Updates({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => v
             {status.availableVersion && status.availableVersion !== status.currentVersion ? ` → ${status.availableVersion}` : ''} · {UPDATE_LABEL[status.state]}
             {status.state === 'downloading' && status.progressPercent != null ? ` (${status.progressPercent}%)` : ''}
             {status.lastCheckedAt ? ` · checked ${ago(status.lastCheckedAt)}` : ''}
+            {onPhone && status.error ? <span className="mt-1 block text-warn">{status.error}</span> : null}
           </>
         }
       >
         <div className="flex items-center gap-2">
-          {status.state === 'downloaded' && (
+          {canUpdate && (
             <Btn size="sm" onClick={() => void api.rpc('update:install')}>
               Update now
             </Btn>
@@ -153,6 +161,46 @@ function Updates({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => v
         </div>
       </Row>
     </Group>
+  );
+}
+
+type NotifyPermission = 'granted' | 'prompt' | 'denied';
+
+/** Android: the app's switch plus Android's own permission (asked on 13+, or off in Android's settings). */
+function PhoneNotifications({ on, set }: { on: boolean; set: (patch: Partial<Settings>) => void }) {
+  const [perm, setPerm] = useState<NotifyPermission | null>(null);
+  const refresh = () => void api.rpc<NotifyPermission>('notify:permission').then(setPerm).catch(() => undefined);
+  useEffect(() => {
+    refresh();
+    // Coming back from Android's settings page.
+    const vis = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
+  const turnOn = async () => {
+    const p = await api.rpc<NotifyPermission>('notify:request').catch(() => null);
+    if (p) setPerm(p);
+    if (p === 'denied') await api.rpc('notify:openSettings').catch(() => undefined);
+  };
+  return (
+    <>
+      <Toggle
+        checked={on}
+        onChange={(v) => {
+          set({ notifications: v });
+          if (v && perm !== 'granted') void turnOn();
+        }}
+        label="Notifications"
+        hint="A skin on your watchlist is in your store, a new bundle is out, a friend you watch comes online, or an update is ready."
+      />
+      {on && perm && perm !== 'granted' && (
+        <Row title="Android has them turned off" hint={perm === 'prompt' ? 'Android asks once.' : "Turn them on in Android's settings for SexyVal."}>
+          <Btn size="sm" tone="ghost" onClick={() => void turnOn()}>
+            {perm === 'prompt' ? 'Allow' : 'Open settings'}
+          </Btn>
+        </Row>
+      )}
+    </>
   );
 }
 
@@ -184,10 +232,14 @@ function General({ state }: { state: AppState | null }) {
             <Toggle checked={s.closeToTray} onChange={(v) => set({ closeToTray: v })} label="Close to tray" hint="Closing the window keeps SexyVal running in the tray." />
           </>
         )}
-        <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label={onPhone ? 'Notifications' : 'Windows notifications'} hint="A skin on your watchlist shows up in your store, or a session expires." />
+        {onPhone ? (
+          <PhoneNotifications on={s.notifications} set={set} />
+        ) : (
+          <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label="Windows notifications" hint="A skin on your watchlist shows up in your store, or a session expires." />
+        )}
       </Group>
 
-      {!onPhone && <Updates s={s} set={set} />}
+      <Updates s={s} set={set} />
 
 
       {/* An always-on-top window over the PC game: the phone gets notifications instead (P4). */}

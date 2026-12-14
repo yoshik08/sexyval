@@ -3,15 +3,18 @@
 // the renderer as window.sexyval, which is what desktop's preload does over IPC. Runs on the UI thread for now
 // (the plan's fallback); the Web Worker split keeps this API.
 import type { AppState, Phase, SexyValApi, Settings, ShopView, Toast } from '../shared/types';
-import { createApp, type App, type AppShell, type OpenRequest, type SaveRequest } from '../core/app';
+import { createApp, type App, type AppShell, type NotifyOptions, type OpenRequest, type SaveRequest } from '../core/app';
 import { dataDir, fromBase64, httpBinary, httpRequest, installPlatform, log, platform, toBase64, utf8, writeListeners } from '../core/io';
-import { loadSettings } from '../core/settings';
+import { getSettings, loadSettings } from '../core/settings';
 import { VaultService } from '../core/services/vault';
 import { androidPlatform } from './platform/android';
 import { RiotAccounts, riotTargets } from './live/accounts';
 import { nativeCode } from './plugins/riotNative';
 import { SvSystem } from './plugins/svSystem';
 import { SvSocket } from './plugins/svSocket';
+import { SvNotify } from './plugins/svNotify';
+import { SvUpdate } from './plugins/svUpdate';
+import { AndroidUpdater } from './live/updater';
 import type { ChatConnect } from '../core/services/riotChat';
 
 /** One TLS connection to Riot chat; the plugin's events are filtered to this socket's id. */
@@ -59,11 +62,30 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     const c = copy(v);
     set.forEach((cb) => cb(c));
   };
+  // A tapped notification's screen can arrive before the UI listens (a cold start from the shade): it waits.
+  let pendingNav: string | null = null;
   const on = <T>(event: string, cb: (v: T) => void) => {
     let set = listeners.get(event);
     if (!set) listeners.set(event, (set = new Set()));
     set.add(cb);
+    if (event === 'nav' && pendingNav != null) {
+      const nav = pendingNav;
+      pendingNav = null;
+      setTimeout(() => (cb as (v: string) => void)(nav), 0);
+    }
     return () => void set.delete(cb);
+  };
+  void SvNotify.addListener('open', ({ nav }) => {
+    if (listeners.get('nav')?.size) emit('nav', nav);
+    else pendingNav = nav;
+  }).catch(() => undefined);
+
+  // Like desktop: always a toast in the app, plus an Android notification when they're on (Settings, and Android's
+  // own permission). Tapping it opens the screen it's about.
+  const notify = (title: string, body: string, o?: NotifyOptions) => {
+    toast('info', `${title}: ${body}`);
+    if (!getSettings().notifications) return;
+    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag }).catch((e) => log.warn('notification failed', e));
   };
 
   // The same toast rule as desktop: one message at most every 30 s.
@@ -119,8 +141,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       emit,
       emitState: (s: AppState) => emit('state', s),
       toast,
-      // Notifications come with the background workers (P4); until then they show in the app.
-      notify: (title, body) => toast('info', `${title}: ${body}`),
+      notify,
       quiet: () => false,
       deferWhileLite: (_name, fn) => fn(),
       openExternal: (url) => SvSystem.open({ url }),
@@ -145,6 +166,30 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       },
     };
     app = await createApp(shell);
+    // The in-app updater (desktop: electron-updater in main/main.ts), with the same update:* RPCs.
+    const updater = new AndroidUpdater(
+      {
+        plugin: SvUpdate,
+        autoDownload: () => getSettings().autoUpdate,
+        onStatus: (s) => emit('update', s),
+        onReady: (version) => notify(`SexyVal ${version} is ready to install`, 'Open Settings › Updates and tap Update now.', { channel: 'updates', nav: 'settings:general', tag: 'update' }),
+        onResume: (cb) => document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && cb()),
+        log,
+      },
+      o.appVersion,
+    );
+    // Against the mock server there is no release to check.
+    if (!mock) void updater.start();
+    Object.assign(app.rpc, {
+      'update:status': () => updater.status,
+      'update:check': () => updater.checkNow(),
+      'update:install': () => updater.installNow(),
+      'update:openReleases': () => SvSystem.open({ url: updater.status.releasesUrl }),
+      // Android's notification permission (13+ asks; older versions have only the switch in Android's settings).
+      'notify:permission': async () => (await SvNotify.state()).permission,
+      'notify:request': async () => (await SvNotify.request()).permission,
+      'notify:openSettings': () => SvNotify.openSettings(),
+    });
     // Debug builds only: the core and its HTTP client on window for poking real endpoints over CDP.
     if (o.debugBuild) Object.assign(globalThis, { __svApp: app, __svHttp: httpRequest });
     return app;

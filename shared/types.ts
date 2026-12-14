@@ -323,13 +323,14 @@ export interface DebugDump {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'downloaded' | 'error';
+  /** `available`: Android only, a newer version is out and waits for Update now (or the background download). */
+  state: 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'downloaded' | 'error';
   currentVersion: string;
   availableVersion?: string;
   progressPercent?: number;
   error?: string;
   lastCheckedAt?: number;
-  /** The portable build can't self-update; Settings shows a plain link instead. */
+  /** The portable build (and an Android debug build) can't self-update; Settings shows a plain link instead. */
   portable: boolean;
   releasesUrl: string;
 }

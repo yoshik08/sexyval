@@ -75,6 +75,17 @@ export interface OpenRequest {
   image?: boolean;
 }
 
+/** Android's notification channels (android/.../Notify.kt; tests/androidParity.test.ts keeps them equal). */
+export const NOTIFY_CHANNELS = ['store', 'friends', 'updates'] as const;
+
+/** What a notification is about (Android: its channel) and the screen a tap opens (a desktop nav string). */
+export interface NotifyOptions {
+  channel: (typeof NOTIFY_CHANNELS)[number];
+  nav?: string;
+  /** A new notification with the same tag replaces the last one. */
+  tag?: string;
+}
+
 export interface AppShell {
   /** Phone: a TLS socket to Riot's chat service (friends without a Riot Client). */
   chatConnect?: ChatConnect;
@@ -98,7 +109,7 @@ export interface AppShell {
   /** The game state after each poll (the shell may hold it while hidden). */
   emitState(s: AppState): void;
   toast(level: Toast['level'], message: string): void;
-  notify(title: string, body: string): void;
+  notify(title: string, body: string, o?: NotifyOptions): void;
   /** Lightweight mode (desktop, while Valorant runs): heavy background work waits. */
   quiet(): boolean;
   deferWhileLite(name: string, fn: () => void): void;
@@ -235,7 +246,12 @@ export async function createApp(shell: AppShell) {
       onChange: (v: ShopView) => shell.emit('shop', v),
       onError: (m) => shell.toast('error', m),
       isOwnedLevel: (id) => owned.state.levels.includes(id.toLowerCase()),
-      onWishlistHit: (hits) => shell.notify('Wishlist skin in your store', hits.map((h) => `${h.name}${h.kind === 'night' ? ' (Night Market)' : h.kind === 'bundle' ? ' (bundle)' : ''}`).join(', ')),
+      onWishlistHit: (hits) =>
+        shell.notify(
+          'Wishlist skin in your store',
+          hits.map((h) => `${h.name}${h.kind === 'night' ? ' (Night Market)' : h.kind === 'bundle' ? ' (bundle)' : ''}`).join(', '),
+          { channel: 'store', nav: hits.every((h) => h.kind === 'night') ? 'shop:night' : 'shop', tag: 'wishlist' },
+        ),
       onLoaded: (v) => {
         prices.record(v);
         if (v.puuid) valWebSync.onShop(v, v.puuid);
@@ -260,10 +276,10 @@ export async function createApp(shell: AppShell) {
     accounts,
     activePuuid: () => session.puuid,
     activeLabel: () => session.accountLabel ?? (session.puuid ? (names.get(session.puuid) ? `${names.get(session.puuid)!.name}#${names.get(session.puuid)!.tag}` : 'Riot Client account') : 'account'),
-    onNewBundles: (list) => shell.notify('New bundle in the store', list.map((b) => b.name ?? 'Featured bundle').join(', ')),
+    onNewBundles: (list) => shell.notify('New bundle in the store', list.map((b) => b.name ?? 'Featured bundle').join(', '), { channel: 'store', nav: 'shop:bundles', tag: 'bundles' }),
     onChange: () => shell.emit('store-archive', Date.now()),
     wish: wishlist,
-    onWishlistHit: (hits, _puuid, label) => shell.notify(`Wishlist skin in ${label}’s store`, hits.map((h) => h.name).join(', ')),
+    onWishlistHit: (hits, puuid, label) => shell.notify(`Wishlist skin in ${label}’s store`, hits.map((h) => h.name).join(', '), { channel: 'store', tag: `wishlist:${puuid}` }),
     deferred: () => shell.quiet(),
   });
   const valWebSync = new ValWebSync({
@@ -370,7 +386,7 @@ export async function createApp(shell: AppShell) {
     if (shell.quiet()) return;
     void hub
       .pollWatched()
-      .then((msgs) => msgs.forEach((m) => shell.notify('Friend', m)))
+      .then((msgs) => msgs.forEach((m) => shell.notify('Friend', m, { channel: 'friends', nav: 'hub:friends' })))
       .catch(() => undefined);
   }, 20_000);
 

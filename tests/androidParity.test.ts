@@ -46,3 +46,31 @@ describe('Android sign-in rules match desktop', () => {
     expect(riotWeb).toContain('startsWith("/opt_in")');
   });
 });
+
+describe('Android updater and notifications match the TypeScript side', () => {
+  const rules = read('../android/app/src/main/java/xyz/yoshik/sexyval/UpdateRules.kt');
+  const notify = read('../android/app/src/main/java/xyz/yoshik/sexyval/Notify.kt');
+
+  it('reads the same feed from the same hosts (shared/androidUpdate.ts)', async () => {
+    const { ANDROID_FEED_URL, ANDROID_ASSET_HOSTS } = await import('../shared/androidUpdate');
+    expect(/FEED_URL = "([^"]+)"/.exec(rules)?.[1]).toBe(ANDROID_FEED_URL);
+    expect(hostsOn(rules, /val ASSET_HOSTS = setOf\(/)).toEqual([...ANDROID_ASSET_HOSTS].sort());
+  });
+
+  it('has the channels the shared app sends to (core/app.ts NOTIFY_CHANNELS)', async () => {
+    const { NOTIFY_CHANNELS } = await import('../core/app');
+    const ids = [...notify.matchAll(/Channel\("([a-z]+)", "/g)].map((m) => m[1]);
+    expect(ids).toEqual([...NOTIFY_CHANNELS]);
+  });
+
+  it('derives versionCode from versionName the same way everywhere', async () => {
+    const { androidVersionCode } = await import('../shared/androidUpdate');
+    const gradle = read('../android/app/build.gradle');
+    expect(gradle).toContain("versionParts[0].toInteger() * 10000 + versionParts[1].toInteger() * 100 + versionParts[2].toInteger()");
+    const props = read('../android/version.properties');
+    const name = /^versionName=(\S+)$/m.exec(props)?.[1] ?? '';
+    expect(androidVersionCode(name)).not.toBeNull();
+    // The first release APKs (0.x, debug-signed) were versionCode 8 or lower: every release build is above them.
+    expect(androidVersionCode(name)!).toBeGreaterThan(8);
+  });
+});

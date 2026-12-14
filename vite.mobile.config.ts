@@ -92,10 +92,10 @@ const mockProxy: Record<string, ProxyOptions> = {
   },
 };
 
-/** The APK's own versionName (android/app/build.gradle), so the app reports the version Android shows. */
+/** The APK's own versionName (android/version.properties), so the app reports the version Android shows. */
 function apkVersion(): string {
-  const gradle = readFileSync(resolve(__dirname, 'android/app/build.gradle'), 'utf8');
-  return /versionName\s+"([^"]+)"/.exec(gradle)?.[1] ?? '0.0.0';
+  const props = readFileSync(resolve(__dirname, 'android/version.properties'), 'utf8');
+  return /^versionName=(\d+\.\d+\.\d+)\s*$/m.exec(props)?.[1] ?? '0.0.0';
 }
 
 export default defineConfig({

@@ -36,7 +36,16 @@
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- The in-app updater's PackageInstaller answers (SvUpdatePlugin). Only our own PendingIntent reaches it. -->
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false" />
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Store, account, friend and update notifications (Android 13+ asks first; SvNotifyPlugin). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The in-app updater installs new versions from SexyVal's GitHub releases; Android asks the user to allow it. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

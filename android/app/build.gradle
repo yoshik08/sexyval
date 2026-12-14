@@ -5,6 +5,27 @@ def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayout
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 
+// The Android version lives in android/version.properties, the one place to bump it. versionCode is derived from
+// versionName so it always rises: Android refuses to install an older versionCode over a newer one.
+def versionProps = new Properties()
+rootProject.file('version.properties').withInputStream { versionProps.load(it) }
+def appVersionName = versionProps.getProperty('versionName', '').trim()
+def versionParts = appVersionName.tokenize('.')
+if (versionParts.size() != 3 || !versionParts.every { it ==~ /\d{1,2}/ }) {
+    throw new GradleException("android/version.properties: versionName must look like 1.2.3 (each part 0-99), not '${appVersionName}'")
+}
+def appVersionCode = versionParts[0].toInteger() * 10000 + versionParts[1].toInteger() * 100 + versionParts[2].toInteger()
+
+// Release signing. The key never sits in the repo: the release workflow writes it from repository secrets and
+// passes these environment variables; on a PC, android/keystore.properties (gitignored) can hold the same four
+// values (storeFile, storePassword, keyAlias, keyPassword). Without them the release APK is left unsigned, which
+// Android won't install, so nothing unsigned can be released by accident (the workflow checks the signature).
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signingValue = { String env, String key -> System.getenv(env) ?: keystoreProps.getProperty(key) }
+def releaseStoreFile = signingValue('SEXYVAL_KEYSTORE', 'storeFile')
+
 android {
     namespace = "xyz.yoshik.sexyval"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -13,9 +34,23 @@ android {
         // Android 8.0, like the Store widget (owner default, docs/android-port.md B12 Q4).
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Versioning is still open (B12 Q10); the prototype stays at 0.x.
-        versionCode 8
-        versionName "0.3.3"
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+    signingConfigs {
+        if (releaseStoreFile) {
+            release {
+                storeFile rootProject.file(releaseStoreFile)
+                storePassword signingValue('SEXYVAL_KEYSTORE_PASSWORD', 'storePassword')
+                keyAlias signingValue('SEXYVAL_KEY_ALIAS', 'keyAlias')
+                keyPassword signingValue('SEXYVAL_KEY_PASSWORD', 'keyPassword')
+            }
+        }
+    }
+    // The APK is published on GitHub, not Google Play: leave out the dependency report that only Google can read.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     androidResources {
         // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -28,8 +63,10 @@ android {
             versionNameSuffix "-debug"
         }
         release {
+            // R8 shrinks and optimises the Kotlin side; Capacitor's own rules keep its plugins (found by reflection).
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseStoreFile) signingConfig signingConfigs.release
         }
     }
     compileOptions {

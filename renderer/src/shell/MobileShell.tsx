@@ -24,10 +24,12 @@ import { AppBar, BarButton } from '../components/mobile/AppBar';
 import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
 import { AccountSection } from '../screens/mobile/More';
+import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
 import { ScrollContext } from './scroll';
 
 type Tab = 'live' | 'shop' | 'collection' | 'loadout' | 'more';
+type ShopTab = 'daily' | 'bundles' | 'night';
 
 // Owner decision D1: the desktop sidebar's first two groups, in order, then More.
 const TABS: NavItem<Tab>[] = [
@@ -75,6 +77,7 @@ export function MobileShell() {
   const [profileQuery, setProfileQuery] = useState<string | undefined>(undefined);
   const [profileTab, setProfileTab] = useState<'history' | 'lifetime' | undefined>(undefined);
   const [mmrQuery, setMmrQuery] = useState<string | undefined>(undefined);
+  const [shopTab, setShopTab] = useState<ShopTab>('daily');
   const settings = useSettings();
   const playerNav = useStore(playerNavStore);
   const scroller = useRef<HTMLDivElement>(null);
@@ -130,6 +133,17 @@ export function MobileShell() {
     push(playerNav.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerNav?.n]);
+
+  // A tapped notification opens the screen it is about (desktop nav strings, App.tsx onNav): a tab, or a More
+  // screen pushed above the tabs. "shop:night" also picks the Store's sub-tab.
+  const navTo = useRef<(v: string) => void>(() => undefined);
+  navTo.current = (v: string) => {
+    const [main, sub] = v.split(':') as [string, string | undefined];
+    if (main === 'shop') setShopTab(sub === 'night' || sub === 'bundles' ? sub : 'daily');
+    if ((TABS as { id: string }[]).some((t) => t.id === main)) go(main as Tab);
+    else if (main in TITLE) push(main as View, sub);
+  };
+  useEffect(() => api.onNav((v) => navTo.current(v)), []);
 
   // Back order (C3): open layers (the sheet) first, then a pushed screen, then the start tab, then out of the app.
   useEffect(
@@ -187,7 +201,7 @@ export function MobileShell() {
       case 'live':
         return <LiveScreen state={state} onLoadout={toLoadout} />;
       case 'shop':
-        return <ShopScreen initialTab="daily" connected={connected} myPuuid={state.conn.puuid} />;
+        return <ShopScreen initialTab={shopTab} connected={connected} myPuuid={state.conn.puuid} />;
       case 'collection':
         return <CollectionScreen />;
       case 'loadout':
@@ -233,6 +247,7 @@ export function MobileShell() {
       </div>
       {!pushed && tab === 'shop' && state.conn.status === 'error' && <AccountBar state={state} />}
       <NavBar items={TABS} value={tab} onChange={go} />
+      <NotifyPrompt enabled={settings?.notifications ?? false} />
       <SkinDetail />
       <Toasts className={TOASTS} />
     </ScrollContext.Provider>

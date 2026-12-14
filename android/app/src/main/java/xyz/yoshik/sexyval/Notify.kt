@@ -1,0 +1,86 @@
+package xyz.yoshik.sexyval
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * SexyVal's notifications (docs/android-design.md C8): one channel per kind so each can be turned off in Android's
+ * settings, the wordmark glyph as the small icon, and a tap that opens the screen the notification is about
+ * (a desktop `nav` string, handed to the web app by SvNotifyPlugin).
+ */
+object Notify {
+    const val EXTRA_NAV = "xyz.yoshik.sexyval.NAV"
+
+    /** Ids never change: Android keeps the user's per-channel choices by id. Only kinds the app sends today. */
+    private class Channel(val id: String, val name: String, val description: String, val importance: Int)
+
+    private val CHANNELS = listOf(
+        Channel("store", "Store & watchlist", "A skin on your watchlist is in your store, or a new bundle is out", NotificationManager.IMPORTANCE_DEFAULT),
+        Channel("friends", "Friends", "A friend you watch comes online or starts a match", NotificationManager.IMPORTANCE_DEFAULT),
+        Channel("updates", "Updates", "A new version of SexyVal is ready to install", NotificationManager.IMPORTANCE_LOW),
+    )
+
+    fun channelKnown(id: String?): Boolean = CHANNELS.any { it.id == id }
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        for (c in CHANNELS) {
+            nm.createNotificationChannel(NotificationChannel(c.id, c.name, c.importance).apply { description = c.description })
+        }
+    }
+
+    /** Android 13+ asks for the permission; older versions only have the app-wide switch in settings. */
+    fun allowed(context: Context): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Posts (or replaces, with the same `tag`) a notification. Returns false when notifications are off. `nav` is
+     * one of the app's own destinations (NotifyRules.navAllowed); anything else just opens the app.
+     */
+    @SuppressLint("MissingPermission") // allowed() checks POST_NOTIFICATIONS first; a late revoke is caught below
+    fun post(context: Context, channel: String, title: String, body: String, nav: String?, tag: String?): Boolean {
+        if (!allowed(context) || !channelKnown(channel)) return false
+        createChannels(context)
+        val key = tag ?: "$channel:$title"
+        val id = key.hashCode()
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (nav != null && NotifyRules.navAllowed(nav)) open.putExtra(EXTRA_NAV, nav)
+        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_sexyval)
+            .setColor(0xFFF5F5F7.toInt())
+            .setContentTitle(title.take(120))
+            .setContentText(body.take(400))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(1000)))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        return try {
+            NotificationManagerCompat.from(context).notify(key, 1, n)
+            true
+        } catch (_: SecurityException) {
+            false // the permission was revoked between the check and the post
+        }
+    }
+}
+
+/** Pure rules for notifications, free of Android types (JVM unit tests). */
+object NotifyRules {
+    /** The desktop's nav strings (App.tsx onNav): a view, optionally ":" and a tab or a PUUID. */
+    fun navAllowed(nav: String?): Boolean = nav != null && nav.length <= 80 && Regex("^[a-z]{2,16}(:[A-Za-z0-9-]{1,64})?$").matches(nav)
+}

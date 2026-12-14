@@ -1,0 +1,133 @@
+name: Android
+
+# Checks every change that can affect the Android app: lint, typecheck and tests, the debug and release APKs (the
+# release one minified by R8 and signed with a throwaway CI key, never the release key), the Kotlin unit tests, and a
+# smoke test of both APKs on an emulator. Publishing is the Release workflow's job.
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'mobile/**'
+      - 'core/**'
+      - 'shared/**'
+      - 'renderer/**'
+      - 'tests/**'
+      - 'scripts/android-*.mjs'
+      - 'scripts/gradle.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'vite.mobile.config.ts'
+      - 'tailwind.config.cjs'
+      - 'tsconfig*.json'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'mobile/**'
+      - 'core/**'
+      - 'shared/**'
+      - 'renderer/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Capacitor 9's CLI needs Node 24+ (docs/android-port.md B13).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      # Two desktop tests only run on Windows (WARP's where.exe lookup, Stretch's read-only ini files); the Release
+      # workflow runs the whole suite there.
+      - name: Tests
+        run: npx vitest run --exclude tests/warp.test.ts --exclude tests/stretchService.test.ts
+
+      - name: Web build and Capacitor sync
+        run: npm run android:sync
+
+      - name: Throwaway signing key (CI only; the Release workflow signs with the real key)
+        run: |
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 3650 \
+            -storepass ci-only-key -keypass ci-only-key -dname "CN=SexyVal CI build, O=Not for release"
+
+      - name: Kotlin tests, debug and release APKs
+        env:
+          SEXYVAL_KEYSTORE: ${{ runner.temp }}/ci.jks
+          SEXYVAL_KEYSTORE_PASSWORD: ci-only-key
+          SEXYVAL_KEY_ALIAS: ci
+          SEXYVAL_KEY_PASSWORD: ci-only-key
+        run: node scripts/gradle.mjs --no-daemon testDebugUnitTest assembleDebug assembleRelease
+
+      - name: What was built
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ls -l android/app/build/outputs/apk/*/*.apk
+          for apk in android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/release/app-release.apk; do
+            "$bt/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"
+            "$bt/apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256)"
+          done
+
+      # Ubuntu runners have /dev/kvm; this lets the emulator use it.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on an emulator (release and debug APKs)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            node scripts/android-smoke.mjs android/app/build/outputs/apk/release/app-release.apk xyz.yoshik.sexyval smoke/release
+            node scripts/android-smoke.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/debug
+
+      # The debug APK (installs beside the real app as "SexyVal debug"), R8's mapping for reading release stack
+      # traces, test reports and the smoke test's screenshots. The CI-signed release APK is left out on purpose:
+      # installed, it would block updates from the real releases (different key).
+      - name: Keep the debug APK, R8 mapping, reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sexyval-android-${{ github.sha }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/mapping/release/mapping.txt
+            android/app/build/reports/tests/
+            smoke/
+          retention-days: 14
+          if-no-files-found: ignore

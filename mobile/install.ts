@@ -13,9 +13,12 @@ import { setMediaBase } from '../renderer/src/lib/media';
  *    the native side refuses plain HTTP and local hosts in a release build.
  *  - `sv:dev:demo` = "1", or a desktop browser (`npm run mobile:dev`): the canned demo Store (mobile/mock/).
  *  - `sv:dev:ua` = "chrome": Riot's sign-in page gets Chrome's user agent without the WebView marker (S1 fallback).
- * The switches are set from Chrome's remote DevTools; nothing in the UI changes them.
+ * The switches are set from Chrome's remote DevTools; nothing in the UI changes them. A release APK ignores them all
+ * (Capacitor sets DEBUG from the APK's debuggable flag), so it only ever talks to Riot.
  */
+const devBuild = !Capacitor.isNativePlatform() || (window as { Capacitor?: { DEBUG?: boolean } }).Capacitor?.DEBUG === true;
 function dev(key: string): string | null {
+  if (!devBuild) return null;
   try {
     return localStorage.getItem(key);
   } catch {
@@ -24,7 +27,7 @@ function dev(key: string): string | null {
 }
 
 // A desktop browser runs the full app only against the mock server (`?mock=http://127.0.0.1:5199`); else the demo.
-const urlMock = new URLSearchParams(location.search).get('mock');
+const urlMock = devBuild ? new URLSearchParams(location.search).get('mock') : null;
 const mockServer = urlMock ?? dev('sv:dev:mock');
 const demo = dev('sv:dev:demo') === '1' || (!Capacitor.isNativePlatform() && !mockServer);
 window.sexyval = demo
