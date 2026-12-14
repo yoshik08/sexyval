@@ -78,6 +78,9 @@ if (!shop) {
   r.fail(`the Store never loaded from the mock\nconnection: ${state}\nscreen: ${text}`);
 }
 r.pass(`signed in to the mock; the app's Store has ${shop.n} daily offers`);
+// The widget doesn't need the Store on screen: the light More tab keeps the emulator's graphics out of the way.
+const more = await waitFor('More', 15_000);
+if (more) tap(more);
 const fed = await page.evaluate('JSON.stringify(window.__svWidget || null)').catch(() => 'n/a');
 console.log(`(web stand-in, unused on a device: ${fed})`);
 page.close();

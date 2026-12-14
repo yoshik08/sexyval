@@ -152,7 +152,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          # Rendered inside the guest: with host-side software GL the emulator itself was lost twice, both times while
+          # the signed-in Store was on screen.
+          emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot
           ram-size: 4096M
           script: node scripts/android-widget-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/widget
 
