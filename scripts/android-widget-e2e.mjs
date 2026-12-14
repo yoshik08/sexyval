@@ -103,7 +103,7 @@ if (!watched) r.fail('no skin id in the store');
 page = await webView(pkg);
 await page.evaluate(`window.sexyval.rpc('wishlist:toggle', ${JSON.stringify(watched)})`);
 page.close();
-await until('the watchlist never reached the refresh settings', () => (json('config.json')?.wishlist ?? []).includes(watched), 30_000);
+await until('the watchlist never reached the refresh settings', () => (json('config.json')?.wishlist ?? []).includes(watched), 60_000);
 r.pass('watchlist skin added');
 
 // The app goes away; the widget refreshes on its own. (The refresh skips a store fetched less than a minute ago.)

@@ -26,8 +26,7 @@ class SvWidgetPlugin : Plugin() {
                 // The app's copy wins (it is the freshest), keeping what the refresh already notified about.
                 val prev = WidgetData.store(context)?.takeIf { it.puuid == incoming.puuid }
                 WidgetData.saveStore(context, incoming.copy(source = "app", notifiedFor = prev?.notifiedFor))
-                StoreWidget.renderAll(context, fetchImages = true)
-                StoreScheduler.sync(context)
+                redraw()
                 call.resolve()
             } catch (e: Exception) {
                 Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
@@ -62,8 +61,7 @@ class SvWidgetPlugin : Plugin() {
                 val after = WidgetData.config(context) ?: return@execute call.reject("Unreadable settings", "bad_request")
                 // Another account now: its store is not the one on screen.
                 if (before != null && before.puuid != after.puuid) WidgetData.delete(context, "store.json")
-                StoreWidget.renderAll(context, fetchImages = true)
-                StoreScheduler.sync(context)
+                redraw()
                 call.resolve()
             } catch (e: Exception) {
                 Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
@@ -80,6 +78,16 @@ class SvWidgetPlugin : Plugin() {
             StoreWidget.renderAll(context, fetchImages = false)
             call.resolve()
         }
+    }
+
+    /**
+     * A quick redraw from the picture cache, then a background job fetches missing pictures and redraws again: the
+     * plugin's own thread never waits on the network, so the next update from the app is never held up.
+     */
+    private fun redraw() {
+        StoreWidget.renderAll(context, fetchImages = false)
+        StoreScheduler.renderSoon(context)
+        StoreScheduler.sync(context)
     }
 
     override fun handleOnDestroy() {

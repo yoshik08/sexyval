@@ -89,14 +89,14 @@ object StoreWidget {
         val cfg = WidgetData.config(context)
         val store = WidgetData.store(context)?.takeIf { cfg != null && it.puuid == cfg.puuid }
         if (store?.source == "refresh" && store.fetchedAt > refreshing) refreshing = 0
-        val media = SvMedia(context.cacheDir)
+        val media = Pictures(SvMedia(context.cacheDir), fetchImages)
         for (id in ids) {
             val o = manager.getAppWidgetOptions(id)
             // The smallest size the launcher reports is the portrait one: draw for it so nothing is cut off.
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).takeIf { it > 0 } ?: 250
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180).takeIf { it > 0 } ?: 180
             val views = RemoteViews(context.packageName, R.layout.widget_store)
-            views.setImageViewBitmap(R.id.widget_content, draw(context, cfg, store, w, h, media, fetchImages))
+            views.setImageViewBitmap(R.id.widget_content, draw(context, cfg, store, w, h, media))
             views.setContentDescription(R.id.widget_content, describe(cfg, store))
             views.setOnClickPendingIntent(R.id.widget_root, openStore(context))
             views.setOnClickPendingIntent(R.id.widget_refresh, refresh(context))
@@ -140,7 +140,7 @@ object StoreWidget {
         return face
     }
 
-    fun draw(context: Context, cfg: WidgetData.Config?, store: WidgetData.Store?, widthDp: Int, heightDp: Int, media: SvMedia, fetchImages: Boolean): Bitmap {
+    fun draw(context: Context, cfg: WidgetData.Config?, store: WidgetData.Store?, widthDp: Int, heightDp: Int, media: Pictures): Bitmap {
         val dm = context.resources.displayMetrics
         // Big enough to be sharp, small enough for RemoteViews' bitmap budget.
         val density = min(dm.density, 900f / maxOf(widthDp, heightDp, 1))
@@ -186,7 +186,7 @@ object StoreWidget {
             c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(cx, cy, r, Color.argb(if (stale) 40 else 92, Color.red(glow), Color.green(glow), Color.blue(glow)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
             })
-            picture(item, media, fetchImages, (cw * 0.86f).roundToInt(), ((imageBottom - y) * 0.78f).roundToInt())?.let { art ->
+            media.picture(item, (cw * 0.86f).roundToInt(), ((imageBottom - y) * 0.78f).roundToInt())?.let { art ->
                 val scale = min(cw * 0.86f / art.width, (imageBottom - y) * 0.78f / art.height)
                 val dw = art.width * scale
                 val dh = art.height * scale
@@ -223,11 +223,23 @@ object StoreWidget {
         return bmp
     }
 
-    /** The first picture that loads and isn't Riot's grey X (rule 10), scaled near the size it's drawn at. */
-    private fun picture(item: WidgetData.Item, media: SvMedia, fetch: Boolean, maxW: Int, maxH: Int): Bitmap? {
+    /**
+     * Pictures for one redraw: each URL is downloaded at most once per pass (a slow host costs one timeout, not one per
+     * size), and only when the pass may download at all (never on the main thread).
+     */
+    class Pictures(private val media: SvMedia, private val download: Boolean) {
+        private val tried = HashSet<String>()
+
+        fun bytes(url: String): ByteArray? = media.imageBytes(url, download && tried.add(url))
+
+        /** The first picture that loads and isn't Riot's grey X (rule 10), scaled near the size it's drawn at. */
+        fun picture(item: WidgetData.Item, maxW: Int, maxH: Int): Bitmap? = StoreWidget.picture(item, this, maxW, maxH)
+    }
+
+    private fun picture(item: WidgetData.Item, media: Pictures, maxW: Int, maxH: Int): Bitmap? {
         for (ref in item.images) {
             val url = WidgetRules.remoteImage(ref) ?: continue
-            val bytes = media.imageBytes(url, fetch) ?: continue
+            val bytes = media.bytes(url) ?: continue
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
@@ -242,9 +254,9 @@ object StoreWidget {
         try {
             val cfg = WidgetData.config(context)
             val store = WidgetData.store(context)?.takeIf { cfg != null && it.puuid == cfg.puuid }
-            val media = SvMedia(context.cacheDir)
+            val media = Pictures(SvMedia(context.cacheDir), fetchImages)
             for ((name, size) in listOf("4x2" to (320 to 170), "2x2" to (160 to 160), "4x1" to (320 to 80))) {
-                val bmp = draw(context, cfg, store, size.first, size.second, media, fetchImages)
+                val bmp = draw(context, cfg, store, size.first, size.second, media)
                 FileOutputStream(File(context.cacheDir, "widget-$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
             }
