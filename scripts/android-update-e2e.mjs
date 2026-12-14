@@ -5,7 +5,7 @@
 // download was cleaned up. On the way it checks Android's notification permission as the app sees it and that the
 // "update ready" notification is really posted (SvNotifyPlugin, the updates channel).
 // Usage: node scripts/android-update-e2e.mjs <old.apk> <new.apk> <newVersionName> <package> [outDir]
-import { adb, alive, crashes, diagnostics, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
+import { adb, alive, crashes, diagnostics, launch, reporter, sleep, start, tap, uninstallAll, waitFor, webView } from './android-device.mjs';
 import { serveFeed } from './android-update-feed.mjs';
 
 const [oldApk, newApk, newVersion, pkg, outDir = 'smoke/update'] = process.argv.slice(2);
@@ -25,11 +25,7 @@ const cached = () => {
 };
 
 const feed = await serveFeed({ apk: newApk, version: newVersion, port: PORT, host: '10.0.2.2' });
-try {
-  adb('uninstall', pkg);
-} catch {
-  /* not installed */
-}
+uninstallAll();
 adb('logcat', '-b', 'all', '-c');
 adb('install', oldApk);
 const before = installedVersion();
@@ -39,7 +35,7 @@ r.pass(`installed ${before}`);
 adb('shell', 'appops', 'set', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow');
 await sleep(3000);
 
-launch(pkg);
+await start(pkg);
 if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the app did not reach the sign-in screen');
 let page = await webView(pkg);
 await page.evaluate(`localStorage.setItem('sv:dev:updateFeed', 'http://10.0.2.2:${PORT}/latest-android.json'); location.reload(); true`);
@@ -105,7 +101,7 @@ r.pass(`Android installed ${after} over ${before}`);
 // let it settle before starting the app again.
 await sleep(8000);
 
-launch(pkg);
+await start(pkg);
 if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the updated app did not start');
 await sleep(5000);
 r.shot('2-updated-app');

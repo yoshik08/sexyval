@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { adb, adbBytes, alive, crashes, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
+import { adb, adbBytes, alive, crashes, reporter, sleep, start, tap, uninstallAll, waitFor, webView } from './android-device.mjs';
 
 const [apk, pkg, outDir = 'smoke/widget'] = process.argv.slice(2);
 if (!apk || !pkg) {
@@ -50,15 +50,11 @@ async function until(what, test, ms) {
   r.fail(what);
 }
 
-try {
-  adb('uninstall', pkg);
-} catch {
-  /* not installed */
-}
+uninstallAll();
 adb('logcat', '-b', 'all', '-c');
 adb('install', apk);
 adb('shell', 'pm', 'grant', pkg, 'android.permission.POST_NOTIFICATIONS');
-launch(pkg);
+await start(pkg);
 if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('no sign-in screen');
 
 // The debug build talks to the PC's mock server instead of Riot (mobile/install.ts sv:dev:mock).

@@ -143,6 +143,44 @@ export function crashes(pkg) {
     .join('\n');
 }
 
+/** The package whose activity is in front, if any. */
+export function foreground() {
+  try {
+    const out = adb('shell', 'dumpsys', 'activity', 'activities');
+    return /(?:topResumedActivity|mResumedActivity)[^\n]*?\s([\w.]+)\/[\w.$]+/.exec(out)?.[1] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A clean slate for an end-to-end check: both SexyVal apps (release and debug) uninstalled, so neither's screen can
+ * stand in for the other's.
+ */
+export function uninstallAll() {
+  for (const p of ['xyz.yoshik.sexyval', 'xyz.yoshik.sexyval.debug']) {
+    try {
+      adb('uninstall', p);
+    } catch {
+      /* not installed */
+    }
+  }
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+}
+
+/** Starts the app and waits until it is the one in front (once more if Android stopped it meanwhile). */
+export async function start(pkg) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const total = launch(pkg);
+    for (let i = 0; i < 20; i++) {
+      if (foreground() === pkg && alive(pkg)) return total;
+      await sleep(1000);
+    }
+    console.log(`${pkg} isn't in front after starting it (front: ${foreground() || 'nothing'}); starting it again.`);
+  }
+  throw new Error(`${pkg} never came to the front\n${diagnostics(pkg)}`);
+}
+
 export function launch(pkg) {
   const out = adb('shell', 'am', 'start', '-W', '-n', `${pkg}/xyz.yoshik.sexyval.MainActivity`);
   const total = /TotalTime:\s*(\d+)/.exec(out)?.[1];
