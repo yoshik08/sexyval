@@ -128,7 +128,7 @@ jobs:
           done
           ls -l "$image"
 
-      - name: On an emulator, smoke test both APKs, update the debug app in-app, and check the Store widget
+      - name: On an emulator, smoke test both APKs, then update the debug app in-app
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -137,11 +137,24 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          ram-size: 4096M
           script: |
             node scripts/android-smoke.mjs android/app/build/outputs/apk/release/app-release.apk xyz.yoshik.sexyval smoke/release
             node scripts/android-smoke.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/debug
             node scripts/android-update-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk update-test/app-debug-9.9.9.apk 9.9.9 xyz.yoshik.sexyval.debug smoke/update
-            node scripts/android-widget-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/widget
+
+      # A fresh emulator for the widget: one long-running emulator was lost midway twice.
+      - name: On a fresh emulator, the Store widget and its refresh with the app closed (mock server)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          ram-size: 4096M
+          script: node scripts/android-widget-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/widget
 
       # main only: the same release APK unsigned, for signing outside CI while the key isn't in repository secrets
       # (docs/TECHNICAL.md#android-release). Built after the emulator checks, which use the CI-signed copy.
