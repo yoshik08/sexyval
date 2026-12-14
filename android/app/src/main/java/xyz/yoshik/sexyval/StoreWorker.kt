@@ -37,7 +37,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
         val cfg = WidgetData.config(ctx)
         val now = System.currentTimeMillis()
         val saved = WidgetData.store(ctx)?.takeIf { cfg != null && it.puuid == cfg.puuid }
-        if (cfg == null || renderOnly) return done(ctx, saved?.endsAt)
+        if (cfg == null || renderOnly) return done(ctx, saved?.endsAt, refreshed = !renderOnly)
         val current = saved != null && !saved.signInNeeded && (saved.endsAt ?: 0) > now + 60_000
         val justFetched = saved != null && now - saved.fetchedAt < 60_000
         if ((current && !force) || justFetched) return done(ctx, saved?.endsAt)
@@ -73,8 +73,9 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
         }
     }
 
-    private fun done(ctx: Context, endsAt: Long?): Result {
-        StoreWidget.refreshing = 0 // this run was the refresh the button asked for, whatever it found
+    private fun done(ctx: Context, endsAt: Long?, refreshed: Boolean = true): Result {
+        // A refresh ends the "Updating…" note whatever it found; a redraw for missing pictures doesn't.
+        if (refreshed) StoreWidget.refreshing = 0
         StoreWidget.renderAll(ctx, fetchImages = true)
         StoreScheduler.scheduleReset(ctx, endsAt)
         return Result.success()
