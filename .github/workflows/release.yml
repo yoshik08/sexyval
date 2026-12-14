@@ -153,23 +153,17 @@ jobs:
           echo "::warning::Android ${{ steps.v.outputs.name }} is already released, so this release carries the same APK. Bump android/version.properties to ship Android changes."
 
       - uses: actions/setup-java@v4
-        if: steps.v.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
-        if: steps.v.outputs.build == 'true'
-
-      - if: steps.v.outputs.build == 'true'
-        run: npm ci
-
-      - name: Web build and Capacitor sync
-        if: steps.v.outputs.build == 'true'
-        run: npm run android:sync
-
-      # The key never sits in the repo: repository secrets hold it (docs/TECHNICAL.md#android-release).
+      # Where the signature comes from. The key never sits in the repo. Either repository secrets hold it and CI signs
+      # (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), or it is signed outside CI: the Android
+      # workflow puts every main commit's unsigned release APK on the android-unsigned branch, and the signed copy of
+      # this exact commit goes on android-signed (docs/TECHNICAL.md#android-release). Both must match the key pinned in
+      # android/release-signer.sha256.
       - name: Release signing key
+        id: key
         if: steps.v.outputs.build == 'true'
         shell: bash
         env:
@@ -178,14 +172,26 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            echo "::error::The Android signing key isn't set up. Add the ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS repository secrets (docs/TECHNICAL.md#android-release), or run the release with \"Build and attach the Android app\" unticked."
-            exit 1
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "mode=ci" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=external" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signing key in repository secrets: using the APK signed outside CI (android-signed branch)."
           fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.key.outputs.mode == 'ci'
+
+      - if: steps.key.outputs.mode == 'ci'
+        run: npm ci
+
+      - name: Web build and Capacitor sync
+        if: steps.key.outputs.mode == 'ci'
+        run: npm run android:sync
 
       - name: Kotlin tests and the release APK
-        if: steps.v.outputs.build == 'true'
+        if: steps.key.outputs.mode == 'ci'
         env:
           SEXYVAL_KEYSTORE: ${{ runner.temp }}/release.jks
           SEXYVAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -194,6 +200,24 @@ jobs:
           SEXYVAL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: node scripts/gradle.mjs --no-daemon testReleaseUnitTest assembleRelease
 
+      - name: The APK signed outside CI
+        if: steps.key.outputs.mode == 'external'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git fetch -q --depth 1 origin android-signed; then
+            echo "::error::There's no signing key in repository secrets and no android-signed branch. Add the secrets, or sign this commit's APK from the android-unsigned branch and push it to android-signed (docs/TECHNICAL.md#android-release)."
+            exit 1
+          fi
+          # Only the build of the very commit being released.
+          src=$(git cat-file blob FETCH_HEAD:source-commit | tr -d '[:space:]')
+          if [ "$src" != "$GITHUB_SHA" ]; then
+            echo "::error::android-signed holds the APK of $src, not of $GITHUB_SHA (this release). Sign this commit's build from android-unsigned."
+            exit 1
+          fi
+          mkdir -p signed
+          git cat-file blob FETCH_HEAD:SexyVal-Android.apk > signed/app-release.apk
+
       - name: Check the APK, then name it for the release
         if: steps.v.outputs.build == 'true'
         shell: bash
@@ -201,18 +225,24 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
           NAME: ${{ steps.v.outputs.name }}
           CODE: ${{ steps.v.outputs.code }}
+          APK: ${{ steps.key.outputs.mode == 'ci' && 'android/app/build/outputs/apk/release/app-release.apk' || 'signed/app-release.apk' }}
         run: |
           set -euo pipefail
           rm -f "$RUNNER_TEMP/release.jks"
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk=android/app/build/outputs/apk/release/app-release.apk
-          badging=$("$bt/aapt2" dump badging "$apk")
+          badging=$("$bt/aapt2" dump badging "$APK")
           echo "$badging" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"
           if ! echo "$badging" | grep -q "^package: name='xyz.yoshik.sexyval' versionCode='$CODE' versionName='$NAME'"; then
             echo "::error::The APK isn't xyz.yoshik.sexyval $NAME ($CODE)."
             exit 1
           fi
-          certs=$("$bt/apksigner" verify --print-certs "$apk")
+          if echo "$badging" | grep -q "application-debuggable"; then
+            echo "::error::The APK is a debuggable build."
+            exit 1
+          fi
+          # Android 11+ refuses an APK whose uncompressed files (resources.arsc) aren't 4-byte aligned.
+          "$bt/zipalign" -c 4 "$APK"
+          certs=$("$bt/apksigner" verify --min-sdk-version 26 --print-certs "$APK")
           echo "$certs" | grep -E "certificate (DN|SHA-256)"
           if echo "$certs" | grep -q "CN=Android Debug"; then
             echo "::error::The APK is signed with a debug key."
@@ -224,15 +254,51 @@ jobs:
             echo "::error::Couldn't read the APK's signing certificate."
             exit 1
           fi
-          # Android refuses an update signed with another key: a changed secret would strand every installed copy.
+          # Android refuses an update signed with another key: a different key would strand every installed copy.
+          pinned=$(tr -d '[:space:]' < android/release-signer.sha256)
+          if [ "$signer" != "$pinned" ]; then
+            echo "::error::The APK is signed with $signer, not SexyVal's release key ($pinned, android/release-signer.sha256)."
+            exit 1
+          fi
           prev_signer=$(node -p "require(process.argv[1]).signerSha256 || ''" "$RUNNER_TEMP/prev.json")
           if [ -n "$prev_signer" ] && [ "$prev_signer" != "$signer" ]; then
-            echo "::error::This APK is signed with a different key than the released app ($prev_signer). Installed copies couldn't update. Restore the original ANDROID_KEYSTORE_B64 secret."
+            echo "::error::This APK is signed with a different key than the released app ($prev_signer). Installed copies couldn't update."
             exit 1
           fi
           mkdir -p out
-          cp "$apk" out/SexyVal-Android.apk
+          cp "$APK" out/SexyVal-Android.apk
           node scripts/android-release-manifest.mjs out/SexyVal-Android.apk "$TAG" out/latest-android.json "$signer"
+
+      # The exact file being published, on an Android 14 emulator: installs, renders the sign-in screen, opens Riot's
+      # page natively, Back, no crash (scripts/android-smoke.mjs).
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator system image
+        run: |
+          image="$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+          for i in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-34;google_apis;x86_64" > /dev/null || true
+            [ -f "$image/system.img" ] && break
+            echo "System image missing after try $i; retrying"
+            rm -rf "$image"
+            sleep 15
+          done
+          ls -l "$image"
+
+      - name: Smoke test the APK being released
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node scripts/android-smoke.mjs out/SexyVal-Android.apk xyz.yoshik.sexyval smoke
 
       - uses: actions/upload-artifact@v4
         with:
@@ -240,9 +306,10 @@ jobs:
           path: out/
           if-no-files-found: error
 
-      # For reading stack traces from the minified release build.
+      # For reading stack traces from the minified release build (CI-signed builds; an APK signed outside CI keeps its
+      # mapping on the Android workflow's run for that commit).
       - uses: actions/upload-artifact@v4
-        if: steps.v.outputs.build == 'true'
+        if: steps.key.outputs.mode == 'ci'
         with:
           name: android-r8-mapping
           path: android/app/build/outputs/mapping/release/mapping.txt

@@ -138,6 +138,25 @@ jobs:
             node scripts/android-smoke.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/debug
             node scripts/android-update-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk update-test/app-debug-9.9.9.apk 9.9.9 xyz.yoshik.sexyval.debug smoke/update
 
+      # main only: the same release APK unsigned, for signing outside CI while the key isn't in repository secrets
+      # (docs/TECHNICAL.md#android-release). Built after the emulator checks, which use the CI-signed copy.
+      - name: Unsigned release APK (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          node scripts/gradle.mjs --no-daemon assembleRelease
+          mkdir -p unsigned
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk unsigned/SexyVal-Android-unsigned.apk
+          printf '%s\n' "$GITHUB_SHA" > unsigned/source-commit
+          node -e "import('./scripts/android-release-manifest.mjs').then((m) => { const v = m.androidVersionName(); console.log(JSON.stringify({ commit: process.env.GITHUB_SHA, versionName: v, versionCode: m.versionCode(v) })); })" > unsigned/build.json
+          cat unsigned/build.json
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: android-unsigned
+          path: unsigned/
+          retention-days: 30
+
       # The debug APK (installs beside the real app as "SexyVal debug"), R8's mapping for reading release stack
       # traces, test reports and the smoke test's screenshots. The CI-signed release APK is left out on purpose:
       # installed, it would block updates from the real releases (different key).
@@ -153,3 +172,31 @@ jobs:
             smoke/
           retention-days: 14
           if-no-files-found: ignore
+
+  # main only: puts the unsigned release APK on the android-unsigned branch (one commit, replaced every time), where
+  # it can be fetched and signed outside CI. Its own job so only this step can write to the repository.
+  publish-unsigned:
+    needs: android
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Put it on the android-unsigned branch
+        run: |
+          set -euo pipefail
+          git checkout -q --orphan android-unsigned
+          git rm -rq --cached .
+          git clean -fdxq
+          cp "$RUNNER_TEMP"/unsigned/* .
+          git add SexyVal-Android-unsigned.apk source-commit build.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Unsigned release APK of $GITHUB_SHA"
+          git push -q -f origin HEAD:refs/heads/android-unsigned
+          echo "android-unsigned now holds the unsigned release APK of $GITHUB_SHA"

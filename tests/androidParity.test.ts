@@ -63,6 +63,10 @@ describe('Android updater and notifications match the TypeScript side', () => {
     expect(ids).toEqual([...NOTIFY_CHANNELS]);
   });
 
+  it('pins the release signing certificate (android/release-signer.sha256, checked by the Release workflow)', () => {
+    expect(read('../android/release-signer.sha256').trim()).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it('derives versionCode from versionName the same way everywhere', async () => {
     const { androidVersionCode } = await import('../shared/androidUpdate');
     const gradle = read('../android/app/build.gradle');
