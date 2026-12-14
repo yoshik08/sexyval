@@ -68,7 +68,8 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     if (widget) {
       if (event === 'shop') widget.shop(v as ShopView);
       if (event === 'catalog' || event === 'shop') widget.skinsChanged();
-      if (event === 'state' || event === 'accounts' || event === 'wishlist' || event === 'catalog') widget.sync();
+      // 'shop' too: a watchlist toggle is announced as a store update (ShopService.toggleWish).
+      if (event === 'state' || event === 'accounts' || event === 'wishlist' || event === 'catalog' || event === 'shop') widget.sync();
     }
     const set = listeners.get(event);
     if (!set?.size) return;
