@@ -33,6 +33,16 @@ object UpdateRules {
         return (host == "github.com" && (u.rawPath ?: "").startsWith(RELEASES_PATH) && !(u.rawPath ?: "").contains("..")) || host in ASSET_HOSTS
     }
 
+    /**
+     * Debug builds only (the caller checks the debuggable flag): a test feed on the PC, plain HTTP to the emulator's
+     * host alias or a USB phone's `adb reverse` port (scripts/android-update-feed.mjs; shared/androidUpdate.ts
+     * localTestUrl). The debug network config allows cleartext to exactly these hosts.
+     */
+    fun localTestUrl(url: String?): Boolean {
+        val u = parse(url) ?: return false
+        return u.scheme == "http" && u.host in setOf("10.0.2.2", "127.0.0.1", "localhost") && u.port > 0
+    }
+
     fun validSha256(hex: String?): Boolean = hex != null && Regex("^[0-9a-f]{64}$").matches(hex)
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }

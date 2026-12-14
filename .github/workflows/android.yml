@@ -1,8 +1,9 @@
 name: Android
 
 # Checks every change that can affect the Android app: lint, typecheck and tests, the debug and release APKs (the
-# release one minified by R8 and signed with a throwaway CI key, never the release key), the Kotlin unit tests, and a
-# smoke test of both APKs on an emulator. Publishing is the Release workflow's job.
+# release one minified by R8 and signed with a throwaway CI key, never the release key), the Kotlin unit tests, a
+# smoke test of both APKs on an emulator, and a real in-app update there (debug build, local feed). Publishing is the
+# Release workflow's job.
 on:
   push:
     paths:
@@ -79,6 +80,13 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 3650 \
             -storepass ci-only-key -keypass ci-only-key -dname "CN=SexyVal CI build, O=Not for release"
 
+      # Built first and set aside: the same debug app as 9.9.9, which the update test installs over the real one.
+      - name: A newer debug APK for the update test
+        run: |
+          node scripts/gradle.mjs --no-daemon assembleDebug -PsexyvalVersionName=9.9.9
+          mkdir -p update-test
+          cp android/app/build/outputs/apk/debug/app-debug.apk update-test/app-debug-9.9.9.apk
+
       - name: Kotlin tests, debug and release APKs
         env:
           SEXYVAL_KEYSTORE: ${{ runner.temp }}/ci.jks
@@ -103,7 +111,20 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Smoke test on an emulator (release and debug APKs)
+      # The image download sometimes arrives corrupt ("Error reading Zip content") and sdkmanager still exits 0.
+      - name: Emulator system image
+        run: |
+          image="$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+          for i in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-34;google_apis;x86_64" > /dev/null || true
+            [ -f "$image/system.img" ] && break
+            echo "System image missing after try $i; retrying"
+            rm -rf "$image"
+            sleep 15
+          done
+          ls -l "$image"
+
+      - name: On an emulator, smoke test both APKs, then update the debug app in-app
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -115,6 +136,7 @@ jobs:
           script: |
             node scripts/android-smoke.mjs android/app/build/outputs/apk/release/app-release.apk xyz.yoshik.sexyval smoke/release
             node scripts/android-smoke.mjs android/app/build/outputs/apk/debug/app-debug.apk xyz.yoshik.sexyval.debug smoke/debug
+            node scripts/android-update-e2e.mjs android/app/build/outputs/apk/debug/app-debug.apk update-test/app-debug-9.9.9.apk 9.9.9 xyz.yoshik.sexyval.debug smoke/update
 
       # The debug APK (installs beside the real app as "SexyVal debug"), R8's mapping for reading release stack
       # traces, test reports and the smoke test's screenshots. The CI-signed release APK is left out on purpose:

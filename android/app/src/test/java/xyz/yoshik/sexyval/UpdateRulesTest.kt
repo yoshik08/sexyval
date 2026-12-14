@@ -36,6 +36,17 @@ class UpdateRulesTest {
     }
 
     @Test
+    fun testFeedsAreLocalPlainHttpWithAPort() {
+        assertTrue(UpdateRules.localTestUrl("http://10.0.2.2:5299/latest-android.json"))
+        assertTrue(UpdateRules.localTestUrl("http://127.0.0.1:5299/update.apk"))
+        assertFalse(UpdateRules.localTestUrl("http://10.0.2.2/latest-android.json"))
+        assertFalse(UpdateRules.localTestUrl("https://10.0.2.2:5299/x"))
+        assertFalse(UpdateRules.localTestUrl("http://192.168.1.2:5299/x"))
+        assertFalse(UpdateRules.localTestUrl("http://evil.example:5299/x"))
+        assertFalse(UpdateRules.localTestUrl(null))
+    }
+
+    @Test
     fun checksumsAndSigners() {
         assertTrue(UpdateRules.validSha256("a".repeat(64)))
         assertFalse(UpdateRules.validSha256("A".repeat(64)))

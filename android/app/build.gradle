@@ -9,7 +9,8 @@ def junitVersion = rootProject.ext.junitVersion
 // versionName so it always rises: Android refuses to install an older versionCode over a newer one.
 def versionProps = new Properties()
 rootProject.file('version.properties').withInputStream { versionProps.load(it) }
-def appVersionName = versionProps.getProperty('versionName', '').trim()
+// -PsexyvalVersionName=9.9.9 builds a newer copy for CI's update test (.github/workflows/android.yml); never released.
+def appVersionName = (project.findProperty('sexyvalVersionName') ?: versionProps.getProperty('versionName', '')).toString().trim()
 def versionParts = appVersionName.tokenize('.')
 if (versionParts.size() != 3 || !versionParts.every { it ==~ /\d{1,2}/ }) {
     throw new GradleException("android/version.properties: versionName must look like 1.2.3 (each part 0-99), not '${appVersionName}'")

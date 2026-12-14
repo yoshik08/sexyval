@@ -54,15 +54,29 @@ export function apkUrlAllowed(url: string): boolean {
   );
 }
 
+/**
+ * Debug builds only: an update feed on the PC (scripts/android-update-feed.mjs), the Android twin of desktop's
+ * SEXYVAL_UPDATE_FEED_URL. Plain HTTP to the emulator's host alias or a USB phone's `adb reverse` port; the release
+ * build's native side refuses it (UpdateRules.localTestUrl + the debuggable flag).
+ */
+export function localTestUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' && ['10.0.2.2', '127.0.0.1', 'localhost'].includes(u.hostname) && u.port !== '';
+  } catch {
+    return false;
+  }
+}
+
 /** The manifest, checked field by field; anything off and there is no update (rule 9: parse defensively). */
-export function parseAndroidRelease(raw: unknown): AndroidRelease | null {
+export function parseAndroidRelease(raw: unknown, allowUrl: (url: string) => boolean = apkUrlAllowed): AndroidRelease | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
   const version = typeof o.version === 'string' ? o.version.trim() : '';
   const code = androidVersionCode(version);
   if (code == null || o.versionCode !== code) return null;
   const url = typeof o.url === 'string' ? o.url : '';
-  if (!apkUrlAllowed(url)) return null;
+  if (!allowUrl(url)) return null;
   const size = o.size;
   if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > MAX_APK_BYTES) return null;
   const sha256 = typeof o.sha256 === 'string' ? o.sha256 : '';

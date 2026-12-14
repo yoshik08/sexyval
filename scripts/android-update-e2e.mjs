@@ -1,0 +1,93 @@
+// CI: a real in-app update on an emulator (docs/android-port.md B3 "Updater"). Installs <old.apk> (a debug build),
+// serves <new.apk> from a local feed (scripts/android-update-feed.mjs), points the app at it through the debug-only
+// `sv:dev:updateFeed` switch over the WebView's DevTools socket, then runs the app's own update:* RPCs: check (which
+// downloads in the background), Update now, Android's confirmation, and checks the new version is installed and its
+// download was cleaned up.
+// Usage: node scripts/android-update-e2e.mjs <old.apk> <new.apk> <newVersionName> <package> [outDir]
+import { adb, alive, crashes, launch, reporter, sleep, tap, waitFor, webView } from './android-device.mjs';
+import { serveFeed } from './android-update-feed.mjs';
+
+const [oldApk, newApk, newVersion, pkg, outDir = 'smoke/update'] = process.argv.slice(2);
+if (!oldApk || !newApk || !newVersion || !pkg) {
+  console.error('Usage: node scripts/android-update-e2e.mjs <old.apk> <new.apk> <newVersionName> <package> [outDir]');
+  process.exit(2);
+}
+const r = reporter(outDir, pkg);
+const PORT = 5299;
+const installedVersion = () => /versionName=(\S+)/.exec(adb('shell', 'dumpsys', 'package', pkg))?.[1] ?? '';
+const cached = () => {
+  try {
+    return adb('shell', 'run-as', pkg, 'ls', 'cache/updates').trim();
+  } catch {
+    return '';
+  }
+};
+
+const feed = await serveFeed({ apk: newApk, version: newVersion, port: PORT, host: '10.0.2.2' });
+try {
+  adb('uninstall', pkg);
+} catch {
+  /* not installed */
+}
+adb('logcat', '-b', 'all', '-c');
+adb('install', oldApk);
+const before = installedVersion();
+r.pass(`installed ${before}`);
+// What the user does once when Android asks: allow SexyVal to install apps.
+adb('shell', 'appops', 'set', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow');
+
+launch(pkg);
+if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the app did not reach the sign-in screen');
+let page = await webView(pkg);
+await page.evaluate(`localStorage.setItem('sv:dev:updateFeed', 'http://10.0.2.2:${PORT}/latest-android.json'); location.reload(); true`);
+await sleep(4000);
+page.close();
+page = await webView(pkg);
+for (let i = 0; i < 30; i++) {
+  if (await page.evaluate("typeof window.sexyval?.rpc === 'function'").catch(() => false)) break;
+  await sleep(1000);
+}
+
+const checked = await page.evaluate("window.sexyval.rpc('update:check')", 180_000);
+console.log('update:check →', JSON.stringify(checked));
+if (checked?.state !== 'downloaded' || checked.availableVersion !== newVersion) r.fail(`expected ${newVersion} downloaded, got ${JSON.stringify(checked)}`);
+if (!feed.requests.includes('/update.apk')) r.fail('the APK was never requested from the feed');
+if (!cached().includes(`SexyVal-${feed.manifest.versionCode}.apk`)) r.fail(`the download isn't in the cache (${cached() || 'empty'})`);
+r.pass(`checked the feed and downloaded ${newVersion} (${feed.manifest.size} bytes, SHA-256, package, version and key checked)`);
+
+const installing = await page.evaluate("window.sexyval.rpc('update:install')", 60_000);
+console.log('update:install →', JSON.stringify(installing));
+if (installing?.error) r.fail(`Update now failed: ${installing.error}`);
+page.close();
+
+// Android's own confirmation ("Do you want to update this app?"), unless it let SexyVal update silently.
+const confirm = await waitFor('Update', 30_000);
+r.shot('1-android-confirms');
+if (confirm) {
+  tap(confirm);
+  r.pass("Android's update dialog appeared and was confirmed");
+} else {
+  console.log('No confirmation dialog (silent update)');
+}
+
+let after = '';
+for (let i = 0; i < 40; i++) {
+  after = installedVersion();
+  if (after.startsWith(newVersion)) break;
+  await sleep(1500);
+}
+if (!after.startsWith(newVersion)) r.fail(`still ${after} after the update`);
+r.pass(`Android installed ${after} over ${before}`);
+
+launch(pkg);
+if (!(await waitFor('Sign in with Riot', 60_000))) r.fail('the updated app did not start');
+await sleep(3000);
+r.shot('2-updated-app');
+if (cached().includes('.apk')) r.fail(`the installed update's download was not cleaned up (${cached()})`);
+r.pass('the updated app starts and deleted the downloaded APK');
+if (!alive(pkg)) r.fail('the app process is gone');
+const crash = crashes(pkg);
+if (crash) r.fail(`crash buffer:\n${crash}`);
+r.pass('no crash');
+r.done();
+feed.server.close();

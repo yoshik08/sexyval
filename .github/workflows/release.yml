@@ -1,5 +1,7 @@
 name: Release
 
+# Builds the Windows installer (electron-builder, as a draft release) and the Android app (signed APK + the in-app
+# updater's latest-android.json), then attaches the Android files and publishes the release once everything is up.
 on:
   push:
     tags:
@@ -11,6 +13,10 @@ on:
     inputs:
       publish:
         description: Publish the release when the build is done (untick to leave it as a draft)
+        type: boolean
+        default: true
+      android:
+        description: Build and attach the Android app (needs the Android signing secrets, docs/TECHNICAL.md#android-release)
         type: boolean
         default: true
 
@@ -82,8 +88,203 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  android:
+    # Tag pushes always build it; "Run workflow" builds it unless "Build and attach the Android app" is unticked.
+    if: github.event_name == 'push' || inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # Capacitor 9's CLI needs Node 24+ (docs/android-port.md B13).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Android version, and the one already released
+        id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="v$(node -p "require('./package.json').version")"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          name=$(sed -n 's/^versionName=\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*$/\1/p' android/version.properties)
+          if [ -z "$name" ]; then
+            echo "::error::android/version.properties has no versionName like 1.2.3."
+            exit 1
+          fi
+          code=$(node -e "const [a, b, c] = process.argv[1].split('.').map(Number); console.log(a * 10000 + b * 100 + c)" "$name")
+          # The latest published release's Android build (there is none before Android 1.0.0).
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest-android.json" -o "$RUNNER_TEMP/prev.json" || echo '{}' > "$RUNNER_TEMP/prev.json"
+          prev=$(node -p "const j = require(process.argv[1]); Number.isInteger(j.versionCode) ? j.versionCode : 0" "$RUNNER_TEMP/prev.json")
+          echo "Android $name ($code) for $tag; the latest release has $prev"
+          if [ "$prev" -gt "$code" ]; then
+            echo "::error::android/version.properties ($name) is older than the Android app already released ($prev). Installed apps would never update."
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "name=$name"
+            echo "code=$code"
+            # Same version as released: attach that APK again instead of a rebuild with the same version number.
+            echo "build=$([ "$prev" = "$code" ] && echo false || echo true)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attach the released Android app again (android/version.properties wasn't bumped)
+        if: steps.v.outputs.build == 'false'
+        shell: bash
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          prev="$RUNNER_TEMP/prev.json"
+          url=$(node -p "require(process.argv[1]).url" "$prev")
+          sha=$(node -p "require(process.argv[1]).sha256" "$prev")
+          signer=$(node -p "require(process.argv[1]).signerSha256 || ''" "$prev")
+          mkdir -p out
+          curl -fsSL "$url" -o out/SexyVal-Android.apk
+          echo "$sha  out/SexyVal-Android.apk" | sha256sum -c -
+          node scripts/android-release-manifest.mjs out/SexyVal-Android.apk "$TAG" out/latest-android.json $signer
+          echo "::warning::Android ${{ steps.v.outputs.name }} is already released, so this release carries the same APK. Bump android/version.properties to ship Android changes."
+
+      - uses: actions/setup-java@v4
+        if: steps.v.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.v.outputs.build == 'true'
+
+      - if: steps.v.outputs.build == 'true'
+        run: npm ci
+
+      - name: Web build and Capacitor sync
+        if: steps.v.outputs.build == 'true'
+        run: npm run android:sync
+
+      # The key never sits in the repo: repository secrets hold it (docs/TECHNICAL.md#android-release).
+      - name: Release signing key
+        if: steps.v.outputs.build == 'true'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::The Android signing key isn't set up. Add the ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS repository secrets (docs/TECHNICAL.md#android-release), or run the release with \"Build and attach the Android app\" unticked."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Kotlin tests and the release APK
+        if: steps.v.outputs.build == 'true'
+        env:
+          SEXYVAL_KEYSTORE: ${{ runner.temp }}/release.jks
+          SEXYVAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SEXYVAL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # keytool's PKCS12 keystores use the store password for the key too.
+          SEXYVAL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: node scripts/gradle.mjs --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Check the APK, then name it for the release
+        if: steps.v.outputs.build == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          NAME: ${{ steps.v.outputs.name }}
+          CODE: ${{ steps.v.outputs.code }}
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/release.jks"
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          badging=$("$bt/aapt2" dump badging "$apk")
+          echo "$badging" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"
+          if ! echo "$badging" | grep -q "^package: name='xyz.yoshik.sexyval' versionCode='$CODE' versionName='$NAME'"; then
+            echo "::error::The APK isn't xyz.yoshik.sexyval $NAME ($CODE)."
+            exit 1
+          fi
+          certs=$("$bt/apksigner" verify --print-certs "$apk")
+          echo "$certs" | grep -E "certificate (DN|SHA-256)"
+          if echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "::error::The APK is signed with a debug key."
+            exit 1
+          fi
+          # "Signer #1 certificate SHA-256 digest: …" or, in newer apksigners, "V2 Signer: certificate SHA-256 digest: …".
+          signer=$(echo "$certs" | sed -n -E 's/^(Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' | head -1)
+          if [ ${#signer} -ne 64 ]; then
+            echo "::error::Couldn't read the APK's signing certificate."
+            exit 1
+          fi
+          # Android refuses an update signed with another key: a changed secret would strand every installed copy.
+          prev_signer=$(node -p "require(process.argv[1]).signerSha256 || ''" "$RUNNER_TEMP/prev.json")
+          if [ -n "$prev_signer" ] && [ "$prev_signer" != "$signer" ]; then
+            echo "::error::This APK is signed with a different key than the released app ($prev_signer). Installed copies couldn't update. Restore the original ANDROID_KEYSTORE_B64 secret."
+            exit 1
+          fi
+          mkdir -p out
+          cp "$apk" out/SexyVal-Android.apk
+          node scripts/android-release-manifest.mjs out/SexyVal-Android.apk "$TAG" out/latest-android.json "$signer"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: out/
+          if-no-files-found: error
+
+      # For reading stack traces from the minified release build.
+      - uses: actions/upload-artifact@v4
+        if: steps.v.outputs.build == 'true'
+        with:
+          name: android-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 90
+
+  publish:
+    needs: [release, android]
+    # Runs when the Android app was built or deliberately left out.
+    if: ${{ !cancelled() && needs.release.result == 'success' && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then tag="v$version"; else tag="$GITHUB_REF_NAME"; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        if: needs.android.result == 'success'
+        with:
+          name: android-release
+          path: android-release
+
+      - name: Attach the Android app
+        if: needs.android.result == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" android-release/SexyVal-Android.apk android-release/latest-android.json --clobber --repo "$GITHUB_REPOSITORY"
+
       # electron-builder uploads to a draft. Installed copies only see a published release, so publish it, but
-      # only when the installer, its blockmap, the portable exe and latest.yml are all there.
+      # only when the installer, its blockmap, the portable exe and latest.yml (and the Android app, when it was
+      # built) are all there.
       - name: Publish the release (Run workflow only)
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         shell: bash
@@ -97,7 +298,9 @@ jobs:
             exit 1
           fi
           assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[].name' | tr -d '\r')
-          for f in latest.yml "SexyVal-Setup-$VERSION.exe" "SexyVal-Setup-$VERSION.exe.blockmap" "SexyVal-Portable-$VERSION.exe"; do
+          expected=(latest.yml "SexyVal-Setup-$VERSION.exe" "SexyVal-Setup-$VERSION.exe.blockmap" "SexyVal-Portable-$VERSION.exe")
+          if [ "${{ needs.android.result }}" = "success" ]; then expected+=(SexyVal-Android.apk latest-android.json); fi
+          for f in "${expected[@]}"; do
             if ! grep -qxF "$f" <<< "$assets"; then
               echo "::error::$f is missing from the $TAG release, so it was left as a draft."
               exit 1

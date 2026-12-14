@@ -14,8 +14,9 @@ export interface SvUpdateInfo {
 
 export interface SvUpdatePlugin {
   info(): Promise<SvUpdateInfo>;
-  /** latest-android.json from the latest GitHub release; `status: 404` when it has no Android build. */
-  manifest(): Promise<{ status: number; body?: string }>;
+  /** latest-android.json from the latest GitHub release (`status: 404` when it has no Android build), or, in a debug
+   *  build only, from a test feed on the PC (`feedUrl`, scripts/android-update-feed.mjs). */
+  manifest(o?: { feedUrl?: string }): Promise<{ status: number; body?: string }>;
   /** Downloads and checks the APK (size, SHA-256, package, version, signing key). Rejects with a code. */
   download(o: { url: string; sha256: string; size: number; versionCode: number }): Promise<{ versionCode: number; cached: boolean }>;
   /** Hands the downloaded APK to Android; rejects 'needs_permission' when "Install unknown apps" stays off. */

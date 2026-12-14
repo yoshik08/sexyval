@@ -44,6 +44,8 @@ export interface AndroidOptions {
   appVersion: string;
   /** The .debug package: exposes the core on window for CDP. */
   debugBuild?: boolean;
+  /** Debug builds only (`sv:dev:updateFeed`): update from a feed on the PC (scripts/android-update-feed.mjs). */
+  updateFeed?: string | null;
 }
 
 const MIME: Record<string, string> = { csv: 'text/csv', json: 'application/json', sxyval: 'application/octet-stream' };
@@ -172,14 +174,15 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         plugin: SvUpdate,
         autoDownload: () => getSettings().autoUpdate,
         onStatus: (s) => emit('update', s),
-        onReady: (version) => notify(`SexyVal ${version} is ready to install`, 'Open Settings › Updates and tap Update now.', { channel: 'updates', nav: 'settings:general', tag: 'update' }),
+        onReady: (version) => notify(`SexyVal ${version} is ready to install`, 'Tap Update now in Settings › General.', { channel: 'updates', nav: 'settings:general', tag: 'update' }),
         onResume: (cb) => document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && cb()),
+        testFeed: o.updateFeed,
         log,
       },
       o.appVersion,
     );
-    // Against the mock server there is no release to check.
-    if (!mock) void updater.start();
+    // Against the mock server there is no release to check (unless a test feed is set).
+    if (!mock || o.updateFeed) void updater.start();
     Object.assign(app.rpc, {
       'update:status': () => updater.status,
       'update:check': () => updater.checkNow(),

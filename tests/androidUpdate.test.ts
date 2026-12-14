@@ -75,6 +75,11 @@ describe('scripts/android-release-manifest.mjs', () => {
     });
     expect(parseAndroidRelease(m)).toEqual(m);
     expect(() => buildManifest({ apk, version: '1.2.3', tag: 'v1 x', minSdk: 26 })).toThrow();
+    // The signing certificate rides along for the next release's key check; the app ignores it.
+    const signed = buildManifest({ apk, version: '1.2.3', tag: 'v2.8.0', minSdk: 26, signer: 'cd'.repeat(32) });
+    expect(signed.signerSha256).toBe('cd'.repeat(32));
+    expect(parseAndroidRelease(signed)).toEqual(m);
+    expect(() => buildManifest({ apk, version: '1.2.3', tag: 'v2.8.0', minSdk: 26, signer: 'CN=x' })).toThrow();
   });
 
   it('reads the version files the Gradle build reads', () => {
@@ -176,6 +181,32 @@ describe('AndroidUpdater', () => {
     expect(s.currentVersion).toBe('1.0.0');
     expect(s.state).toBe('idle');
     expect(p.calls).toEqual([]);
+  });
+
+  it('lets a debug build update only from a local test feed (sv:dev:updateFeed)', async () => {
+    const local = { ...release(), url: 'http://10.0.2.2:5299/update.apk' };
+    const feeds: unknown[] = [];
+    const p = fakePlugin({ info: { debug: true, versionName: '1.0.0-debug' } });
+    (p.plugin as { manifest: unknown }).manifest = async (o: unknown) => {
+      feeds.push(o);
+      return { status: 200, body: JSON.stringify(local) };
+    };
+    const statuses: UpdateStatus[] = [];
+    const u = new AndroidUpdater({ plugin: p.plugin, autoDownload: () => true, onStatus: (s) => statuses.push(s), onReady: () => undefined, log: quietLog, testFeed: 'http://10.0.2.2:5299/latest-android.json' }, '1.0.0');
+    const s = await u.checkNow();
+    expect(s.portable).toBe(false);
+    expect(s.state).toBe('downloaded');
+    expect(feeds).toEqual([{ feedUrl: 'http://10.0.2.2:5299/latest-android.json' }]);
+
+    // A feed that isn't on the PC is ignored: the debug build stays put.
+    const q = fakePlugin({ info: { debug: true } });
+    const v = new AndroidUpdater({ plugin: q.plugin, autoDownload: () => true, onStatus: () => undefined, onReady: () => undefined, log: quietLog, testFeed: 'https://evil.example/latest-android.json' }, '1.0.0');
+    expect((await v.checkNow()).portable).toBe(true);
+    expect(q.calls).toEqual([]);
+
+    // And a release build never takes a local APK from GitHub's feed.
+    const g = fakePlugin({ manifest: async () => ({ status: 200, body: JSON.stringify(local) }) });
+    expect((await updater(g).u.checkNow()).state).toBe('error');
   });
 
   it('checks again only when 6 hours have passed', async () => {

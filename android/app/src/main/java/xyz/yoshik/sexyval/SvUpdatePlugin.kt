@@ -36,7 +36,9 @@ import java.util.concurrent.Executors
  *    newer than the installed one and signed with the same key.
  *  - install: hands the checked APK to Android's PackageInstaller. Android shows its own confirmation unless it
  *    lets SexyVal update itself (Android 12+, once SexyVal installed the previous update).
- * A debug build never updates itself: the release APK is a different app (xyz.yoshik.sexyval vs .debug).
+ * A debug build never updates from GitHub: the release APK is a different app (xyz.yoshik.sexyval vs .debug). It
+ * can update from a test feed on the PC (`feedUrl`, scripts/android-update-feed.mjs), the Android twin of desktop's
+ * SEXYVAL_UPDATE_FEED_URL; CI uses that to run a real update on an emulator.
  */
 @CapacitorPlugin(name = "SvUpdate")
 class SvUpdatePlugin : Plugin() {
@@ -67,10 +69,12 @@ class SvUpdatePlugin : Plugin() {
     /** The feed's text, or `status: 404` when the latest release has no Android build. */
     @PluginMethod
     fun manifest(call: PluginCall) {
+        val testFeed = call.getString("feedUrl")
+        if (testFeed != null && !(debug && UpdateRules.localTestUrl(testFeed))) return call.reject("Test feeds are for debug builds", "bad_request")
         io.execute {
             var conn: HttpURLConnection? = null
             try {
-                conn = connect(UpdateRules.FEED_URL, 15_000)
+                conn = connect(testFeed ?: UpdateRules.FEED_URL, 15_000)
                 val status = conn.responseCode
                 if (status == 404) return@execute call.resolve(JSObject().put("status", 404))
                 if (status != 200) return@execute call.reject("GitHub answered $status", "http")
@@ -93,10 +97,11 @@ class SvUpdatePlugin : Plugin() {
         val sha = call.getString("sha256")?.lowercase()
         val size = call.num("size")
         val code = call.num("versionCode")
-        if (!UpdateRules.apkUrlAllowed(url) || !UpdateRules.validSha256(sha) || size == null || size <= 0 || size > MAX_APK || code == null) {
+        val local = debug && UpdateRules.localTestUrl(url)
+        if (!(UpdateRules.apkUrlAllowed(url) || local) || !UpdateRules.validSha256(sha) || size == null || size <= 0 || size > MAX_APK || code == null) {
             return call.reject("That update is not from SexyVal's releases", "bad_request")
         }
-        if (debug) return call.reject("Debug builds don't update themselves", "debug")
+        if (debug && !local) return call.reject("Debug builds don't update from GitHub", "debug")
         if (code <= installedCode()) return call.reject("That version is already installed", "not_newer")
         io.execute {
             val target = apkFile(code)
@@ -164,7 +169,7 @@ class SvUpdatePlugin : Plugin() {
     @PluginMethod
     fun install(call: PluginCall) {
         val code = call.num("versionCode") ?: return call.reject("Missing version", "bad_request")
-        if (debug) return call.reject("Debug builds don't update themselves", "debug")
+        // Only download() puts files here, and a debug build only downloads from a local test feed.
         if (!apkFile(code).isFile) return call.reject("Download the update first", "missing")
         if (!canInstall()) {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
@@ -247,7 +252,7 @@ class SvUpdatePlugin : Plugin() {
     private fun connect(start: String, readTimeoutMs: Int): HttpURLConnection {
         var url = start
         repeat(MAX_REDIRECTS + 1) {
-            if (!UpdateRules.fetchAllowed(url)) throw IOException("blocked host")
+            if (!UpdateRules.fetchAllowed(url) && !(debug && UpdateRules.localTestUrl(url))) throw IOException("blocked host")
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000

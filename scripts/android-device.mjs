@@ -1,0 +1,184 @@
+// adb helpers for the emulator checks in CI (scripts/android-smoke.mjs, scripts/android-update-e2e.mjs): screens as
+// uiautomator sees them (WebView content included, through accessibility), taps, screenshots, logs, and the WebView's
+// DevTools socket (debug builds only) for driving the web app.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function adb(...args) {
+  return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function adbBytes(...args) {
+  return execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** A run's results, screenshots and logs in `outDir`; `fail` saves what's on screen and exits non-zero. */
+export function reporter(outDir, pkg) {
+  mkdirSync(outDir, { recursive: true });
+  const results = [];
+  const r = {
+    pass(what) {
+      results.push(`PASS ${what}`);
+      console.log(`PASS ${what}`);
+    },
+    fail(what) {
+      console.error(`FAIL ${what}`);
+      r.shot('failure');
+      try {
+        writeFileSync(path.join(outDir, 'ui-failure.xml'), dump());
+      } catch {
+        /* best effort */
+      }
+      r.done(false);
+      process.exit(1);
+    },
+    shot(name) {
+      try {
+        writeFileSync(path.join(outDir, `${name}.png`), adbBytes('exec-out', 'screencap', '-p'));
+      } catch {
+        /* best effort */
+      }
+    },
+    done(ok = true) {
+      try {
+        writeFileSync(path.join(outDir, 'logcat.txt'), adb('logcat', '-d', '-v', 'time'));
+      } catch {
+        /* best effort */
+      }
+      writeFileSync(path.join(outDir, 'results.txt'), `${results.join('\n')}\n`);
+      if (ok) console.log(`All checks passed for ${pkg}`);
+    },
+  };
+  return r;
+}
+
+/** The screen as uiautomator sees it. */
+export function dump() {
+  for (let i = 0; i < 3; i++) {
+    try {
+      adb('shell', 'uiautomator', 'dump', '/sdcard/sv-ui.xml');
+      return adb('exec-out', 'cat', '/sdcard/sv-ui.xml');
+    } catch {
+      /* "could not get idle state" while something animates: try again */
+    }
+  }
+  return '';
+}
+
+/** Nodes whose text or content-desc is `label` (case-insensitive), with their centre. */
+export function find(xml, label) {
+  const want = label.toLowerCase();
+  const out = [];
+  for (const m of xml.matchAll(/<node\b[^>]*>/g)) {
+    const n = m[0];
+    const attr = (k) => new RegExp(`\\b${k}="([^"]*)"`).exec(n)?.[1] ?? '';
+    if (attr('text').trim().toLowerCase() !== want && attr('content-desc').trim().toLowerCase() !== want) continue;
+    const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attr('bounds'));
+    if (!b) continue;
+    out.push({ clickable: attr('clickable') === 'true', enabled: attr('enabled') !== 'false', cls: attr('class'), x: (Number(b[1]) + Number(b[3])) >> 1, y: (Number(b[2]) + Number(b[4])) >> 1 });
+  }
+  return out;
+}
+
+export async function waitFor(label, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const hits = find(dump(), label);
+    if (hits.length) return hits;
+    await sleep(1500);
+  }
+  return null;
+}
+
+/** Taps the clickable match (a button) rather than a heading with the same words. */
+export function tap(hits) {
+  const n = hits.find((h) => h.clickable && h.enabled) ?? hits.find((h) => /Button/.test(h.cls)) ?? hits[hits.length - 1];
+  adb('shell', 'input', 'tap', String(n.x), String(n.y));
+}
+
+export function alive(pkg) {
+  try {
+    return adb('shell', 'pidof', pkg).trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** This app's entries in Android's crash buffer (other apps' crashes on the emulator don't count). */
+export function crashes(pkg) {
+  return adb('logcat', '-d', '-v', 'brief', '-b', 'crash')
+    .split('\n')
+    .filter((l) => l.includes(`Process: ${pkg},`) || l.includes(`Process: ${pkg} `))
+    .join('\n');
+}
+
+export function launch(pkg) {
+  const out = adb('shell', 'am', 'start', '-W', '-n', `${pkg}/xyz.yoshik.sexyval.MainActivity`);
+  return /TotalTime:\s*(\d+)/.exec(out)?.[1] ?? '?';
+}
+
+/**
+ * The app's WebView over the DevTools protocol (debug builds enable WebView debugging). `evaluate` runs an
+ * expression in the page and awaits its promise.
+ */
+export async function webView(pkg, port = 9333) {
+  const pid = adb('shell', 'pidof', pkg).trim().split(/\s+/)[0];
+  adb('forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`);
+  let target = null;
+  for (let i = 0; i < 30 && !target; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      target = list.find((t) => t.type === 'page' && String(t.url).startsWith('https://localhost'));
+    } catch {
+      /* the socket isn't up yet */
+    }
+    if (!target) await sleep(1000);
+  }
+  if (!target) throw new Error('no WebView DevTools target');
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error('DevTools socket failed'));
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data));
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m);
+      pending.delete(m.id);
+    }
+  };
+  const send = (method, params, timeoutMs) =>
+    new Promise((resolve, reject) => {
+      const n = ++id;
+      const t = setTimeout(() => {
+        pending.delete(n);
+        reject(new Error(`${method} timed out`));
+      }, timeoutMs);
+      pending.set(n, (m) => {
+        clearTimeout(t);
+        resolve(m);
+      });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  return {
+    async evaluate(expression, timeoutMs = 60_000) {
+      const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
+      if (m.error) throw new Error(m.error.message);
+      if (m.result?.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description ?? m.result.exceptionDetails.text);
+      return m.result?.result?.value;
+    },
+    close() {
+      ws.close();
+      try {
+        adb('forward', '--remove', `tcp:${port}`);
+      } catch {
+        /* gone already */
+      }
+    },
+  };
+}

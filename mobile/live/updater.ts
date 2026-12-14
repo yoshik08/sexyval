@@ -4,7 +4,7 @@
 // when the user taps Update now (Android asks to confirm; nothing installs on its own mid-use). The native half,
 // SvUpdatePlugin.kt, checks the APK's hash, package, version and signing key before Android sees it.
 import type { UpdateStatus } from '../../shared/types';
-import { ANDROID_RELEASES_URL, parseAndroidRelease, updateErrorMessage, updateVerdict, type AndroidRelease } from '../../shared/androidUpdate';
+import { ANDROID_RELEASES_URL, apkUrlAllowed, localTestUrl, parseAndroidRelease, updateErrorMessage, updateVerdict, type AndroidRelease } from '../../shared/androidUpdate';
 import type { Logger } from '../../core/platform';
 import type { SvUpdateInfo, SvUpdatePlugin } from '../plugins/svUpdate';
 import { nativeCode } from '../plugins/riotNative';
@@ -21,6 +21,8 @@ export interface AndroidUpdaterDeps {
   onReady: (version: string) => void;
   /** Calls back whenever the app comes to the foreground (a check may be due). */
   onResume?: (cb: () => void) => void;
+  /** Debug builds only (`sv:dev:updateFeed`): a feed on the PC instead of GitHub, so a debug build can update. */
+  testFeed?: string | null;
   log: Logger;
   now?: () => number;
 }
@@ -74,8 +76,13 @@ export class AndroidUpdater {
       return false;
     }
     // A debug build is a different app (.debug): it shows the releases link instead (Settings' "portable" branch).
-    this.set({ currentVersion: this.info.versionName.replace(/-debug$/, ''), portable: this.info.debug });
+    this.set({ currentVersion: this.info.versionName.replace(/-debug$/, ''), portable: this.info.debug && !this.testFeed() });
     return true;
+  }
+
+  private testFeed(): string | null {
+    const f = this.deps.testFeed;
+    return f && localTestUrl(f) ? f : null;
   }
 
   private async checkIfDue(): Promise<void> {
@@ -91,7 +98,8 @@ export class AndroidUpdater {
       this.set({ state: 'checking', error: undefined });
       let res;
       try {
-        res = await this.deps.plugin.manifest();
+        const feed = this.testFeed();
+        res = await this.deps.plugin.manifest(feed ? { feedUrl: feed } : {});
       } catch (e) {
         this.deps.log.warn('updater: check failed', e);
         return this.set({ state: 'error', error: updateErrorMessage(nativeCode(e)), lastCheckedAt: this.now() });
@@ -104,7 +112,7 @@ export class AndroidUpdater {
       } catch {
         /* checked below */
       }
-      const r = parseAndroidRelease(json);
+      const r = parseAndroidRelease(json, this.testFeed() ? (u) => apkUrlAllowed(u) || localTestUrl(u) : apkUrlAllowed);
       if (!r) {
         this.deps.log.warn('updater: unreadable latest-android.json');
         return this.set({ state: 'error', error: "GitHub's update info couldn't be read. SexyVal tries again later.", lastCheckedAt: this.now() });
