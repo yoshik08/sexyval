@@ -131,7 +131,7 @@ const notes = await until('no watchlist notification from the refresh', () => {
 r.pass(`the refresh posted the watchlist notification (${/channel=\w+|mChannelId=\w+/.exec(notes)?.[0] ?? 'channel ?'})`);
 
 // Everything this app wrote to logcat (by its uid, so other apps' lines don't count).
-const uid = /userId=(\d+)/.exec(adb('shell', 'dumpsys', 'package', pkg))?.[1];
+const uid = /(?:userId|appId)=(\d+)/.exec(adb('shell', 'dumpsys', 'package', pkg))?.[1];
 const log = uid ? adb('logcat', '-d', '-v', 'brief', `--uid=${uid}`) : '';
 console.log(log.split('\n').filter((l) => /SvStore/.test(l)).slice(-8).join('\n'));
 if (!uid) r.fail("couldn't read the app's uid");
