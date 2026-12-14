@@ -69,12 +69,29 @@ page.close();
 const button = await waitFor('Sign in with Riot', 60_000);
 if (!button) r.fail('no sign-in screen against the mock');
 tap(button);
-r.pass('signed in through the mock sign-in page');
+
+// Signed in and the Store loaded, as the app itself reports it.
+page = await webView(pkg);
+let shop = null;
+for (let i = 0; i < 60 && !shop; i++) {
+  shop = await page.evaluate('window.sexyval.getShop().then((v) => (v && v.daily && v.daily.length ? { n: v.daily.length, puuid: v.puuid } : null))', 15_000).catch(() => null);
+  if (!shop) await sleep(1500);
+}
+if (!shop) {
+  const state = await page.evaluate('window.sexyval.getState().then((s) => JSON.stringify(s && s.conn))', 15_000).catch((e) => String(e));
+  const text = await page.evaluate('document.body.innerText.slice(0, 400)').catch((e) => String(e));
+  r.fail(`the Store never loaded from the mock\nconnection: ${state}\nscreen: ${text}`);
+}
+r.pass(`signed in to the mock; the app's Store has ${shop.n} daily offers`);
+const fed = await page.evaluate('JSON.stringify(window.__svWidget || null)').catch(() => 'n/a');
+console.log(`(web stand-in, unused on a device: ${fed})`);
+page.close();
 
 const fromApp = await until('the app never handed the widget a store', () => {
   const s = json('store.json');
+  if (!s) console.log(`widget files: ${(() => { try { return adb('shell', 'run-as', pkg, 'ls', '-la', 'files/widget').replace(/\s+/g, ' '); } catch (e) { return String(e).slice(0, 200); } })()}`);
   return s?.items?.length === 4 ? s : null;
-}, 90_000);
+}, 60_000);
 r.pass(`the app gave the widget today's four: ${fromApp.items.map((i) => i.name).join(', ')}`);
 const cfg = await until('the app never gave the refresh its settings', () => json('config.json'), 60_000);
 if (/Bearer|access_token|Entitlements-JWT/.test(file('config.json'))) r.fail('a token reached the widget settings');

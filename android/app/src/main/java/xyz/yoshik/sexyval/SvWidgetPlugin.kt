@@ -1,5 +1,6 @@
 package xyz.yoshik.sexyval
 
+import android.util.Log
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
@@ -29,6 +30,7 @@ class SvWidgetPlugin : Plugin() {
                 StoreScheduler.sync(context)
                 call.resolve()
             } catch (e: Exception) {
+                Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
                 call.reject(e.javaClass.simpleName, "error")
             }
         }
@@ -43,6 +45,7 @@ class SvWidgetPlugin : Plugin() {
                 WidgetData.write(context, "skins.json", json)
                 call.resolve()
             } catch (e: Exception) {
+                Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
                 call.reject(e.javaClass.simpleName, "error")
             }
         }
@@ -63,6 +66,7 @@ class SvWidgetPlugin : Plugin() {
                 StoreScheduler.sync(context)
                 call.resolve()
             } catch (e: Exception) {
+                Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
                 call.reject(e.javaClass.simpleName, "error")
             }
         }

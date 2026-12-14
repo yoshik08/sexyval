@@ -7,12 +7,14 @@ import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Every call has a deadline: a stuck `uiautomator dump` once hung a CI job for 45 minutes.
 export function adb(...args) {
-  return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const timeout = args.includes('uiautomator') ? 20_000 : 90_000;
+  return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], timeout });
 }
 
 export function adbBytes(...args) {
-  return execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
 }
 
 /** A run's results, screenshots and logs in `outDir`; `fail` saves what's on screen and exits non-zero. */
@@ -166,7 +168,7 @@ export async function webView(pkg, port = 9333) {
   let target = null;
   for (let i = 0; i < 30 && !target; i++) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      const list = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
       target = list.find((t) => t.type === 'page' && String(t.url).startsWith('https://localhost'));
     } catch {
       /* the socket isn't up yet */
@@ -178,6 +180,7 @@ export async function webView(pkg, port = 9333) {
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
     ws.onerror = () => reject(new Error('DevTools socket failed'));
+    setTimeout(() => reject(new Error('DevTools socket timed out')), 15_000);
   });
   let id = 0;
   const pending = new Map();
