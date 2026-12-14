@@ -16,3 +16,8 @@
 # Release workflow keeps (artifact android-r8-mapping). File names are collapsed to "SourceFile".
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# WorkManager (the Store widget's background refresh) keeps its jobs in a Room database that Room creates by
+# reflection through the generated class's no-argument constructor. R8 removed it in the release build (found by
+# the emulator smoke test: "NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init>" at launch).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
