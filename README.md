@@ -37,8 +37,15 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.7.1</a> and SexyVal for Android 1.0, see <a href="#whats-new-in-271-sexyval-for-android-10">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.7.2</a> and SexyVal for Android 1.1, see <a href="#whats-new-in-272-sexyval-for-android-11-store-widget">what's new</a></td></tr>
 </table>
+
+## What's new in 2.7.2 (SexyVal for Android 1.1: Store widget)
+
+- **A Store widget for your home screen, built into the app.** Long-press your home screen, open **Widgets**, find **SexyVal** and add **Store**: today's four skins on their tier colours, with their names. Make it smaller for pictures only (2×2) or a single row (4×1). Tap it to open the Store; the round button refreshes it.
+- **It updates itself after the daily reset, with SexyVal closed.** A few minutes after the store changes (and every 3 hours as a backup), it signs in with your saved Riot sign-in and fetches the new store, the same way the app does. If Riot asks you to sign in again, the widget says so; your account is kept.
+- **Watchlist alerts with the app closed.** The same refresh tells you when a skin on your watchlist is in the new store.
+- No separate widget app or web store needed: the widget only talks to Riot and valorant-api.com, like the app. The Windows app is the same as 2.7.1.
 
 ## What's new in 2.7.1 (SexyVal for Android 1.0)
 
@@ -154,6 +161,7 @@ Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, 
 
 The full app on your phone: store, collection, loadout, missions, mastery, profiles, MMR, friends, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8 or newer; allow installs from your browser when Android asks), open it and sign in with Riot.
 
+- **Store widget:** add **Store** from your home screen's widgets: today's four skins, refreshed by itself after the daily reset even with the app closed.
 - **Updates:** the app downloads new versions by itself and installs them when you tap **Update now** in Settings › General › Updates. Android asks you to confirm, and asks once to let SexyVal install apps.
 - **Notifications:** watchlist skins in your store, new bundles, friends you watch, and updates. Android 13 and newer ask for permission once after you sign in.
 - **Coming from "SexyVal debug"?** That was a test build. The real app installs next to it: sign in once in SexyVal, then uninstall SexyVal debug.
@@ -163,7 +171,7 @@ The full app on your phone: store, collection, loadout, missions, mastery, profi
 Check today's store from your phone, even when your PC is off. SexyVal links your account to **[yoshik.xyz/val](https://yoshik.xyz/val)**, which shows your daily four, Night Market, bundles and wallet, with skin videos, levels and variants like the desktop app. It refreshes by itself at the daily reset (00:00 UTC), as long as you open SexyVal on your PC about once a month.
 
 - **Any phone:** open yoshik.xyz/val in the browser.
-- **Android:** the SexyVal Store widget puts today's four skins on your home screen and updates itself right after the reset. Get `store.apk` from the [latest widget release](https://github.com/yoshik08/sexyval/releases/tag/store-v1.3.0).
+- **Android:** the SexyVal app has the Store widget built in (today's four on your home screen, updated right after the reset). Without the app, the separate `store.apk` widget from the [widget release](https://github.com/yoshik08/sexyval/releases/tag/store-v1.3.0) does the same through yoshik.xyz/val.
 - **iPhone:** a free [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) widget. Tap **iPhone?** at the bottom of yoshik.xyz/val for the steps.
 
 <p align="center">
@@ -179,7 +187,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.7.1.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.7.2.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.

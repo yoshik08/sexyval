@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.7.2 (SexyVal for Android 1.1: Store widget)
+
+- **A Store widget for your home screen, built into the app.** Long-press your home screen, open **Widgets**, find **SexyVal** and add **Store**: today's four skins on their tier colours, with their names. Make it smaller for pictures only (2×2) or a single row (4×1). Tap it to open the Store; the round button refreshes it.
+- **It updates itself after the daily reset, with SexyVal closed.** A few minutes after the store changes (and every 3 hours as a backup), it signs in with your saved Riot sign-in and fetches the new store, the same way the app does. If Riot asks you to sign in again, the widget says so; your account is kept.
+- **Watchlist alerts with the app closed.** The same refresh tells you when a skin on your watchlist is in the new store.
+- No separate widget app or web store needed: the widget only talks to Riot and valorant-api.com, like the app. The Windows app is the same as 2.7.1.
+
 ## What's new in 2.7.1 (SexyVal for Android 1.0)
 
 - **SexyVal for Android is a real release now.** `SexyVal-Android.apk` on the [latest release](https://github.com/yoshik08/sexyval/releases/latest) is the full app, signed with SexyVal's own key and optimised for phones (about a third of the size of the test builds). The APKs on earlier releases were test builds named "SexyVal debug". The new app installs next to them: sign in once in **SexyVal**, then uninstall **SexyVal debug**.
