@@ -19,6 +19,15 @@ export const ITEM_TYPES = {
 const enc = encodeURIComponent;
 
 /**
+ * pd limiter priorities. A Live roster queues up to 6 pd calls per player; ranks and names are what
+ * people look at first, so they jump the queue, then the history lists, then match details.
+ */
+export const PRIORITY = { rank: 3, list: 2, detail: 0 } as const;
+
+/** Player reads shared by Live, Profiles, Lifetime and MMR: one request in flight, reused this long. */
+const SHARED_TTL = 45_000;
+
+/**
  * Thin wrapper over glz/pd/shared + the local Riot Client API.
  * Endpoints and shapes follow valapidocs.techchrism.me / valorant-api-types (unofficial; may change).
  */
@@ -36,12 +45,13 @@ export class RiotApi {
     private readonly onRaw: (key: string, data: unknown) => void,
   ) {}
 
-  async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown): Promise<HttpResult> {
+  async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown, priority = 0): Promise<HttpResult> {
     const limiter = kind === 'glz' ? this.glzLimiter : this.pdLimiter;
     const send = () =>
       withRetry(() => httpRequest(this.session.base(kind) + path, { method, headers: this.session.headers(), body, via }), {
         limiter,
         maxRetries: retries,
+        priority,
       });
     if (kind === 'pd') this.pdCalls++;
     let res = await send();
@@ -57,8 +67,8 @@ export class RiotApi {
   }
 
   /** Like call, but throws HttpError on non-2xx except allowed statuses. Raw goes to Debug. */
-  async json(kind: Kind, method: string, path: string, opts: { body?: unknown; allow?: number[]; raw?: string; retries?: number } = {}): Promise<HttpResult> {
-    const res = await this.call(kind, method, path, opts.body, opts.retries);
+  async json(kind: Kind, method: string, path: string, opts: { body?: unknown; allow?: number[]; raw?: string; retries?: number; priority?: number } = {}): Promise<HttpResult> {
+    const res = await this.call(kind, method, path, opts.body, opts.retries, undefined, opts.priority);
     if (opts.raw) this.onRaw(opts.raw, { status: res.status, path: safePath(res.url), body: res.json ?? res.text.slice(0, 4000) });
     if ((res.status < 200 || res.status > 299) && !(opts.allow ?? []).includes(res.status)) {
       throw new HttpError(res.status, safePath(res.url), res.text.slice(0, 500));
@@ -73,6 +83,32 @@ export class RiotApi {
     if (raw) this.onRaw(raw, { status: res.status, path, body: res.json ?? res.text.slice(0, 4000) });
     if (res.status < 200 || res.status > 299) throw new HttpError(res.status, path, res.text.slice(0, 500));
     return res;
+  }
+
+  /** key -> shared read (see SHARED_TTL). `end` lets a longer history page answer a shorter request. */
+  private reads = new Map<string, { at: number; p: Promise<HttpResult>; end?: number }>();
+
+  /**
+   * One request per key in flight, and its answer reused for SHARED_TTL. Keys carry the signed-in
+   * account, so a switch never serves another account's answer. Failures are not kept.
+   */
+  private shared(key: string, fn: () => Promise<HttpResult>, end?: number): Promise<HttpResult> {
+    const k = `${this.session.puuid ?? ''}|${key}`;
+    const hit = this.reads.get(k);
+    if (hit && Date.now() - hit.at < SHARED_TTL && (end == null || (hit.end ?? 0) >= end)) return hit.p;
+    if (this.reads.size > 400) for (const [x, v] of this.reads) if (Date.now() - v.at >= SHARED_TTL) this.reads.delete(x);
+    const p = fn();
+    const entry = { at: Date.now(), p, end };
+    this.reads.set(k, entry);
+    p.catch(() => {
+      if (this.reads.get(k) === entry) this.reads.delete(k);
+    });
+    return p;
+  }
+
+  /** Drops shared reads for one player (their match just ended), or all of them. */
+  forget(puuid?: string): void {
+    for (const k of [...this.reads.keys()]) if (!puuid || k.includes(puuid)) this.reads.delete(k);
   }
 
   private me(): string {
@@ -96,24 +132,34 @@ export class RiotApi {
   }
 
   // --- pvp ---
-  history(puuid: string, endIndex = 5, startIndex = 0, queue?: string) {
+  async history(puuid: string, endIndex = 5, startIndex = 0, queue?: string): Promise<HttpResult> {
     const q = queue ? `&queue=${enc(queue)}` : '';
-    return this.json('pd', 'GET', `/match-history/v1/history/${puuid}?startIndex=${startIndex}&endIndex=${endIndex}${q}`);
+    const res = await this.shared(
+      `history:${puuid}:${startIndex}:${queue ?? ''}`,
+      () => this.json('pd', 'GET', `/match-history/v1/history/${puuid}?startIndex=${startIndex}&endIndex=${endIndex}${q}`, { priority: PRIORITY.list }),
+      endIndex,
+    );
+    // A longer page answered: hand back just the slice asked for (callers detect the last page by length).
+    const list = res.json?.History;
+    const want = endIndex - startIndex;
+    return Array.isArray(list) && list.length > want ? { ...res, json: { ...res.json, History: list.slice(0, want), EndIndex: endIndex } } : res;
   }
   matchDetails(id: string) {
-    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404] });
+    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority: PRIORITY.detail });
   }
   names(puuids: string[]) {
-    return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids });
+    return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.rank });
   }
   accountXp() {
     return this.json('pd', 'GET', `/account-xp/v1/players/${this.me()}`, { raw: 'accountXp' });
   }
   mmr(puuid: string) {
-    return this.json('pd', 'GET', `/mmr/v1/players/${puuid}`, { raw: 'mmr' });
+    return this.shared(`mmr:${puuid}`, () => this.json('pd', 'GET', `/mmr/v1/players/${puuid}`, { raw: 'mmr', priority: PRIORITY.rank }));
   }
   competitiveUpdates(puuid: string, endIndex = 20, queue = 'competitive', startIndex = 0) {
-    return this.json('pd', 'GET', `/mmr/v1/players/${puuid}/competitiveupdates?startIndex=${startIndex}&endIndex=${endIndex}&queue=${enc(queue)}`, { raw: 'competitiveUpdates' });
+    return this.shared(`updates:${puuid}:${startIndex}:${endIndex}:${queue}`, () =>
+      this.json('pd', 'GET', `/mmr/v1/players/${puuid}/competitiveupdates?startIndex=${startIndex}&endIndex=${endIndex}&queue=${enc(queue)}`, { raw: 'competitiveUpdates', priority: PRIORITY.list }),
+    );
   }
   leaderboard(seasonId: string, startIndex = 0, size = 50, query?: string) {
     const region = this.session.region ?? 'na';

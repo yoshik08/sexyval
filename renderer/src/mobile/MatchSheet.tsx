@@ -14,7 +14,7 @@ import { Tabs } from './kit';
 /**
  * A match on a phone: the score, both teams as rows that fit 360 dp (agent, name, rank, K/D/A, ACS; ADR, HS% and
  * first bloods under the name), and the round-by-round story in its own tab. Tapping a named player opens their
- * career. Hidden players stay hidden: their rows show what the match itself shows and cannot be opened.
+ * career; players who hide their name show as Hidden and open the same career view, without a name.
  */
 export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchId: string; myPuuid?: string; onClose: () => void; onOpenPlayer: (puuid: string) => void }) {
   const [d, setD] = useState<MatchDetailView | null>(null);
@@ -73,7 +73,7 @@ export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchI
                       .filter((r) => r.teamId === t.teamId)
                       .sort((a, b) => b.acs - a.acs)
                       .map((r, i) => (
-                        <PlayerRow key={r.puuid} r={r} me={r.puuid === myPuuid} first={i === 0} peak={peaks?.[r.puuid]} onOpen={r.name ? () => onOpenPlayer(r.puuid) : undefined} />
+                        <PlayerRow key={r.puuid} r={r} me={r.puuid === myPuuid} first={i === 0} peak={peaks?.[r.puuid]} onOpen={r.name || r.hidden ? () => onOpenPlayer(r.puuid) : undefined} />
                       ))}
                   </div>
                 </section>

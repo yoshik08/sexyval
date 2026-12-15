@@ -61,8 +61,8 @@ export class MmrEstimateService {
     private readonly names: NameService,
     private readonly profiles: ProfileService,
     private readonly dir: string,
-    /** Players the current live match marks hidden are never looked up. */
-    private readonly isHidden: (puuid: string) => boolean = () => false,
+    /** Unused since hidden-name players get stats (rule 1); kept so callers and tests keep their signature. */
+    _isHidden: (puuid: string) => boolean = () => false,
   ) {}
 
   currentAct(): { id: string; start: number } | undefined {
@@ -90,7 +90,6 @@ export class MmrEstimateService {
 
   async get(query: string, force = false): Promise<MmrView> {
     const puuid = await this.profiles.resolve(query);
-    if (this.isHidden(puuid)) throw new Error('Hidden player: SexyVal doesn’t look up players who hide their name.');
     const hit = this.cache.get(puuid);
     if (hit && !force && Date.now() - hit.fetchedAt < TTL) return hit;
     const running = this.inflight.get(puuid);
@@ -110,7 +109,6 @@ export class MmrEstimateService {
    * (5 min, one fetch in flight per player). Persisted for scripts/mmr-backtest.mjs.
    */
   async source(puuid: string, force = false): Promise<MmrSource> {
-    if (this.isHidden(puuid)) throw new Error('Hidden player: SexyVal doesn’t look up players who hide their name.');
     const hit = this.sources.get(puuid);
     if (hit && !force && Date.now() - hit.at < TTL) return hit;
     const running = this.sourceInflight.get(puuid);

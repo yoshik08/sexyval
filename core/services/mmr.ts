@@ -4,6 +4,7 @@ import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import { log } from '../io';
+import { PlayerDiskCache } from './playerCache';
 
 const TTL = 10 * 60 * 1000;
 const ERROR_RETRY = 30_000;
@@ -18,21 +19,43 @@ interface Entry {
   error?: string;
 }
 
+type Saved = Pick<Entry, 'at' | 'currentTier' | 'rr' | 'peakTier' | 'peakSeasonId'>;
+
 /**
- * Current + peak rank per player for Live rows, from `mmr/v1/players/{puuid}`. Cached 10 minutes
- * per PUUID; requests go through the pd rate limiter like every other pd call. Callers must not
- * pass hidden (incognito) players; GameLoop.lookup() filters them out before this.
+ * Current + peak rank per player for Live rows, from `mmr/v1/players/{puuid}`, hidden-name players
+ * included. Cached 10 minutes per PUUID in memory and kept on disk, so a player seen before shows their
+ * last known rank at once while the fresh read runs. Reads go through the pd limiter at rank priority
+ * and share in-flight requests with Profiles (RiotApi.mmr).
  */
 export class MmrService {
   private entries = new Map<string, Entry>();
   private inflight = new Set<string>();
+  private disk: PlayerDiskCache<Saved>;
 
   constructor(
     private readonly api: RiotApi,
     private readonly assets: AssetService,
     private readonly catalog: CatalogService,
     private readonly onChange: () => void,
-  ) {}
+    file?: string,
+  ) {
+    this.disk = new PlayerDiskCache<Saved>(file);
+    // Players asked for before the file was read get their cached rank as soon as it is.
+    void this.disk.load().then(() => {
+      let seeded = false;
+      for (const [p, e] of this.entries) if (e.status === 'loading' && this.seed(p)) seeded = true;
+      if (seeded) this.onChange();
+    });
+  }
+
+  /** Last known rank from disk, shown while the fresh read is in flight (stays stale for ensure()). */
+  private seed(puuid: string): Entry | undefined {
+    const s = this.disk.get(puuid);
+    if (!s) return undefined;
+    const e: Entry = { status: 'done', at: Math.min(s.at, Date.now() - TTL), currentTier: s.currentTier, rr: s.rr, peakTier: s.peakTier, peakSeasonId: s.peakSeasonId };
+    this.entries.set(puuid, e);
+    return e;
+  }
 
   private currentActId(): string | undefined {
     const now = Date.now();
@@ -41,7 +64,7 @@ export class MmrService {
 
   ensure(puuid: string): void {
     if (!puuid || this.inflight.has(puuid)) return;
-    const e = this.entries.get(puuid);
+    const e = this.entries.get(puuid) ?? this.seed(puuid);
     if (e && e.status === 'done' && Date.now() - e.at < TTL) return;
     if (e && e.status === 'error' && Date.now() - e.at < ERROR_RETRY) return;
     this.inflight.add(puuid);
@@ -51,7 +74,7 @@ export class MmrService {
 
   /** Current + peak for one player, waiting for the lookup (cached like ensure). */
   async fetch(puuid: string): Promise<MmrState | undefined> {
-    const e = this.entries.get(puuid);
+    const e = this.entries.get(puuid) ?? this.seed(puuid);
     if (!(e && e.status === 'done' && Date.now() - e.at < TTL)) {
       if (!this.inflight.has(puuid)) {
         this.inflight.add(puuid);
@@ -69,7 +92,9 @@ export class MmrService {
     try {
       const res = await this.api.mmr(puuid);
       const r = currentAndPeak(res.json, this.currentActId());
-      this.entries.set(puuid, { status: 'done', at: Date.now(), ...r });
+      const at = Date.now();
+      this.entries.set(puuid, { status: 'done', at, ...r });
+      this.disk.set(puuid, { at, currentTier: r.currentTier, rr: r.rr, peakTier: r.peakTier, peakSeasonId: r.peakSeasonId });
     } catch (err) {
       const prev = this.entries.get(puuid);
       // Keep a previous good answer on screen; only a first failure shows "—".

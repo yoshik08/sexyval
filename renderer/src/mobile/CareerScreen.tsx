@@ -110,7 +110,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
           ) : undefined
         }
         title={isMe ? 'Career' : (profile?.name ?? 'Player')}
-        sub={profile ? `${profile.name ?? ''}${profile.tag ? `#${profile.tag}` : ''} · Level ${profile.level ?? '–'}${profile.title ? ` · ${profile.title}` : ''}` : undefined}
+        sub={profile ? `${profile.name ?? (profile.hidden ? 'Hidden' : '')}${profile.tag ? `#${profile.tag}` : ''} · Level ${profile.level ?? '–'}${profile.title ? ` · ${profile.title}` : ''}` : undefined}
         actions={
           <>
             <IconBtn label="Look up a player" onClick={() => setQuery(query == null ? '' : null)}>
@@ -162,7 +162,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
           <RankCard p={profile} chip={chip.data} loading={false} now={now} onOpen={() => setTab('analysis')} onMmr={onMmr} />
           {!isMe && (
             <div className="mt-2 flex">
-              <TrackerButton p={{ name: profile.name, tag: profile.tag, incognito: false, isMe: false }} compact />
+              <TrackerButton p={{ name: profile.name, tag: profile.tag, incognito: !!profile.hidden, isMe: false }} compact />
             </div>
           )}
 

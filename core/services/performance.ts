@@ -27,8 +27,8 @@ export class PerformanceService {
     private readonly history: HistoryService,
     private readonly names: NameService,
     private readonly profiles: ProfileService,
-    /** Players the live match marks hidden are never looked up. */
-    private readonly isHidden: (puuid: string) => boolean = () => false,
+    /** Unused since hidden-name players get stats (rule 1); kept so callers and tests keep their signature. */
+    _isHidden: (puuid: string) => boolean = () => false,
   ) {}
 
   private analyze(d: TrimmedDetails, model: WinModel = this.model): MatchAnalysis | null {
@@ -37,6 +37,7 @@ export class PerformanceService {
   }
 
   private label(puuid: string, d?: TrimmedDetails): { name?: string; tag?: string } {
+    if (this.names.isMasked(puuid)) return {};
     const n = this.names.get(puuid);
     const p = d?.players.find((x) => x.subject === puuid);
     return { name: p?.gameName || n?.name, tag: p?.tagLine || n?.tag };
@@ -118,7 +119,6 @@ export class PerformanceService {
   form(query: string, force = false): Promise<FormView> {
     return (async () => {
       const puuid = await this.profiles.resolve(query);
-      if (this.isHidden(puuid)) throw new Error('Hidden player: SexyVal doesn’t look up players who hide their name.');
       const hit = this.forms.get(puuid);
       if (hit && !force && Date.now() - hit.fetchedAt < FORM_TTL) return hit;
       let p = this.inflight.get(puuid);

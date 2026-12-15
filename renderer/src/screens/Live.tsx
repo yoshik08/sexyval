@@ -7,7 +7,7 @@ import { lockIn, staggerIn } from '../lib/motion';
 import { saveSettings, useSettings } from '../lib/store';
 import { Btn } from '../components/kit';
 import { Img, Last5Pips, Panel, SectionTitle, Segmented, SideBadge, Skeleton, tint } from '../components/ui';
-import { ExpandPanel, isHidden, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
+import { ExpandPanel, isHidden, Mains, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
 import { CopyLobby, PlayerName } from '../components/PlayerName';
 import { EncounterChip } from '../components/Encounter';
 
@@ -185,12 +185,12 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
     <div
       ref={ref}
       data-row
-      {...rowHandlers(p.puuid, open, x, !hidden)}
+      {...rowHandlers(p.puuid, open, x, true)}
       className={cx(
         'relative flex flex-col overflow-hidden rounded-[26px] bg-surface ring-1 ring-inset transition-shadow duration-[420ms] ease-out',
         locked ? 'ring-def/45' : 'ring-white/[0.07]',
         p.isMe && 'shadow-[0_0_0_1px_rgba(255,255,255,0.28)]',
-        !hidden && 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+        'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/60',
       )}
     >
       <div className="relative h-[208px] overflow-hidden" style={{ background: locked ? `radial-gradient(ellipse 80% 70% at 50% 85%, ${tint('#5ad8c6', 0.22)}, transparent 70%)` : 'linear-gradient(to bottom, rgba(255,255,255,0.04), transparent)' }}>
@@ -223,13 +223,14 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
             <RankPair p={p} open={open} />
             <ScoreBadge p={p} />
           </div>
-          <Last5Pips last5={p.last5} size="sm" />
+          <div className="flex items-center justify-between gap-2">
+            <Last5Pips last5={p.last5} size="sm" />
+            <Mains p={p} compact />
+          </div>
         </div>
-        {!hidden && (
-          <ExpandPanel open={open}>
-            <PlayerDetail p={p} narrow open={open} />
-          </ExpandPanel>
-        )}
+        <ExpandPanel open={open}>
+          <PlayerDetail p={p} narrow open={open} />
+        </ExpandPanel>
       </div>
     </div>
   );
@@ -285,16 +286,21 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
             <SectionTitle right={<DensityToggle />}>Your team</SectionTitle>
             <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4 m:grid-cols-2">
               {v.allies.map((p) => (
-                <AllyCard key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} />
+                <AllyCard key={p.puuid} p={p} open={x.isOpen(p.puuid)} x={x} />
               ))}
             </div>
           </>
         )}
 
+        {v.enemies?.length ? (
+          <div className="mt-7">
+            <TeamColumn title={`Enemy team · ${v.enemyLocked}/${v.enemySize} locked`} rows={v.enemies} tone="enemy" density={onPhone ? 'compact' : density} />
+          </div>
+        ) : (
         <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5">
           <div>
             <div className="t-head text-md">Enemy team</div>
-            <div className="mt-1 text-sm text-muted">Identities stay hidden until the match loads.</div>
+            <div className="mt-1 text-sm text-muted">Riot hasn’t sent the enemy roster in agent select. Their ranks load the moment the match does.</div>
           </div>
           <div className="flex items-center gap-6 m:w-full m:justify-between m:gap-3">
             <div className="flex gap-2 m:gap-1.5">
@@ -310,6 +316,7 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
@@ -330,8 +337,8 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
   return (
     <div
       data-row
-      {...rowHandlers(p.puuid, open, x, !hidden)}
-      className={cx('relative mx-2 rounded-2xl px-2.5 py-2 outline-none transition-colors duration-160', p.isMe && 'bg-white/[0.05]', !hidden && 'cursor-pointer hover:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50', open && !p.isMe && 'bg-white/[0.03]')}
+      {...rowHandlers(p.puuid, open, x, true)}
+      className={cx('relative mx-2 rounded-2xl px-2.5 py-2 outline-none transition-colors duration-160', p.isMe && 'bg-white/[0.05]', 'cursor-pointer hover:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50', open && !p.isMe && 'bg-white/[0.03]')}
     >
       <PartyBar p={p} />
       <div className={COLS}>
@@ -352,9 +359,12 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
               <PartyChip p={p} enemy={enemy} />
               <EncounterChip puuid={p.puuid} skip={hidden || p.isMe} />
             </div>
-            <div className="truncate text-xs text-muted">
-              {p.agent?.name ?? '—'}
-              {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
+              <span className="truncate">
+                {p.agent?.name ?? '—'}
+                {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+              </span>
+              <Mains p={p} compact />
             </div>
           </div>
         </div>
@@ -362,11 +372,9 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
         <ScoreBadge p={p} className="justify-self-end" />
         <Last5Pips last5={p.last5} />
       </div>
-      {!hidden && (
-        <ExpandPanel open={open}>
-          <PlayerDetail p={p} open={open} />
-        </ExpandPanel>
-      )}
+      <ExpandPanel open={open}>
+        <PlayerDetail p={p} open={open} />
+      </ExpandPanel>
     </div>
   );
 }
@@ -375,7 +383,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
 function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion>; enemy?: boolean }) {
   const hidden = isHidden(p);
   return (
-    <div data-row {...rowHandlers(p.puuid, open, x, !hidden)} className={cx('relative mx-1.5 rounded-2xl px-2.5 py-2.5 outline-none', p.isMe && 'bg-white/[0.05]', open && !p.isMe && 'bg-white/[0.03]')}>
+    <div data-row {...rowHandlers(p.puuid, open, x, true)} className={cx('relative mx-1.5 rounded-2xl px-2.5 py-2.5 outline-none', p.isMe && 'bg-white/[0.05]', open && !p.isMe && 'bg-white/[0.03]')}>
       <PartyBar p={p} />
       <div className="flex items-center gap-3">
         <Img src={p.agent?.icon} alt={p.agent?.name ?? ''} className={cx('h-11 w-11 shrink-0 rounded-xl bg-white/5 transition-opacity duration-320', p.selectionState && p.selectionState !== 'locked' && 'opacity-50')} fallback={<div className="h-11 w-11 shrink-0 rounded-xl bg-white/5" />} />
@@ -398,17 +406,16 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
               {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
             </span>
             <div className="flex shrink-0 items-center gap-3">
-              {!hidden && <ScoreBadge p={p} className="text-right" />}
+              <Mains p={p} compact />
+              <ScoreBadge p={p} className="text-right" />
               <Last5Pips last5={p.last5} size="sm" />
             </div>
           </div>
         </div>
       </div>
-      {!hidden && (
-        <ExpandPanel open={open}>
-          <PlayerDetail p={p} narrow open={open} />
-        </ExpandPanel>
-      )}
+      <ExpandPanel open={open}>
+        <PlayerDetail p={p} narrow open={open} />
+      </ExpandPanel>
     </div>
   );
 }
@@ -427,7 +434,7 @@ function TeamColumn({ title, rows, tone, density }: { title: string; rows: Playe
         <span className="text-right">SV</span>
         <span>Last 5</span>
       </div>
-      <div className="pb-2">{rows.length ? rows.map((p) => <PlayerLine key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} enemy={tone === 'enemy'} />) : <div className="px-5 py-6 text-sm text-muted">No players reported.</div>}</div>
+      <div className="pb-2">{rows.length ? rows.map((p) => <PlayerLine key={p.puuid} p={p} open={x.isOpen(p.puuid)} x={x} enemy={tone === 'enemy'} />) : <div className="px-5 py-6 text-sm text-muted">No players reported.</div>}</div>
     </Panel>
   );
 }
@@ -454,7 +461,7 @@ function InGame({ v }: { v: CoreGameView }) {
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 px-6 pt-5 xl:px-8 m:flex-col m:items-stretch m:gap-3 m:px-4">
-        <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Hidden players are not looked up.</p>
+        <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Players who hide their name show as Hidden, with their stats.</p>
         <div className="flex shrink-0 items-center gap-2">
           <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !(p.incognito && !p.isMe)).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
           {!onPhone && <DensityToggle />}

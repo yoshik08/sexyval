@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FAST_MS, nextDelay, phaseEventUri, phaseFrom, phaseLabel, WAIT_MS } from '../shared/phase';
 import { parsePartyCore, parseQueueEntryTime } from '../shared/party';
 import { GameLoop } from '../main/loop';
+import { mainsOf } from '../core/loop';
 import { HttpError } from '../main/riot/http';
 
 const party = (State: string, extra: Record<string, unknown> = {}) => ({ ID: 'P1', State, MatchmakingData: { QueueID: 'competitive' }, QueueEntryTime: '2026-11-05T10:00:00Z', ...extra });
@@ -92,7 +93,7 @@ function harness() {
     partyPlayer: vi.fn(async () => ok({ CurrentPartyID: 'P1' })),
     party: vi.fn(async () => (r.partyStatus === 200 ? ok(r.party) : nf())),
   };
-  const names = { request: vi.fn(), get: vi.fn((p: string) => ({ name: `n-${p}`, tag: 't' })) };
+  const names = { request: vi.fn(), mask: vi.fn(), get: vi.fn((p: string) => ({ name: `n-${p}`, tag: 't' })) };
   const history = { ensure: vi.fn(), get: vi.fn(() => ({ status: 'done', matches: [] })), score: vi.fn(() => null), invalidate: vi.fn() };
   const mmr = { ensure: vi.fn(), get: vi.fn(() => ({ status: 'done' as const })) };
   const session = { ensure: vi.fn(async () => undefined), puuid: ME, valorantRunning: true, tokenSource: 'riot-client', riotClient: 'up' };
@@ -110,15 +111,6 @@ function harness() {
     pollMs: () => 5000,
   });
   return { r, api, names, history, mmr, loop };
-}
-
-/** Every puuid any lookup function was called with. */
-function looked(h: ReturnType<typeof harness>): Set<string> {
-  const out = new Set<string>();
-  for (const c of h.names.request.mock.calls) for (const p of c[0] as string[]) out.add(p);
-  // Everything but the rank read (mmr.ensure/get), which hidden players get too.
-  for (const fn of [h.names.get, h.history.ensure, h.history.get, h.history.score]) for (const c of fn.mock.calls as unknown[][]) out.add(String(c[0]));
-  return out;
 }
 
 describe('GameLoop', () => {
@@ -170,7 +162,7 @@ describe('GameLoop', () => {
     expect(emit.mock.calls.length).toBe(before + 1);
   });
 
-  it('a hidden (incognito) player gets rank and peak only: no names, history or score', async () => {
+  it('a hidden (incognito) player gets rank, history and score, but no name lookup', async () => {
     const h = harness();
     h.r.pregame = {
       ID: 'M1',
@@ -199,31 +191,71 @@ describe('GameLoop', () => {
     };
     await h.loop.tick();
     const core = h.loop.snapshot();
-    const seen = looked(h);
-    expect(seen.has(ALLY)).toBe(true);
-    expect(seen.has(HIDDEN)).toBe(false);
-    expect(seen.has(ENEMY_HIDDEN)).toBe(false);
-    // The rank read is the one lookup a hidden player gets (owner decision 2026-12-01).
-    const ranked = new Set([...h.mmr.ensure.mock.calls, ...h.mmr.get.mock.calls].map((c) => String(c[0])));
-    expect(ranked.has(HIDDEN)).toBe(true);
-    expect(ranked.has(ENEMY_HIDDEN)).toBe(true);
+    // Names: never requested for hidden players, and masked for the session.
+    const named = new Set(h.names.request.mock.calls.flatMap((c) => c[0] as string[]));
+    expect(named.has(ALLY)).toBe(true);
+    expect(named.has(HIDDEN)).toBe(false);
+    expect(named.has(ENEMY_HIDDEN)).toBe(false);
+    const masked = new Set(h.names.mask.mock.calls.flatMap((c) => c[0] as string[]));
+    expect([...masked].sort()).toEqual([ENEMY_HIDDEN, HIDDEN].sort());
+    // Stats: rank, history and score like everyone else.
+    const histories = new Set(h.history.ensure.mock.calls.map((c) => String(c[0])));
+    const ranked = new Set(h.mmr.ensure.mock.calls.map((c) => String(c[0])));
+    for (const p of [HIDDEN, ENEMY_HIDDEN]) {
+      expect(histories.has(p)).toBe(true);
+      expect(ranked.has(p)).toBe(true);
+    }
     const hiddenRow = pre.pregame!.allies.find((p) => p.puuid === HIDDEN)!;
-    expect(hiddenRow).toMatchObject({ name: undefined, last5: { status: 'skipped' }, svScore: undefined, mmr: { status: 'done' }, accountLevel: 77 });
-    expect(core.coregame!.enemyTeam[0]).toMatchObject({ name: undefined, svScore: undefined, mmr: { status: 'done' } });
-    // The visible ally does get a score and MMR.
-    expect(pre.pregame!.allies.find((p) => p.puuid === ALLY)!.mmr).toEqual({ status: 'done' });
-    // Profiles / MMR / lifetime ask the loop before looking anyone up: hidden players are refused there too.
+    expect(hiddenRow).toMatchObject({ name: undefined, incognito: true, last5: { status: 'done' }, mmr: { status: 'done' }, accountLevel: 77 });
+    expect(core.coregame!.enemyTeam[0]).toMatchObject({ puuid: ENEMY_HIDDEN, name: undefined, mmr: { status: 'done' } });
     expect(h.loop.isHidden(HIDDEN)).toBe(true);
     expect(h.loop.isHidden(ENEMY_HIDDEN)).toBe(true);
     expect(h.loop.isHidden(ALLY)).toBe(false);
     expect(h.loop.isHidden(ME)).toBe(false);
   });
 
-  it('does not fetch enemies in agent select', async () => {
+  it('looks up enemies in agent select when Riot sends their roster, and fills in late ids', async () => {
     const h = harness();
-    h.r.pregame = { ID: 'M1', MapID: 'x', QueueID: 'competitive', AllyTeam: { TeamID: 'Red', Players: [{ Subject: ME, PlayerIdentity: ident(false) }] }, EnemyTeam: { Players: [{ Subject: 'enemy-1', PlayerIdentity: ident(false) }] } };
+    const enemy = (id: string, incognito = false) => ({ Subject: id, CharacterID: '', PlayerIdentity: ident(incognito) });
+    h.r.pregame = { ID: 'M1', MapID: 'x', QueueID: 'competitive', AllyTeam: { TeamID: 'Red', Players: [{ Subject: ME, PlayerIdentity: ident(false) }] }, EnemyTeam: { TeamID: 'Blue', Players: [enemy('enemy-1')] } };
     await h.loop.tick();
-    expect(looked(h).has('enemy-1')).toBe(false);
+    expect(h.mmr.ensure.mock.calls.map((c) => c[0])).toContain('enemy-1');
+    expect(h.loop.snapshot().pregame!.enemies!.map((p) => p.puuid)).toEqual(['enemy-1']);
+    h.r.pregame = { ...h.r.pregame, EnemyTeam: { TeamID: 'Blue', Players: [enemy('enemy-1'), enemy('enemy-2', true), { Subject: '' }] } };
+    await h.loop.tick();
+    const v = h.loop.snapshot().pregame!;
+    expect(v.enemies!.map((p) => p.puuid)).toEqual(['enemy-1', 'enemy-2']);
+    expect(v.enemies![1]).toMatchObject({ teamId: 'Blue', incognito: true, name: undefined });
+    expect(h.history.ensure.mock.calls.map((c) => c[0])).toContain('enemy-2');
+    expect(h.loop.isHidden('enemy-2')).toBe(true);
+  });
+
+  it('competitive agent select without an enemy roster shows none and looks up none', async () => {
+    const h = harness();
+    h.r.pregame = { ID: 'M1', MapID: 'x', QueueID: 'competitive', AllyTeam: { TeamID: 'Red', Players: [{ Subject: ME, PlayerIdentity: ident(false) }] }, EnemyTeam: null };
+    await h.loop.tick();
+    expect(h.loop.snapshot().pregame!.enemies).toBeUndefined();
+    expect(h.mmr.ensure.mock.calls.map((c) => c[0])).toEqual([ME]);
+  });
+
+  it('warms your party members while you queue', async () => {
+    const h = harness();
+    h.r.party = { ...party('MATCHMAKING'), Members: [{ Subject: ME }, { Subject: 'friend-1' }] };
+    await h.loop.tick();
+    expect(h.loop.state.phase).toBe('queue');
+    expect(h.mmr.ensure.mock.calls.map((c) => c[0])).toContain('friend-1');
+    expect(h.history.ensure.mock.calls.map((c) => c[0])).toContain('friend-1');
+  });
+
+  it('builds recent mains from the loaded matches', () => {
+    const a = (id: string) => ({ id, name: id });
+    const m = (agent: string) => ({ agent: a(agent) }) as any;
+    expect(mainsOf({ status: 'done', matches: [m('jett'), m('sova'), m('jett'), m('omen'), m('sova'), m('jett')] })).toEqual([
+      { agent: a('jett'), games: 3 },
+      { agent: a('sova'), games: 2 },
+      { agent: a('omen'), games: 1 },
+    ]);
+    expect(mainsOf({ status: 'loading', matches: [] })).toBeUndefined();
   });
 
   it('a 429 backoff wins over the 1 s cadence and drops WebSocket nudges', async () => {

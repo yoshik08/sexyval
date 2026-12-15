@@ -138,10 +138,12 @@ export interface PlayerRow {
   rank?: RankInfo;
   accountLevel?: number;
   last5: Last5State;
-  /** Undefined for hidden players (never computed); null when fewer than 3 matches have round data. */
+  /** Null when fewer than 3 matches have round data; undefined while there is no history yet. */
   svScore?: SvScore | null;
-  /** Current + peak rank from mmr/v1. Undefined for hidden players (never fetched). */
+  /** Current + peak rank from mmr/v1, hidden-name players included. */
   mmr?: MmrState;
+  /** Most-played agents in the matches loaded so far (the last five), most games first. */
+  mains?: { agent: AgentInfo; games: number }[];
   /** Live party of 2+ on this player's team, from chat presences (index 0 = party A). */
   partyGroup?: { id: string; size: number; index: number };
 }
@@ -163,6 +165,8 @@ export interface PregameView {
   phaseEndsAt?: number;
   allyTeamId: string;
   allies: PlayerRow[];
+  /** Opponents, only when Riot's pregame payload includes their roster (competitive usually doesn't). */
+  enemies?: PlayerRow[];
   enemySize: number;
   enemyLocked: number;
   side: SideInfo;

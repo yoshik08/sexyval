@@ -81,8 +81,8 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
                         <button className="press shrink-0 rounded-sm" title="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           {r.agentIcon ? <Img src={r.agentIcon} alt={r.agentName ?? ''} className="h-7 w-7 rounded-sm" /> : <span className="block h-7 w-7 rounded-sm bg-white/5" />}
                         </button>
-                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 truncate" fallback={<span className="text-faint">Unknown player</span>} />
-                        <EncounterChip puuid={r.puuid} skip={r.puuid === myPuuid} />
+                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 truncate" fallback={<span className="italic text-faint">{r.hidden ? 'Hidden' : 'Unknown player'}</span>} />
+                        <EncounterChip puuid={r.puuid} skip={r.puuid === myPuuid || r.hidden} />
                         <button className="press ml-1 shrink-0 text-faint hover:text-ink" title="Open profile" aria-label="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           <ArrowRight size={12} weight="bold" />
                         </button>
@@ -274,11 +274,11 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               <div>
                 <div className="label">{profile.title ?? 'No title'}</div>
                 <h2 className="mt-1 font-display text-stat font-bold uppercase tracking-wide">
-                  <PlayerName name={profile.name} tag={profile.tag} />
+                  <PlayerName name={profile.name} tag={profile.tag} fallback={profile.hidden ? 'Hidden' : 'Unknown'} />
                 </h2>
                 <div className="mt-1 text-sm text-muted">Level {profile.level ?? '–'}{profile.leaderboardRank ? ` · Leaderboard #${profile.leaderboardRank}` : ''}</div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <TrackerButton p={{ name: profile.name, tag: profile.tag, incognito: false, isMe: profile.isMe }} compact />
+                  <TrackerButton p={{ name: profile.name, tag: profile.tag, incognito: !!profile.hidden, isMe: profile.isMe }} compact />
                   <MmrChip puuid={profile.puuid} />
                 </div>
               </div>

@@ -32,7 +32,7 @@ Uses the player's own Riot sign-in and the same endpoints the Riot Client uses, 
 
 ## Capabilities and Constraints
 
-- Hard rules in CLAUDE.md bind every change: hidden players stay hidden, never touch the game, no enemy info before the match starts, tokens in memory only, writes only on a button press, never sign an account out on its own, account-switch safety, every endpoint in the mock, defensive parsing, no Riot grey-X art, no analytics.
+- Follow [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for shared development rules. Live should start loading profiles, ranks and peaks at Match Found and show each result as it arrives. Include opponents during agent select and players marked incognito for the data Riot makes available to the signed-in player for that view.
 - Estimates are labelled as estimates (≈, "Estimated MMR").
 - Unverifiable Riot actions stay "Not implemented" (accepting invites, transferring leadership).
 

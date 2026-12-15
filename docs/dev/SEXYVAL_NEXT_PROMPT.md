@@ -4,12 +4,11 @@ You are working in the SexyVal repo (Electron 33 + React 18 + Vite + Tailwind + 
 
 Make targeted changes. Do not rewrite working modules, do not restyle the app, do not rename things that aren't part of these tasks.
 
-## Hard rules (unchanged, do not break)
+## Development rules
 
-- Players with `PlayerIdentity.Incognito === true` (hidden name / streamer mode) stay hidden: no name-service lookup, no match history, no stats, no score, no tracker link for them. They render as "Hidden" with agent, team, rank badge (as the game itself provides) and level only. `GameLoop.lookup()` and `row()` already enforce this; keep it that way and add a test that proves an incognito PUUID never reaches `names.request`, `history.ensure`, or the new score/price code.
+- Follow the current [Live and profile rules](../../CLAUDE.md#hard-rules-both-apps) for early loading, opponents and players marked incognito. Test both available and withheld player fields.
 - No injection, hooks, memory reading, or screen capture. The overlay stays a normal transparent, click-through, non-focusable window.
 - No agent select/lock endpoints, no gameplay automation.
-- The overlay never shows enemy information.
 
 ---
 
@@ -70,9 +69,9 @@ Weapon **credit** costs in the Hub weapons browser already come from valorant-ap
 There is no public tracker.gg API for Valorant and Tracker Score's formula is proprietary, so **do not scrape tracker.gg and do not label anything "Tracker Score"**. Build our own, clearly named.
 
 1. **SV Score** (0–1000), computed in a new pure module `shared/score.ts` from the data `HistoryService` already has (last 5 matches, `TrimmedDetails`): weighted blend of ACS (per round), K/D, ADR, HS%, first bloods per round and win rate, normalized against fixed reference ranges defined as constants in that file with a comment explaining each. Return `{ score, sample: number of matches used }`. If fewer than 3 matches have round data, return `null` and show "—". Unit-test it with fixture matches (strong, average, weak player; missing round data).
-2. **Live → agent select (allies) and in game (both teams):** every non-hidden player row shows SV Score next to the existing last-5 pips, with a tooltip breaking down the parts (ACS, K/D, ADR, HS%, FB/round, W–L). Also show current rank and peak rank (from `mmr/v1/players/{puuid}`, already used in Profiles; cache per PUUID for 10 min, respect the pd rate limiter). Fetch for enemies only once in-game (agent select keeps enemies unlooked-up, as now).
-3. **"Open on tracker.gg" button** on each non-hidden player row (and in Profiles): opens `https://tracker.gg/valorant/profile/riot/{encodeURIComponent(name#tag)}/overview` in the default browser via `shell.openExternal`. No fetching from tracker.gg.
-4. Hidden players: row shows "Hidden", agent, level, team. No score, no button.
+2. **Live:** begin rank, peak and profile loading at Match Found as player IDs arrive. Show rank and peak first, then fill in history, most-played agents and SV Score with its breakdown (ACS, K/D, ADR, HS%, FB/round, W–L). Use cached rank data and the existing Riot rate limiter. Apply the same loading to opponents during agent select when their roster is available.
+3. **"Open on tracker.gg" button:** show the browser link for a player whose Riot ID is available for that view. Keep the existing browser-only integration.
+4. **Players marked incognito:** show the profile fields Riot makes available for the view. Use "Hidden" for a withheld name.
 
 ## Deliverables
 

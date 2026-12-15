@@ -37,10 +37,22 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.0</a> and SexyVal for Android 2.0, see <a href="#whats-new-in-29-sexyval-for-android-20-rebuilt-for-phones">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.0</a> and SexyVal for Android 2.0, see <a href="#whats-new-in-29-faster-live-ranks--sexyval-for-android-20">what's new</a></td></tr>
 </table>
 
-## What's new in 2.9 (SexyVal for Android 2.0: rebuilt for phones)
+## What's new in 2.9 (faster Live ranks + SexyVal for Android 2.0)
+
+**Faster Live ranks and profiles (Windows and Android).**
+
+- **Ranks first.** Current rank, peak and RR now jump the queue: SexyVal asks Riot for ranks before match history and match details, so in a full lobby they show up seconds sooner instead of waiting behind about 50 match lookups.
+- **Loading starts earlier.** While you queue, your party's ranks and history load. From Match Found, every player is looked up as soon as Riot sends their ID, and players whose IDs arrive later are filled in.
+- **Cached first.** Players you've seen before show their last known rank and last five matches straight away, from data saved on your device, while the fresh numbers load.
+- **Shared requests.** Live, Profiles, Lifetime and MMR now share Riot requests for the same player, so opening a profile from Live doesn't fetch the same rank or history again.
+- **Recent mains.** Every player row shows the agents they played most in their recent matches.
+- **Opponents in agent select, when Riot sends them.** If Riot includes the enemy roster in agent select, their ranks, peaks, mains and profiles show there. Competitive agent select doesn't include it today (Riot sends no enemy roster), so in ranked, opponents still appear the moment the match loads.
+- **Players who hide their name** now get the same rank, peak, history, SV Score, mains, lifetime stats and Estimated MMR as everyone else. Their name stays **Hidden**, because Riot hides it in the match, and SexyVal never looks it up.
+
+**SexyVal for Android 2.0: rebuilt for phones.**
 
 SexyVal for Android was the desktop app squeezed onto a phone. 2.0 is a phone app: new screens, true OLED black everywhere, and every screen checked on a real phone with a real account.
 
@@ -53,7 +65,7 @@ SexyVal for Android was the desktop app squeezed onto a phone. 2.0 is a phone ap
 - **More, rebuilt.** A grid of everything else, each tile saying something current: skins owned, checkpoints, friends online, your Estimated MMR.
 - **Phone layouts:** Loadout shows three weapons per row and edits a weapon in a bottom sheet (Back closes it). Collection and Mastery show three per row. MMR shows one section at a time (Overview, Squad, Matches, Insights). Agent select is one compact list with who has locked in. The leaderboard fits the screen.
 - **Fixes:** "Refills in 0:00" after finishing all daily checkpoints (now "Done for today"; desktop too), a finished battle pass showing an empty bar, Skirmish matches labelled "SKIRMI" (desktop too), cut-off dates and map names, and desktop wording (the overlay, "this PC") on phone screens.
-- The Windows app is the same as 2.8.0 apart from the two shared fixes above.
+- On Windows, 2.9 adds the faster Live above and the two shared fixes.
 
 <p align="center">
   <img src="docs/screenshots/android-home.jpg" alt="SexyVal for Android: Home with rank, session, store, missions" width="24%">
@@ -145,7 +157,7 @@ Pick the skin, level and variant for every gun, plus buddies, your player card, 
 
 ### Live match: starting side, ranks and an overlay
 
-SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player the game shows you: **current and peak rank**, SV Score (SexyVal's own 0–1000 rating from their last five matches) and their last five results. Open a row for lifetime stats and an estimated MMR. Players who hide their name stay hidden; SexyVal never looks them up.
+SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player Riot sends: **current and peak rank** with RR, SV Score (SexyVal's own 0–1000 rating from their last five matches), their last five results and their recent mains. Ranks load first, from Match Found on, and players you've seen before show their last known rank straight away. Open a row for lifetime stats and an estimated MMR. Players who hide their name show as **Hidden** with all of their stats.
 
 An optional overlay shows the **map and your starting side** at the top of the screen during agent select. It needs Valorant in Windowed Fullscreen or Windowed, and it lets every click through.
 
@@ -217,7 +229,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.8.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.9.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.
@@ -247,7 +259,7 @@ Turn on Settings → Network → Web store in SexyVal and add your phone with a 
 Yes. Every skin opens a page with its render, price, each upgrade level with its in-game video, and every variant. It works for skins in your store, in bundles, in the Night Market and across the whole catalog, on the desktop and on yoshik.xyz/val.
 
 **Can I see the ranks of the players in my match?**
-SexyVal shows the current rank, peak rank, SV Score and last five matches of every player the game itself shows you: your team during agent select, and both teams once the match starts. Players who turned on Valorant's hide-name setting are never looked up.
+Yes: current rank, peak rank and RR, SV Score, last five matches and recent mains for every player Riot sends. That's your team during agent select, plus opponents if Riot includes them there (competitive agent select doesn't), and both teams once the match loads. Players who hide their name show as Hidden, with their stats.
 
 **Does it tell me whether I start on attack or defense?**
 Yes, in agent select, in the app and in the optional overlay along with the map. Red attacks first, Blue defends first. That rule is checked on competitive matches and applied to the other Spike modes.

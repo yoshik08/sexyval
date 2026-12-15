@@ -10,6 +10,7 @@ For what SexyVal is and how to use it, see the [README](../README.md). For what 
 - [Connection (Part 1)](#connection-part-1)
 - [Sign in with Riot (Part 2)](#sign-in-with-riot-part-2)
 - [Features (Parts 3 and 4)](#features-parts-3-and-4)
+- [Live loading (2.9)](#live-loading-29)
 - [Media rules](#media-rules)
 - [Estimated MMR (our own estimate)](#estimated-mmr-our-own-estimate)
 - [Round-by-round analysis and ≈ Tracker Score (2.5)](#round-by-round-analysis-and--tracker-score-25)
@@ -81,6 +82,18 @@ Settings → Accounts → **Sign in with Riot** opens Riot's own login page in a
 
 **Name#Tag lookup:** Riot documents no direct lookup. SexyVal resolves players you've seen (name-service results, scoreboards) and leaderboard players.
 
+## Live loading (2.9)
+
+What happens from queue to match, and why ranks come first (`core/loop.ts`, `core/riot/api.ts`, `core/services/{mmr,history,profiles}.ts`).
+
+- **Order.** `GameLoop.lookup()` runs every tick for the roster it has: rank (`mmr/v1/players`) for everyone, names (one batched `name-service` call) for players whose name isn't hidden, then history (`match-history` list, then up to 5 match details each). Every service dedupes and caches, so running it each tick costs nothing and fills in players whose ids arrive late.
+- **When.** In queue: your party's `Members` (the only roster known then). At Match Found / agent select: your team from `pregame/v1/matches`, plus `EnemyTeam.Players` when Riot includes it. Competitive pregame sends `EnemyTeam: null` and only `EnemyTeamSize`/`EnemyTeamLockCount`, so ranked opponents appear when `core-game/v1/matches` answers. In game: both teams.
+- **Priority.** The pd `RateLimiter` (4 at a time) now takes a priority: rank and names 3, history lists and competitive updates 2, match details 0 (FIFO within a priority). A roster queues about 50 pd calls, so without this a late player's rank waits behind every queued match detail; with it, it goes out as soon as a slot frees (`tests/liveSpeed.integration.test.ts`: at most the 4 details already running beat it, against 20 without priority).
+- **Cached first.** Last known rank per player (`rank-cache.json`) and each player's last-5 match ids (`last5-index.json`, rows rebuilt from the match-details cache on disk) are kept, newest 1500 players. A player seen before shows those at once, marked as loading, while the fresh reads run. Only puuid-keyed game data is stored: no names or tokens.
+- **Shared reads.** `RiotApi.mmr`, `history` and `competitiveUpdates` keep one request in flight per key and reuse the answer for 45 s, keyed by the signed-in account. A longer history page answers a shorter request (sliced). Live, Profiles, Lifetime, MMR and the scoreboard peaks therefore never fetch the same player's rank or list twice in a row. Your own entries are dropped when your match ends.
+- **Mains.** Most-played agents in the matches loaded so far (the last five), on every row and in the open row.
+- **Hidden names.** Players a live match marks `PlayerIdentity.Incognito` get every stat lookup. `NameService.mask()` keeps them masked for the session: never sent to name-service, never returned, never put in the Name#Tag index, and Profiles, scoreboards and Performance drop `gameName` for them. They show as "Hidden", with no tracker.gg link. Squad and the encounter chips, which are about who someone is, still leave them out.
+
 ## Media rules
 
 - No Riot assets are bundled. Images go through `svasset://` (only `*.valorant-api.com`, cached on disk). Videos go through `svvideo://`: Range requests stream from the URLs valorant-api.com provides, which point at `valorant.dyn.riotcdn.net`. Playback starts from the first chunks; hover previews are never cached and at most two run at once. With **Keep watched videos** on, a video you open is written to disk as it streams and kept only if every byte arrived; the cache is LRU-limited (Settings shows usage, the limit, and a clear button). 58% of skins (mostly Select and Deluxe) have no video in the game data; those show the still render.
@@ -142,7 +155,7 @@ The 1.3 estimate treats you as a solo player. Matchmaking doesn't: it balances y
    - *Headline:* "11 games together · cost you about −88 RR" = Σ over shared games of (your RR − what the ridge expects from stack size and lobby alone, with no premade effects). The spec's intercept-only expectation was changed on purpose: it charged the 5-stack RR penalty to whoever happened to be in the stack ("Helps you" next to "cost you −20 RR").
    - *Verdicts:* Biggest drain / Costs you RR / Neutral (|drain| < 10) / Helps you / Best partner / Not enough games. The two extremes need |drain| ≥ 25 and 5+ games. Ranked only with 3+ games together **and** 3+ without (someone in nearly every match has no baseline). Random teammates appear only as one aggregate row.
 
-**Hidden players.** A premade the live match marks hidden (`PlayerIdentity.Incognito`) shows as "Hidden teammate": no name lookup, rank, competitive updates, history or estimate; their lines in your own match details still count, because that's your data. Tests prove a hidden PUUID never reaches `api.mmr`, `api.competitiveUpdates`, `api.history` or `names` (spy `RiotApi`, and `MOCK_STRESS=hidden` against the mock).
+**Current Squad implementation.** When a live match marks a premade `PlayerIdentity.Incognito`, Squad skips that premade's individual lookup and uses their stats from shared matches. Live has a separate current and peak rank lookup. The tests cover those paths. The [Live and profile rules](../CLAUDE.md#hard-rules-both-apps) govern changes to lookup behaviour.
 
 **Service (`main/services/squad.ts`, IPC `mmr:team`, push event `mmr-team`).** The first answer (your window, stacks, squad raw + ridge + performance) never waits for premade lookups. Then, at most `MAX_SQUAD_LOOKUPS` (6) premades with 2+ shared games, most games first: `mmr/v1/players` + their 25 competitive updates (same paging), their estimate from details already on disk plus at most `MAX_PREMADE_DETAIL_FETCH` (10) new details (always their newest games without you, so a second open fetches none). Each lookup that lands pushes a fuller view; the squad list holds its order while lookups run and re-sorts once, with a FLIP (240 ms, reduced motion respected). Lookups are cached 5 min per player with in-flight dedupe and the last good result kept on error; a 4xx shows "RR data unavailable" and the card falls back to your RR. Only on screen open and Refresh, never on a timer, always through the pd limiter. Measured against the mock: **98 pd calls for a cold open** (worst case in the spec: 2 + 25 + 6 × (2 + 10) = 99, plus retried 429s), **19 for an app restart** (ranks and update pages only; every match from the disk cache), **0 within 5 minutes**. The count is logged at debug level.
 
@@ -182,7 +195,7 @@ Riot's API has no attacker/defender field, so the rule is hardcoded in `shared/s
 
 ## Agent select overlay
 
-A small black panel with the map (image + name) and "Attack first" (red) or "Defense first" (blue), at the top of the primary display or the one you pick. It appears during agent select as soon as the map or the side is known (custom and no-side modes show the map only), with "Match found" for a few seconds when your queue pops, and hides the moment the phase changes; it never shows enemy info or anything in game. The window (400×62 medium, 330×50 small) is exactly as tall as the panel and wider than it; the panel sizes to its content and hugs the chosen edge, the rest is transparent and click-through. Measured: medium 305×62 (Breeze, Attack first) to 331×62 (Fracture, Defense first).
+A small black panel with the map (image + name) and "Attack first" (red) or "Defense first" (blue), at the top of the primary display or the one you pick. The current overlay shows "Match found" for a few seconds, then the map and starting side as they arrive during agent select. Custom and no-side modes show the map. The overlay closes when the phase changes. The window (400×62 medium, 330×50 small) is exactly as tall as the panel and wider than it. The panel sizes to its content and hugs the chosen edge. The rest is transparent and click-through. Measured widths on medium range from 305 px (Breeze, Attack first) to 331 px (Fracture, Defense first).
 
 - It is a normal frameless, transparent, always-on-top window: no injection, no hooks, no memory reading, no screen capture. It can't take focus (shown inactive, `focusable: false`), lets every click through and has no taskbar entry.
 - Works over Valorant in **Windowed** or **Windowed Fullscreen** (borderless). Windows cannot draw it over **exclusive Fullscreen**; that is an OS limit and SexyVal does not work around it.
@@ -311,6 +324,7 @@ Needs Node 24+ (Capacitor 9's CLI), JDK 21 and the Android SDK (compileSdk 37). 
 | `MOCK_MMR=<persona>` | Your own MMR persona: `above` (default: +23/−11, lobbies ~2 divisions up), `at` (+18/−18), `below` (+12/−23, low lobbies), `excluded` (mostly AFK / 5-stack / placements). The at / below / excluded personas and a tracker-private player always sit in the mock match, so Live can open each. |
 | `SEXYVAL_DRY_RUN=1` | Not mock: Stretch and Boost only report what they would do (helper `--dry-run`, pretend Windows). Mock mode always does this. |
 | `MOCK_SQUAD=<mode>` | Who you queue with: `on` (default, the squad above), `off` (1.3: random parties, no squad), `solo` (no premades this act), `penalty` (on, plus a 5-stack party with `SkillDisparityRRPenalty: 0.25`), `many` (12 regulars), `five` (only 5-stacks). |
+| `MOCK_ENEMY_ROSTER=1` | Agent select includes the enemy roster (`EnemyTeam.Players`), with ids arriving one by one and one hidden-name enemy. Competitive on the real servers sends `EnemyTeam: null`. |
 | `MOCK_STRESS=<case>` | Worst-case data for UI checks: `long-names` (16-character, non-Latin, emoji Riot IDs), `radiant` (everyone Radiant, peak Radiant), `unrated` (no rank anywhere), `nommr` (MMR answers 503), `hidden` (everyone but you hidden). |
 | `SEXYVAL_SHOT_ONLY=04,08` | Only run those screenshot steps. |
 | `SEXYVAL_USER_DATA=<dir>` | Use a separate profile (own single-instance lock), e.g. to test next to an installed copy. |
@@ -368,7 +382,7 @@ Built from the docs and verified only against the mock:
 - SV Score is a fixed-range blend of five recent matches: a small sample, comparable only with other SV Scores.
 - Estimated MMR is an estimate from RR changes and lobby ranks; Riot doesn't show real MMR.
 - The Squad report works from your last 25 competitive matches: one premade's effect rests on a handful of games that each swing about ±20 RR, so it is a rough signal, not a verdict. The party rank windows and 5-stack RR factors it mentions are community-reported, not Riot's.
-- Lifetime profiles only work for players in your live match (allies in agent select, everyone once the match starts) or players you've played with (via stored match details, friends, the leaderboard). It is not a way to look up an arbitrary stranger, and hidden-name players are never looked up.
+- Lifetime profiles work for players in your live match (by PUUID) or players SexyVal can resolve from stored match details, friends or the leaderboard. Players who hide their name get stats but no name.
 - A bundle or daily shop is captured only if SexyVal runs with valid tokens at least once while it's in the store; start-with-Windows + the tray keep that near 100%. Days SexyVal never saw stay empty on the calendar.
 - Valorant may sync its settings from the cloud and override the ini (stretch keys are read-only against that; the FPS preset isn't).
 - Windows only. Unsigned builds.

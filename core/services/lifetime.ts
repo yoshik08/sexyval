@@ -29,7 +29,7 @@ interface Entry {
  * Full lifetime profile for one player, from Riot's own pd endpoints with your session: competitive
  * updates and match history paged 20 at a time until a short page, then match details (shared disk cache,
  * so a match seen for anyone is never fetched twice). Everything goes through the pd rate limiter.
- * Fetched only when a player is opened, never for a whole roster.
+ * The current screen calls this service when a player row is opened.
  */
 export class LifetimeService {
   private entries = new Map<string, Entry>();
@@ -41,8 +41,8 @@ export class LifetimeService {
     private readonly catalog: CatalogService,
     private readonly history: HistoryService,
     private readonly profiles: ProfileService,
-    /** Players the current live match marks hidden are never looked up. */
-    private readonly isHidden: (puuid: string) => boolean = () => false,
+    /** Unused since hidden-name players get stats (rule 1); kept so callers and tests keep their signature. */
+    _isHidden: (puuid: string) => boolean = () => false,
   ) {}
 
   private currentAct(): { id: string; start: number } | undefined {
@@ -86,7 +86,6 @@ export class LifetimeService {
   /** Lifetime view with at least `count` matches' details (20 more per "load more"). */
   async get(puuid: string, count = PAGE_SIZE): Promise<LifetimeView> {
     const id = await this.profiles.resolve(puuid);
-    if (this.isHidden(id)) throw new Error('Hidden player: SexyVal doesn’t look up players who hide their name.');
     const key = `${id}:${count}`;
     const running = this.inflight.get(key);
     if (running) return running;

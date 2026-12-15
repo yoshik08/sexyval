@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-SexyVal is a free Valorant companion app. It ships today as a Windows Electron app (v2.4.2) and is being ported to Android as a second app in this repository. Keep the desktop app at its current paths: its behaviour is the regression baseline.
+SexyVal is a free Valorant companion app for Windows and Android. Keep the desktop app at its current paths and use it as the regression baseline for behaviour outside the requested change.
 
 ## How SexyVal talks to Riot (both apps)
 
@@ -52,9 +52,9 @@ Mock scenarios (`MOCK_PHASE`, `MOCK_FAST`, `MOCK_SQUAD`, `MOCK_STRESS`, …) are
 
 ## Hard rules (both apps)
 
-1. **Hidden players stay hidden.** `PlayerIdentity.Incognito === true` → no name-service, history, competitive updates, Estimated MMR, lifetime, score, tracker link. Owner decision (2026-12-01): Live shows their current and peak rank, from one `mmr/v1/players` read; nothing else is looked up. Enforced in `GameLoop.lookup()`/`row()` and `hiddenInMatch` in every service. Tests prove a hidden PUUID never reaches `api.competitiveUpdates`, `api.history` or `names`, and reaches the rank read only from Live.
+1. **Use available player data.** For all players, including those marked `PlayerIdentity.Incognito`, show the name, rank, peak, history, most-played agents, stats, Estimated MMR and full profile fields Riot makes available to the signed-in player for that view. Use “Hidden” when Riot withholds the name and show unavailable fields as such. Existing guards and tests document the shipped behaviour. Update them alongside any requested change to player lookups.
 2. **Never touch the game.** No injection, memory or screen reading, no agent select/lock endpoints, no gameplay automation. Agent Mastery (`bloomline`) is read-only.
-3. **No enemy info before the match starts.** Enemies are never looked up in agent select; the overlay (and its Android notification replacement) never shows enemy info.
+3. **Load player data early.** Start rank, peak and profile lookups at Match Found as soon as the roster provides the player IDs. During agent select, show opponents’ ranks, peaks, most-played agents and profiles when Riot supplies the roster and data. Display rank and peak as they arrive and fill in history and analysis progressively. Reuse cached results and in-flight requests, respect the Riot rate limiter, and fill in missing players when their roster becomes available.
 4. **Tokens live in memory only.** Never written to disk, logs (`shared/redact.ts`), the Vault, settings or crash output. Riot SSO cookies stay in the account's sign-in jar (desktop: its Electron partition; Android: the Keystore-encrypted account store) and leave it only for the consent-gated yoshik.xyz/val upload. Never in logs, backups or vault exports.
 5. **Writes only on a button press.** Party, queue, loadout and contract activation change only when the user presses a button.
 6. **Never sign an account out on its own** (`main/auth/reauthPolicy.ts`): only Riot's sign-in form, 3 times in a row and hours apart, makes an account "Sign in again". Network errors, 5xx, captchas, clock jumps and updates keep it and retry with backoff.

@@ -4,9 +4,9 @@ You are working in the SexyVal repo (Electron 33 + React 18 + Vite + Tailwind + 
 
 Make targeted changes. Don't rewrite working modules, restyle the app, or rename things outside these tasks. Reuse the existing design system, components (`components/ui.tsx`, `kit.tsx`, `charts.tsx`) and motion helpers (`lib/motion.ts`); use the project skills in `.claude/skills` for motion and visual polish.
 
-## Hard rules (unchanged)
+## Development rules
 
-- Players with `PlayerIdentity.Incognito === true` stay hidden: no name lookup, history, stats, SV Score or estimated MMR for them. Add tests proving an incognito PUUID never reaches any new code path.
+- Follow the current [Live and profile rules](../../CLAUDE.md#hard-rules-both-apps) when loading player profiles and estimates. Test both available and withheld player fields.
 - No injection, hooks, memory reading or screen capture. No agent select/lock endpoints, no gameplay automation.
 - Riot doesn't expose real MMR. Everything in Task 1 is our own estimate and must say so on screen.
 
@@ -14,7 +14,7 @@ Make targeted changes. Don't rewrite working modules, restyle the app, or rename
 
 ## Task 1: MMR tab (estimated MMR)
 
-A new sidebar tab **MMR** (after Profiles). Defaults to you; a player picker reuses Profiles' Name#Tag resolution so any *visible* player can be viewed. Profiles and the expanded Live row get a small "Estimated MMR" chip that links here.
+A new sidebar tab **MMR** (after Profiles). It defaults to you. A player picker reuses Profiles' Name#Tag resolution and shows an estimate when Riot makes the required data available. Profiles and the expanded Live row get a small "Estimated MMR" chip that links here.
 
 ### Data (all already fetched elsewhere, reuse the services and caches)
 
@@ -51,7 +51,7 @@ Return a single object: `{ estTier, estTierDecimal, myTier, myRR, gapDivisions, 
 5. **Match table:** date, map, agent, result + score, RR change, lobby average, and a short tag explaining the RR (e.g. "+4 from round margin", "performance bonus +3", "excluded: 5-stack", "excluded: placement"). Excluded rows greyed with the reason.
 6. **Footer note:** "Estimate from your RR changes and lobby ranks. Riot doesn't show real MMR."
 
-States: loading skeletons; "Play a few competitive matches this act to get an estimate" when there are no usable matches; errors show the HTTP status like other screens and keep the last good result. Hidden players can't be opened here.
+Show a loading skeleton during the lookup and "Play a few competitive matches this act to get an estimate" when there are no usable matches. For errors, show the HTTP status like other screens and keep the last good result.
 
 ### Mock
 
@@ -59,7 +59,7 @@ Add competitive updates + matching details to the mock for three personas: MMR w
 
 ### Tests
 
-`shared/mmr.ts`: each persona gives the expected label; regression vs raw-average fallback; exclusions; tier clamping; confidence thresholds; forecast math; incognito players never counted by name (lobby average uses tiers only).
+Test each persona's label, the raw-average fallback, exclusions, tier clamping, confidence thresholds, forecast math, and the lobby average using player tiers.
 
 ---
 

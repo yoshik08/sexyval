@@ -340,6 +340,8 @@ export interface ScoreboardRow {
   puuid: string;
   name?: string;
   tag?: string;
+  /** Name withheld (incognito in a live match this session). */
+  hidden?: boolean;
   teamId: string;
   agentId?: string;
   agentName?: string;
@@ -388,6 +390,8 @@ export interface ProfileView {
   puuid: string;
   name?: string;
   tag?: string;
+  /** The player hides their name (a live match marked them incognito): shown as "Hidden", stats still shown. */
+  hidden?: boolean;
   isMe: boolean;
   cardId?: string;
   cardWide?: string;

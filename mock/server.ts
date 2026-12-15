@@ -26,6 +26,8 @@ export interface MockOptions {
   mmr?: Persona;
   /** The squad you queue with (MOCK_SQUAD): on (default), off, solo, penalty, many, five. */
   squad?: SquadMode;
+  /** MOCK_ENEMY_ROSTER=1: agent select includes the enemy roster (some queues do; competitive sends EnemyTeam null). */
+  enemyRoster?: boolean;
 }
 
 /** Valid key for the mock HenrikDev API; anything else is 401. */
@@ -102,6 +104,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
   const durations = { idle: 20_000, queue: 8_000, pregame: 45_000, ingame: 60_000, ...(opts.durations ?? {}) };
   const henrik = opts.henrik ?? (process.env.MOCK_HENRIK === 'offers' ? 'offers' : 'removed');
   const stress = (opts.stress ?? process.env.MOCK_STRESS ?? '') as Stress;
+  const enemyRoster = opts.enemyRoster ?? process.env.MOCK_ENEMY_ROSTER === '1';
   let events: MockEvents | null = null;
   const PARTY_ID = uuid('party-me');
   const evt = (svc: string, rest: string) => events?.emit(`/riot-messaging-service/v1/message/${svc}/${rest}`);
@@ -522,12 +525,22 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       };
     });
     const team = { TeamID: s.myTeam, Players: players };
+    // Opponents' ids arrive one by one (as their clients load in), so Live has to fill players in.
+    const enemyTeam = enemyRoster
+      ? {
+          TeamID: s.myTeam === 'Red' ? 'Blue' : 'Red',
+          Players: s.enemies.slice(0, Math.min(s.enemies.length, 2 + Math.floor(t / 2))).map((p, i) => {
+            const state = t >= 10 + i * 4 ? 'locked' : t >= 3 + i * 2 ? 'selected' : '';
+            return { Subject: p, CharacterID: state ? s.agents.get(p) : '', CharacterSelectionState: state, PregamePlayerState: 'joined', CompetitiveTier: s.tiers.get(p), PlayerIdentity: identity(p, s), SeasonalBadgeInfo: { SeasonID: '', NumberOfWins: 0, WinsByTier: null, Rank: 0, LeaderboardRank: 0 }, IsCaptain: false };
+          }),
+        }
+      : null;
     return {
       ID: s.id,
       Version: Date.now(),
-      Teams: [team],
+      Teams: enemyTeam ? [team, enemyTeam] : [team],
       AllyTeam: team,
-      EnemyTeam: null,
+      EnemyTeam: enemyTeam,
       ObserverSubjects: [],
       MatchCoaches: [],
       EnemyTeamSize: 5,

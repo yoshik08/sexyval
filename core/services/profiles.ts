@@ -21,7 +21,7 @@ export class ProfileService {
   ) {}
 
   private remember(puuid: string, name?: string, tag?: string): void {
-    if (puuid && name) this.nameIndex.set(`${name}#${tag ?? ''}`.toLowerCase(), puuid);
+    if (puuid && name && !this.names.isMasked(puuid)) this.nameIndex.set(`${name}#${tag ?? ''}`.toLowerCase(), puuid);
   }
 
   private currentActId(): string | undefined {
@@ -98,8 +98,9 @@ export class ProfileService {
   async profile(query: string, opts: { count?: number; queue?: string } = {}): Promise<ProfileView> {
     const puuid = await this.resolve(query);
     const me = this.api.session.puuid;
-    const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, rrHistory: [], matches: [], matchesLoading: false };
-    const namesReady = this.names.waitFor([puuid]);
+    const hidden = puuid !== me && this.names.isMasked(puuid);
+    const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, hidden: hidden || undefined, rrHistory: [], matches: [], matchesLoading: false };
+    const namesReady = hidden ? Promise.resolve() : this.names.waitFor([puuid]);
     const [mmr, comp, hist, loadout] = await Promise.all([
       this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), null)),
       this.api.competitiveUpdates(puuid, 20).catch((e) => (log.warn('competitive updates failed', e), null)),
@@ -138,10 +139,12 @@ export class ProfileService {
     view.cardWide = assetUrl(card?.wide);
     view.title = this.catalog.catalog.titles.find((t) => t.id === String(titleId ?? '').toLowerCase())?.text;
     await namesReady;
-    const n = this.names.get(puuid);
-    view.name = n?.name ?? pl?.gameName;
-    view.tag = n?.tag ?? pl?.tagLine;
-    this.remember(puuid, view.name, view.tag);
+    if (!hidden) {
+      const n = this.names.get(puuid);
+      view.name = n?.name ?? pl?.gameName;
+      view.tag = n?.tag ?? pl?.tagLine;
+      this.remember(puuid, view.name, view.tag);
+    }
     return view;
   }
 
@@ -150,16 +153,19 @@ export class ProfileService {
     if (!d) throw new Error('Match details not available yet');
     // Riot's match details now send empty gameName/tagLine for everyone; the name service has them.
     await this.names.waitFor(d.players.filter((p) => !p.gameName).map((p) => p.subject), 3000);
+    const me = this.api.session.puuid;
     const rows: ScoreboardRow[] = d.players.map((p) => {
       const agent = this.assets.agent(p.characterId);
+      const hidden = p.subject !== me && this.names.isMasked(p.subject);
       const n = this.names.get(p.subject);
-      const name = p.gameName || n?.name || undefined;
-      const tag = p.tagLine || n?.tag || undefined;
+      const name = hidden ? undefined : p.gameName || n?.name || undefined;
+      const tag = hidden ? undefined : p.tagLine || n?.tag || undefined;
       this.remember(p.subject, name, tag);
       return {
         puuid: p.subject,
         name,
         tag,
+        hidden: hidden || undefined,
         teamId: p.teamId,
         agentId: p.characterId,
         agentName: agent?.name,

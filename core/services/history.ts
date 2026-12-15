@@ -4,6 +4,7 @@ import { svScore } from '../../shared/score';
 import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import { files, log, readJson, writeJson } from '../io';
+import { PlayerDiskCache } from './playerCache';
 
 const HISTORY_TTL = 10 * 60 * 1000;
 
@@ -24,13 +25,34 @@ export class HistoryService {
   private loadInflight = new Map<string, Promise<void>>();
   /** Matches Riot answered 404 for (remakes, some penalty games): not asked again for a while. */
   private notFound = new Map<string, number>();
+  /** Each player's last-5 match ids, so a known player's rows paint from cached details before the network answers. */
+  private index: PlayerDiskCache<{ at: number; ids: string[] }>;
 
   constructor(
     private readonly api: RiotApi,
     private readonly assets: AssetService,
     private readonly dir: string,
     private readonly onChange: () => void,
-  ) {}
+  ) {
+    this.index = new PlayerDiskCache(files.join(dir, '..', 'last5-index.json'));
+  }
+
+  /** Rows from the last-5 ids seen before and match details already on disk; no network. */
+  private async fromDisk(puuid: string, entry: Entry): Promise<void> {
+    try {
+      await this.index.load();
+      const ids = this.index.get(puuid)?.ids ?? [];
+      if (!ids.length) return;
+      const got = await Promise.all(ids.map((id) => this.getDetails(id, { cachedOnly: true }).catch(() => null)));
+      const rows = got.map((d) => (d ? summarizeMatch(d, puuid) : null)).filter((r): r is RawMatchSummary => !!r);
+      if (rows.length && !entry.rows.length) {
+        entry.rows = rows;
+        this.onChange();
+      }
+    } catch (e) {
+      log.debug('last5 disk read failed', (e as Error).message);
+    }
+  }
 
   get(puuid: string): Last5State {
     const e = this.entries.get(puuid);
@@ -44,7 +66,7 @@ export class HistoryService {
     };
   }
 
-  /** SV Score from the cached last 5 (null under 3 matches with round data). Hidden players never get here. */
+  /** SV Score from the cached last 5 (null under 3 matches with round data). */
   score(puuid: string): SvScore | null {
     const e = this.entries.get(puuid);
     const sv = e ? svScore(e.rows) : null;
@@ -94,9 +116,14 @@ export class HistoryService {
     const entry: Entry = { status: 'loading', fetchedAt: Date.now(), rows: prev?.rows ?? [] };
     this.entries.set(puuid, entry);
     this.onChange();
+    // Cached rows first (in parallel with the list request, which waits in the pd queue anyway).
+    const cached = prev ? Promise.resolve() : this.fromDisk(puuid, entry);
     try {
       const res = await this.api.history(puuid, 5);
       const ids = pickHistoryIds(res.json, 5);
+      await cached;
+      if (ids.length) this.index.set(puuid, { at: Date.now(), ids });
+      const keep = entry.rows;
       const rows: (RawMatchSummary | null)[] = ids.map(() => null);
       let failures = 0;
       await Promise.all(
@@ -108,8 +135,9 @@ export class HistoryService {
             failures++;
             log.warn(`details ${id.slice(0, 8)} failed`, err);
           }
-          // Progressive render: publish what we have so far.
-          entry.rows = rows.filter((r): r is RawMatchSummary => !!r);
+          // Progressive render: publish what we have so far (cached rows stay until the fresh set is longer).
+          const fresh = rows.filter((r): r is RawMatchSummary => !!r);
+          if (fresh.length >= keep.length || fresh.length === ids.length) entry.rows = fresh;
           this.onChange();
         }),
       );
@@ -189,9 +217,14 @@ export class HistoryService {
   }
 }
 
-/** Batches name lookups (PUT name-service) and caches forever in memory. */
+/**
+ * Batches name lookups (PUT name-service) and caches forever in memory. Players a live match marked
+ * incognito are masked for the rest of the session: Riot withholds their name in that view, so it is
+ * never asked for, returned or indexed, even though their stats are.
+ */
 export class NameService {
   private names = new Map<string, { name: string; tag: string }>();
+  private masked = new Set<string>();
   private queue = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failed = new Map<string, number>();
@@ -202,25 +235,34 @@ export class NameService {
   ) {}
 
   get(puuid: string): { name: string; tag: string } | undefined {
-    return this.names.get(puuid);
+    return this.masked.has(puuid) ? undefined : this.names.get(puuid);
+  }
+
+  /** Marks players whose name Riot withholds (PlayerIdentity.Incognito). */
+  mask(puuids: string[]): void {
+    for (const p of puuids) if (p) this.masked.add(p);
+  }
+
+  isMasked(puuid: string): boolean {
+    return this.masked.has(puuid);
   }
 
   /** Requests names and waits (bounded) until they arrive. */
   async waitFor(puuids: string[], timeoutMs = 2500): Promise<void> {
     this.request(puuids);
     const end = Date.now() + timeoutMs;
-    while (Date.now() < end && puuids.some((p) => !this.names.has(p) && Date.now() - (this.failed.get(p) ?? 0) > 30_000)) {
+    while (Date.now() < end && puuids.some((p) => !this.names.has(p) && !this.masked.has(p) && Date.now() - (this.failed.get(p) ?? 0) > 30_000)) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
 
   entries(): [string, { name: string; tag: string }][] {
-    return [...this.names.entries()];
+    return [...this.names.entries()].filter(([p]) => !this.masked.has(p));
   }
 
   request(puuids: string[]): void {
     for (const p of puuids) {
-      if (this.names.has(p)) continue;
+      if (this.names.has(p) || this.masked.has(p)) continue;
       if (Date.now() - (this.failed.get(p) ?? 0) < 30_000) continue;
       this.queue.add(p);
     }

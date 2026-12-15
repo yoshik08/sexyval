@@ -24,8 +24,7 @@ describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () =>
   let history: HistoryService;
   let profiles: ProfileService;
   let names: NameService;
-  const hidden = new Set<string>();
-  const mk = () => new LifetimeService(api, assets, catalog, history, profiles, (p) => hidden.has(p));
+  const mk = () => new LifetimeService(api, assets, catalog, history, profiles);
 
   beforeAll(async () => {
     mock = await startMockServer({ quiet: true, lockDir: path.join(os.tmpdir(), `sexyval-test-lt-${process.pid}`) });
@@ -98,14 +97,40 @@ describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () =>
     expect(peak).toBeLessThanOrEqual(4);
   }, 60_000);
 
-  it('players the live match marks hidden are refused, not looked up', async () => {
-    hidden.add(PERSONA.below);
+  it('hidden-name players get lifetime, estimate and profile stats, but never a name', async () => {
+    names.mask([PERSONA.below]);
     const before = mock.requests.length;
-    await expect(mk().get(PERSONA.below, 20)).rejects.toThrow(/Hidden player/);
-    const est = new MmrEstimateService(api, assets, catalog, history, names, profiles, path.join(dir, 'mmr'), (p) => hidden.has(p));
-    await expect(est.get(PERSONA.below)).rejects.toThrow(/Hidden player/);
-    expect(mock.requests.length).toBe(before);
-    hidden.clear();
+    const v = await mk().get(PERSONA.below, 20);
+    expect(v.totalMatches).toBeGreaterThan(20);
+    const est = new MmrEstimateService(api, assets, catalog, history, names, profiles, path.join(dir, 'mmr'));
+    expect((await est.get(PERSONA.below)).name).toBeUndefined();
+    const prof = await profiles.profile(PERSONA.below);
+    expect(prof.hidden).toBe(true);
+    expect(prof.name ?? prof.tag).toBeUndefined();
+    expect(prof.matches.length).toBeGreaterThan(0);
+    const calls = mock.requests.slice(before);
+    expect(calls.some((c) => c.includes('/name-service/'))).toBe(false);
+    // A scoreboard with them in it shows them as Hidden too.
+    const board = await profiles.matchDetail(prof.matches[0].matchId);
+    const row = board.rows.find((r) => r.puuid === PERSONA.below)!;
+    expect(row.hidden).toBe(true);
+    expect(row.name).toBeUndefined();
+    await expect(profiles.resolve('nobody#hidden')).rejects.toThrow();
+  });
+
+  it('Live and Profiles share one rank and one history request per player', async () => {
+    const p = PERSONA.trackerPrivate;
+    const before = mock.requests.length;
+    const hist = new HistoryService(api, assets, path.join(dir, 'matches'), () => undefined);
+    hist.ensure(p);
+    await Promise.all([profiles.profile(p), api.mmr(p), api.mmr(p), api.history(p, 5)]);
+    const calls = mock.requests.slice(before);
+    expect(calls.filter((c) => c.includes(`/mmr/v1/players/${p}`) && !c.includes('competitive')).length).toBe(1);
+    // Profiles asked for 15 first or Live's 5 did: at most one more list request, never one per caller.
+    expect(calls.filter((c) => c.includes(`/match-history/v1/history/${p}`)).length).toBeLessThanOrEqual(2);
+    const sliced = await api.history(p, 3);
+    expect(sliced.json.History.length).toBe(3);
+    expect(mock.requests.length - before).toBe(calls.length);
   });
 
   it('estimated MMR personas: you above rank, then at and below rank', async () => {

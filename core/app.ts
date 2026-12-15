@@ -300,8 +300,9 @@ export async function createApp(shell: AppShell) {
   const party = new PartyService(api, assets, catalog, names);
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
   const profiles = new ProfileService(api, assets, catalog, history, names);
-  const mmr = new MmrService(api, assets, catalog, () => emitLater());
-  const hiddenInMatch = (p: string) => loop?.isHidden(p) ?? false;
+  const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
+  // Who someone is (Squad's premade names, the encounter list) stays out for players who hide their name.
+  const hiddenInMatch = (p: string) => (loop?.isHidden(p) ?? false) || names.isMasked(p);
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'), hiddenInMatch);
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles, hiddenInMatch);
   const squad = new SquadService({ api, assets, catalog, history, names, profiles, mmr: mmrEstimate, isHidden: hiddenInMatch, livePenalty: () => loop?.partyPenalty(), onUpdate: (v) => shell.emit('mmr-team', v) });
@@ -688,13 +689,12 @@ export async function createApp(shell: AppShell) {
     'loadout:deletePreset': (id: unknown) => loadout.deletePreset(str(id, 64)),
     'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue }),
     'profile:match': (id: unknown) => profiles.matchDetail(str(id, 64)),
-    // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache); hidden live players skipped.
+    // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache, shared with Live).
     'profile:peaks': async (ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 12) throw new Error('bad argument');
       const out: Record<string, MmrState | undefined> = {};
       await Promise.all(ids.map(async (x) => {
         const p = str(x, 64);
-        if (hiddenInMatch(p)) return;
         out[p] = await mmr.fetch(p).catch(() => undefined);
       }));
       return out;

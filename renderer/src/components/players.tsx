@@ -182,9 +182,8 @@ function ScoreTip({ p }: { p: PlayerRow }) {
   );
 }
 
-/** SV Score number. "—" when there aren't 3 matches with round data; nothing for hidden players. */
+/** SV Score number. "—" when there aren't 3 matches with round data. */
 export function ScoreBadge({ p, className }: { p: PlayerRow; className?: string }) {
-  if (isHidden(p)) return <span className={cx('text-xs text-faint', className)} />;
   const busy = p.last5.status === 'loading' || p.last5.status === 'idle';
   if (!p.svScore) {
     if (busy) return <Skeleton className={cx('h-3.5 w-8', className)} />;
@@ -213,8 +212,7 @@ function RankIcon({ rank, size, className }: { rank?: RankInfo; size: number; cl
 }
 
 /**
- * Current rank (icon) and peak (smaller icon with an up-arrow), names in the tooltip, for every player:
- * hidden players included (owner decision 2026-12-01, CLAUDE.md rule 1). Icons grow when the row opens.
+ * Show current and peak rank for each player with rank data. Icons grow when the row opens.
  */
 export function RankPair({ p, open }: { p: PlayerRow; open?: boolean }) {
   const grow = { transform: open ? 'scale(1.14)' : 'scale(1)', transition: 'transform 220ms var(--ease-out)' };
@@ -375,9 +373,6 @@ function OpenedExtras({ p, open, narrow }: { p: PlayerRow; open?: boolean; narro
 
 /** Expanded content: rank names, peak act, score breakdown, last 5 as mini rows, lifetime line, tracker.gg. */
 export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boolean; open?: boolean }) {
-  if (isHidden(p)) {
-    return <div className="px-1 pb-1 pt-2 text-xs text-faint">Hidden player: SexyVal doesn’t look up their name, history or rank.</div>;
-  }
   const cur = p.mmr?.status === 'done' ? p.mmr.current : undefined;
   const peak = p.mmr?.status === 'done' ? p.mmr.peak : undefined;
   const s = p.svScore;
@@ -428,6 +423,8 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
       ) : (
         <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5 text-xs text-muted">{p.last5.status === 'loading' || p.last5.status === 'idle' ? 'Loading recent matches…' : 'No SV Score: fewer than 3 recent matches with round data.'}</div>
       )}
+      {isHidden(p) && <div className="text-2xs text-faint">This player hides their name, so Riot doesn’t show it here. Their stats still load.</div>}
+      <Mains p={p} />
       {p.last5.matches.length > 0 && (
         <div className="-mx-1.5 flex flex-col">
           {p.last5.matches.map((m) => (
@@ -439,6 +436,34 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
       <div>
         <TrackerButton p={p} compact={narrow} />
       </div>
+    </div>
+  );
+}
+
+/** Most-played agents in the matches loaded so far. */
+export function Mains({ p, compact }: { p: PlayerRow; compact?: boolean }) {
+  if (!p.mains?.length) return null;
+  const n = p.last5.matches.length;
+  const label = p.mains.map((m) => `${m.agent.name} ${m.games}/${n}`).join(' · ');
+  if (compact) {
+    return (
+      <span className="flex items-center gap-1" title={`Recent mains: ${label}`}>
+        {p.mains.map((m) => (
+          <Img key={m.agent.id} src={m.agent.icon} alt={m.agent.name} className="h-4 w-4 rounded-[5px] bg-white/5" />
+        ))}
+      </span>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-xs">
+      <span className="shrink-0 text-faint">Recent mains</span>
+      {p.mains.map((m) => (
+        <span key={m.agent.id} className="flex min-w-0 items-center gap-1 text-ink/90">
+          <Img src={m.agent.icon} alt="" className="h-5 w-5 rounded-md bg-white/5" />
+          <span className="truncate">{m.agent.name}</span>
+          <span className="num text-faint">{m.games}/{n}</span>
+        </span>
+      ))}
     </div>
   );
 }

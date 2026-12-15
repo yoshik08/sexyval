@@ -1,4 +1,4 @@
-import type { AppState, CoreGameView, MmrState, Phase, PlayerRow, PregameView, QueueView } from '../shared/types';
+import type { AgentInfo, AppState, CoreGameView, Last5State, MmrState, Phase, PlayerRow, PregameView, QueueView } from '../shared/types';
 import { modeName, queueName, queueTag } from '../shared/queues';
 import { nextDelay, phaseFrom, phaseLabel, WAIT_MS } from '../shared/phase';
 import { groupParties, parsePartyCore, partyOfPresence } from '../shared/party';
@@ -23,7 +23,7 @@ export interface LoopDeps {
   toast: (level: 'info' | 'warn' | 'error', msg: string) => void;
   mock: boolean;
   pollMs: () => number;
-  /** Current + peak rank per player. Hidden players too (owner decision 2026-12-01): their rank only, nothing else. */
+  /** Current + peak rank per player, hidden-name players included (CLAUDE.md rule 1). */
   mmr: { ensure(puuid: string): void; get(puuid: string): MmrState | undefined };
   /** Riot Client WebSocket state, shown in the connection info. */
   eventsState?: () => 'connected' | 'connecting' | 'off';
@@ -48,6 +48,26 @@ interface PlayerInput {
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : v == null ? '' : String(v);
+}
+
+const rosterId = (p: any) => ({ puuid: str(p?.Subject), incognito: p?.PlayerIdentity?.Incognito === true });
+
+/** Your party's members while you queue (party JSON `Members[].Subject`). */
+function partyMembers(party: any): { puuid: string; incognito: boolean }[] {
+  const list: any[] = Array.isArray(party?.Members) ? party.Members : [];
+  return list.map((m) => ({ puuid: str(m?.Subject), incognito: m?.PlayerIdentity?.Incognito === true })).filter((m) => m.puuid);
+}
+
+/** Most-played agents in the loaded matches, most games first (ties: most recent first). */
+export function mainsOf(last5: Last5State): { agent: AgentInfo; games: number }[] | undefined {
+  const by = new Map<string, { agent: AgentInfo; games: number }>();
+  for (const m of last5.matches) {
+    if (!m.agent?.id) continue;
+    const e = by.get(m.agent.id);
+    if (e) e.games++;
+    else by.set(m.agent.id, { agent: m.agent, games: 1 });
+  }
+  return by.size ? [...by.values()].sort((a, b) => b.games - a.games).slice(0, 3) : undefined;
 }
 
 function finite(v: unknown): number | undefined {
@@ -269,6 +289,9 @@ export class GameLoop {
     }
     if (!pregameMatch && !coreMatch) party = await this.fetchParty();
     const phase = phaseFrom({ pregameMatch, coreMatch, party });
+    // In queue the only roster known is your own party: warm their ranks and history so those rows are
+    // ready the moment Match Found turns into agent select.
+    if (phase === 'queue') this.lookup(me, partyMembers(party));
 
     this.rawPregame = pregameMatch ? { json: pregameMatch, at: Date.now() } : null;
     this.rawCore = coreMatch;
@@ -342,6 +365,8 @@ export class GameLoop {
     if (phase === 'idle' && prev === 'ingame') {
       const me = this.d.session.puuid;
       if (me) {
+        // Your match just ended: rank, RR and history changed, so shared reads for you start fresh.
+        this.d.api.forget?.(me);
         this.d.history.invalidate(me);
         this.d.history.ensure(me);
       }
@@ -356,31 +381,36 @@ export class GameLoop {
     return teams.find((t) => Array.isArray(t?.Players) && t.Players.some((p: any) => p?.Subject === me)) ?? null;
   }
 
+  /**
+   * Starts every lookup for a roster as soon as its player ids are known, and again each tick so players
+   * whose ids arrive later are filled in (every service dedupes and caches). Ranks go first: the pd
+   * limiter runs rank reads ahead of history lists and match details. Hidden-name players get the same
+   * stats; only their name stays "Hidden", because Riot withholds it in this view.
+   */
   private lookup(me: string, players: { puuid: string; incognito: boolean }[]): void {
-    const allowed = players.filter((p) => p.puuid && (!p.incognito || p.puuid === me)).map((p) => p.puuid);
-    this.d.names.request(allowed);
-    for (const p of allowed) this.d.history.ensure(p);
-    // Rank and peak for everyone, hidden players included (CLAUDE.md rule 1): one mmr/v1/players read, the badge
-    // Riot's own scoreboard shows. Names, history, score, estimate and lifetime stay off for hidden players.
-    for (const p of players) if (p.puuid) this.d.mmr.ensure(p.puuid);
+    const ids = players.filter((p) => p.puuid);
+    for (const p of ids) this.d.mmr.ensure(p.puuid);
+    const hidden = ids.filter((p) => p.incognito && p.puuid !== me).map((p) => p.puuid);
+    if (hidden.length) this.d.names.mask?.(hidden);
+    this.d.names.request(ids.filter((p) => !p.incognito || p.puuid === me).map((p) => p.puuid));
+    for (const p of ids) this.d.history.ensure(p.puuid);
   }
 
   private afterPregame(me: string, json: any): void {
     const ally = this.allyTeam(json, me);
-    const players: any[] = Array.isArray(ally?.Players) ? ally.Players : [];
-    // Teammates preload now; enemies are never looked up in agent select.
-    this.lookup(
-      me,
-      players.map((p) => ({ puuid: str(p?.Subject), incognito: p?.PlayerIdentity?.Incognito === true })),
-    );
+    const players: any[] = [...(Array.isArray(ally?.Players) ? ally.Players : []), ...this.pregameEnemies(json)];
+    this.lookup(me, players.map(rosterId));
   }
 
   private afterCore(me: string, json: any): void {
     const players: any[] = Array.isArray(json?.Players) ? json.Players : [];
-    this.lookup(
-      me,
-      players.map((p) => ({ puuid: str(p?.Subject), incognito: p?.PlayerIdentity?.Incognito === true })),
-    );
+    this.lookup(me, players.map(rosterId));
+  }
+
+  /** The enemy roster in agent select, when Riot includes it (most queues send none or an empty list). */
+  private pregameEnemies(json: any): any[] {
+    const list: any[] = Array.isArray(json?.EnemyTeam?.Players) ? json.EnemyTeam.Players : [];
+    return list.filter((p) => typeof p?.Subject === 'string' && p.Subject);
   }
 
   // --- view building (pure-ish, from raw JSON; safe with nulls) ---
@@ -389,6 +419,7 @@ export class GameLoop {
     const isMe = p.puuid === me;
     const hidden = p.incognito && !isMe;
     const n = hidden ? undefined : this.d.names.get(p.puuid);
+    const last5 = this.d.history.get(p.puuid);
     return {
       puuid: p.puuid,
       name: n?.name,
@@ -400,10 +431,10 @@ export class GameLoop {
       selectionState: p.selectionState,
       rank: this.d.assets.rank(p.tier),
       accountLevel: p.level,
-      last5: hidden ? { status: 'skipped', matches: [] } : this.d.history.get(p.puuid),
-      // Hidden players: no score (no history). Their current and peak rank do show (rule 1, 2026-12-01).
-      svScore: hidden ? undefined : this.d.history.score(p.puuid),
+      last5,
+      svScore: this.d.history.score(p.puuid),
       mmr: this.d.mmr.get(p.puuid) ?? { status: 'loading' },
+      mains: mainsOf(last5),
     };
   }
 
@@ -423,13 +454,15 @@ export class GameLoop {
 
   /**
    * True when the live match (agent select or in game) lists this player with their name hidden
-   * (PlayerIdentity.Incognito). Profiles, MMR and lifetime lookups refuse those players, like Live does.
+   * (PlayerIdentity.Incognito). Their stats load like everyone's; Squad and the encounter list, which are
+   * about who someone is, still leave them out.
    */
   isHidden(puuid: string): boolean {
     const me = this.d.session.puuid;
     if (!puuid || puuid === me) return false;
     const pre = this.rawPregame?.json ? this.allyTeam(this.rawPregame.json, me ?? '')?.Players : undefined;
-    const lists: any[][] = [Array.isArray(pre) ? pre : [], Array.isArray(this.rawCore?.Players) ? this.rawCore.Players : []];
+    const enemies = this.rawPregame?.json ? this.pregameEnemies(this.rawPregame.json) : [];
+    const lists: any[][] = [Array.isArray(pre) ? pre : [], enemies, Array.isArray(this.rawCore?.Players) ? this.rawCore.Players : []];
     return lists.some((l) => l.some((p) => p?.Subject === puuid && p?.PlayerIdentity?.Incognito === true));
   }
 
@@ -449,6 +482,8 @@ export class GameLoop {
     const teamId = str(ally?.TeamID);
     const players: any[] = Array.isArray(ally?.Players) ? ally.Players : [];
     const ns = finite(json?.PhaseTimeRemainingNS);
+    const enemyList = this.pregameEnemies(json);
+    const enemyTeamId = str(json?.EnemyTeam?.TeamID);
     const enemyPlayers = Array.isArray(json?.EnemyTeam?.Players) ? json.EnemyTeam.Players.length : undefined;
     const mode = str(json?.Mode);
     return {
@@ -471,6 +506,19 @@ export class GameLoop {
           level: finite(p?.PlayerIdentity?.AccountLevel),
         }),
       )),
+      enemies: enemyList.length
+        ? this.withParties(enemyList.map((p) =>
+            this.row(me, {
+              puuid: str(p?.Subject),
+              teamId: enemyTeamId,
+              characterId: p?.CharacterID || undefined,
+              selectionState: str(p?.CharacterSelectionState),
+              tier: p?.CompetitiveTier,
+              incognito: p?.PlayerIdentity?.Incognito === true,
+              level: finite(p?.PlayerIdentity?.AccountLevel),
+            }),
+          ))
+        : undefined,
       enemySize: finite(json?.EnemyTeamSize) ?? enemyPlayers ?? 5,
       enemyLocked: finite(json?.EnemyTeamLockCount) ?? 0,
       side: { side: getStartSide(teamId, str(json?.QueueID), mode), verified: isStartSideVerified(str(json?.QueueID)) },

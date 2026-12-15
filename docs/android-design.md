@@ -178,7 +178,7 @@ New primitives, all built from existing tokens:
 - **Queue:** the queue `Panel`: queue name, RR penalty chip, timer `t-num` 40 "in queue".
 - **Match found:** a full-width white banner slides down for 3 s with a haptic, then agent select.
 - **Agent select:** edge-to-edge hero (200 dp map splash under the status bar with the desktop's two gradients, map name `t-display text-hero`, chips Agent select / mode / queue / Team). Under it, two equal cards side by side: the `SideBadge` (ATK/DEF `t-title` 36, "Attack first", tinted fill) and the timer (`t-num` 40, "seconds left"). Then a full-width ghost **Loadout and skins →**. Then "Your team": compact rows by default (Live density `auto` already chooses compact when narrow); Detailed = the 26-radius agent cards in a horizontal snap carousel (72% width). Density lives in the overflow menu.
-- **In game:** compact hero (140 dp), "Copy names" in the overflow, then **Your team** and **Enemy team** panels stacked, team dot `def` / `atk`, sticky team headers. Rows use `.ig-cols` at ≤ 460 px (player · ranks 56 · SV 36 · pips 66). Tap a row → inline expansion: current and peak rank, the 7-stat strip wrapped 4 + 3, last five matches, the lifetime line, **Estimated MMR** and **Full profile** buttons (they push onto Live's stack). Hidden players show "Hidden", agent and level, nothing else.
+- **In game:** compact hero (140 dp), "Copy names" in the overflow, then **Your team** and **Enemy team** panels stacked, team dot `def` / `atk`, sticky team headers. Rows use `.ig-cols` at ≤ 460 px (player · ranks 56 · SV 36 · pips 66). Tap a row → inline expansion: current and peak rank, the 7-stat strip wrapped 4 + 3, last five matches, the lifetime line, **Estimated MMR** and **Full profile** buttons (they push onto Live's stack). Use "Hidden" when a player's name is withheld and lay out the available fields according to the [Live and profile rules](../CLAUDE.md#hard-rules-both-apps).
 
 **Missions:** account level badge + XP `Bar`; daily checkpoints (four-segment bar + reset timer); weeklies as cards with progress bars; queued and future weeklies by date (date chip rail); battle pass tier progress + a horizontal reward rail (96 px tiles, current tier ringed); event pass the same; agent contracts as rows with progress and **Activate**.
 
@@ -229,7 +229,7 @@ Notifications follow the UI copy rules. Small icon: the glyph. Channels:
 | Store & watchlist | "Reaver Vandal is in your store" · "Vibe#0001 · 1,775 VP · until 05:30", big picture = the render on black with its tier glow | `skin:<id>` |
 | Store & watchlist | "New bundle: Altitude" · "4 skins · 7,100 VP", bundle art | `shop:bundles` |
 | Match (high importance) | heads-up "Match found" · "Competitive · Pearl" | `live` |
-| Match (ongoing) | "Pearl · Attack first" · "Agent select", countdown chronometer, accent `atk`/`def`; gone on the next phase; never enemy info | `live` |
+| Match (ongoing) | "Pearl · Attack first" · "Agent select", countdown chronometer, accent `atk`/`def`. Closes on the next phase. | `live` |
 | Friends | "mintleaf is online (In menus)" | Hub › Friends |
 | Account | "Sign-in needed" · "Vibe#0001: Riot asked for a new login. Your account and its data are kept." | `settings:accounts` |
 | Updates | "SexyVal 2.5.0 is ready to install" | Settings › Updates |

@@ -50,6 +50,18 @@ describe('RateLimiter', () => {
     expect(lim.pending).toBe(0);
   });
 
+  it('runs higher-priority waiters first, FIFO within a priority', async () => {
+    const l = new RateLimiter({ concurrency: 1 });
+    const order: string[] = [];
+    let release!: () => void;
+    const first = l.schedule(() => new Promise<void>((r) => (release = r)));
+    const job = (name: string, prio: number) => l.schedule(async () => void order.push(name), prio);
+    const all = [job('detail-1', 0), job('detail-2', 0), job('list', 2), job('rank-1', 3), job('rank-2', 3), job('detail-3', 0)];
+    release();
+    await Promise.all([first, ...all]);
+    expect(order).toEqual(['rank-1', 'rank-2', 'list', 'detail-1', 'detail-2', 'detail-3']);
+  });
+
   it('waits out a pause before running', async () => {
     const c = fakeClock();
     const lim = new RateLimiter({ concurrency: 1, now: c.now, sleep: c.sleep });
