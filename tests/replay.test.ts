@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReplay, clutchOf, frameAt, replayEvents, snapshots, toMinimap, TRADE_WINDOW } from '../shared/replay';
+import { buildReplay, clutchOf, frameAt, GLIDE_MS, replayEvents, snapshots, toMinimap, TRADE_WINDOW, utilityOf, utilSlot } from '../shared/replay';
 
 const TF = { xm: 0.00007, ym: -0.00007, xa: 0.813895, ya: 0.573242 }; // Ascent
 const A = ['a1', 'a2', 'a3', 'a4', 'a5'];
@@ -94,5 +94,39 @@ describe('replay', () => {
     expect(d.rounds[0].plant).toMatchObject({ t: 40_000, player: 'a1', site: 'A' });
     expect(d.rounds[0].attackers).toBe('Blue');
     expect(snapshots(d.rounds[0])).toHaveLength(1);
+  });
+});
+
+describe('2.9.1 utility and smoother playback', () => {
+  const kill = (t: number, killer: string, victim: string, weapon?: string, pos: Record<string, { x: number; y: number }> = {}) =>
+    ({ t, killer, victim, assistants: [], weapon, positions: pos, streak: 1 }) as any;
+
+  it('names the ability slot a kill was made with', () => {
+    expect(utilSlot({ weapon: 'grenadeability' })).toBe('Grenade');
+    expect(utilSlot({ weapon: 'ability2' })).toBe('Ability2');
+    expect(utilSlot({ weapon: 'ultimate' })).toBe('Ultimate');
+    expect(utilSlot({ weapon: '9c82e19d-4575-0200-1a81-3eacf00cf872' })).toBeUndefined();
+  });
+
+  it('sums casts per round and ability kills per player', () => {
+    const d = {
+      players: [{ puuid: 'a', teamId: 'Red', kills: 2, deaths: 0, assists: 0, casts: { grenade: 4, a1: 6, a2: 2, ult: 1 } }, { puuid: 'b', teamId: 'Blue', kills: 0, deaths: 2, assists: 0 }],
+      rounds: [{ n: 0, kills: [kill(1000, 'a', 'b', 'ability1')], length: 9000 }, { n: 1, kills: [kill(2000, 'a', 'b', 'ultimate'), kill(3000, 'a', 'b', 'some-gun')], length: 9000 }],
+    } as any;
+    const [a, b] = utilityOf(d);
+    expect(a).toMatchObject({ perRound: 6.5, utilKills: 2, kills: { Ability1: 1, Ultimate: 1, Grenade: 0 } });
+    expect(b.casts).toBeUndefined();
+    expect(replayEvents(d).filter((e) => e.kind === 'util')).toHaveLength(2);
+  });
+
+  it('exact mode glides to a newly recorded spot instead of jumping, then holds it', () => {
+    const r = { n: 0, kills: [kill(1000, 'x', 'y', undefined, { p: { x: 0, y: 0 } }), kill(5000, 'x', 'z', undefined, { p: { x: 1, y: 0 } })], length: 9000 } as any;
+    const s = snapshots(r);
+    const mid = frameAt(r, s, ['p'], 5000 + GLIDE_MS / 2, true).p;
+    expect(mid.x).toBeGreaterThan(0.2);
+    expect(mid.x).toBeLessThan(0.8);
+    expect(frameAt(r, s, ['p'], 5000 + GLIDE_MS + 1, true).p.x).toBe(1);
+    // Between snapshots (not exact) movement eases: a quarter of the way in time is less than a quarter in space.
+    expect(frameAt(r, s, ['p'], 2000).p.x).toBeLessThan(0.25);
   });
 });

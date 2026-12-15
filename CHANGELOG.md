@@ -4,6 +4,15 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.1 (Replays: utility, smoother and faster)
+
+- **Utility panel.** Every player's ability casts for the match (grenade, both abilities, ult) with the agent's own ability icons, casts per round, and how many kills each ability got. Click a row to follow that player.
+- **Utility kills stand out.** A kill made with an ability flashes that ability's icon on the map where the victim fell, and the new **Utility kills** filter skips straight through them. Ability icons now also show for grenade-slot kills in the killfeed (they were missing).
+- **Smoother.** Players ease between Riot's recorded spots instead of moving at a constant speed, and in **Exact positions** they glide to each newly recorded spot instead of jumping.
+- **Faster.** Playback no longer rebuilds every row and the whole match's events on every frame, so the map stays smooth at 4× on long matches.
+- Riot doesn't record where smokes, walls or mollies landed, and SexyVal doesn't unscramble the player data in replay files, so utility is shown as casts and kills, not placements.
+- **SexyVal for Android 2.0.1** gets the same Replays changes.
+
 ## What's new in 2.9 (faster Live ranks + SexyVal for Android 2.0)
 
 **Faster Live ranks and profiles (Windows and Android).**

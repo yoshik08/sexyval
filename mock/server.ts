@@ -100,6 +100,12 @@ interface HistEntry {
   QueueID: string;
 }
 
+/** About one kill in nine is made with an ability, like real match details (damageType "Ability"). */
+function utilKill(t: number, gun: string) {
+  const slots = ['Ability1', 'GrenadeAbility', 'Ability2', 'Ultimate'];
+  return Math.floor(t / 1000) % 9 === 4 ? { damageType: 'Ability', damageItem: slots[Math.floor(t / 9000) % 4], isSecondaryFireMode: false } : { damageType: 'Weapon', damageItem: gun, isSecondaryFireMode: false };
+}
+
 export async function startMockServer(opts: MockOptions = {}): Promise<MockHandle> {
   const durations = { idle: 20_000, queue: 8_000, pregame: 45_000, ingame: 60_000, ...(opts.durations ?? {}) };
   const henrik = opts.henrik ?? (process.env.MOCK_HENRIK === 'offers' ? 'offers' : 'removed');
@@ -318,7 +324,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
         const killer = ks[Math.floor(rnd() * ks.length)];
         if (victimTeam === r.winningTeam) wd++;
         const assist = ks.filter((x) => x !== killer && rnd() < 0.25);
-        kills.push({ round: r.roundNum, roundTime: t, gameTime: t, killer, victim, assistants: assist, victimLocation: toGame(...pos.get(victim)!), playerLocations: loc(), finishingDamage: { damageType: 'Weapon', damageItem: rnd() < 0.7 ? '9C82E19D-4575-0200-1A81-3EACF00CF872' : 'EE8E8D15-496B-07AC-E5F6-8FAE5D4C7B1A', isSecondaryFireMode: false } });
+        kills.push({ round: r.roundNum, roundTime: t, gameTime: t, killer, victim, assistants: assist, victimLocation: toGame(...pos.get(victim)!), playerLocations: loc(), finishingDamage: utilKill(t, rnd() < 0.7 ? '9C82E19D-4575-0200-1A81-3EACF00CF872' : 'EE8E8D15-496B-07AC-E5F6-8FAE5D4C7B1A') });
         alive.delete(victim);
         t += 1500 + Math.floor(rnd() * 9000);
         if (r.bombPlanter && !plants[r.roundNum] && t > r.plantRoundTime) {
@@ -415,6 +421,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
             deaths: Math.max(1, Math.round(total * 0.7 + (r() - 0.5) * 8)),
             assists: Math.floor(r() * 9),
             playtimeMillis: total * 100_000,
+            // Derived from values already rolled, so the seeded sequence (and every other mock number) stays put.
+            abilityCasts: { grenadeCasts: total + (kills % 7), ability1Casts: Math.round(total * 1.4) + (kills % 5), ability2Casts: Math.round(total * 0.9) + (kills % 3), ultimateCasts: 1 + (kills % 4) },
           },
           competitiveTier: forced?.tiers.get(p) ?? 12 + Math.floor(r() * 8),
           accountLevel: 40 + Math.floor(r() * 300),

@@ -1,7 +1,7 @@
 import { onPhone } from '../lib/platform';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReplayListItem, ReplayView } from '../../../shared/features';
-import { frameAt, replayEvents, snapshots, type EventKind, type ReplayEvent, type ReplayKill } from '../../../shared/replay';
+import { frameAt, replayEvents, snapshots, utilityOf, utilSlot, type EventKind, type ReplayEvent, type ReplayKill } from '../../../shared/replay';
 import { cx, fmtBytes } from '../lib/format';
 import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, CaretRight, FilmStrip, FolderOpen, Info, Pause, Play, SkipBack, SkipForward, Skull, X } from '../lib/icons';
@@ -23,10 +23,11 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-type Filter = 'all' | 'kill' | 'death' | 'assist' | 'trade' | 'multi' | 'clutch' | 'bomb' | 'ult';
+type Filter = 'all' | 'kill' | 'util' | 'death' | 'assist' | 'trade' | 'multi' | 'clutch' | 'bomb' | 'ult';
 const FILTERS: { value: Filter; label: string; kinds: EventKind[]; needsFocus?: boolean; needsFile?: boolean }[] = [
   { value: 'all', label: 'All events', kinds: ['kill', 'death', 'assist', 'trade', 'multikill', 'ace', 'clutch', 'plant', 'defuse', 'ult', 'explode'] },
   { value: 'kill', label: 'Kills', kinds: ['kill'] },
+  { value: 'util', label: 'Utility kills', kinds: ['util'] },
   { value: 'death', label: 'Deaths', kinds: ['death'], needsFocus: true },
   { value: 'assist', label: 'Assists', kinds: ['assist'], needsFocus: true },
   { value: 'trade', label: 'Trades', kinds: ['trade'] },
@@ -123,7 +124,9 @@ function useAbilityIcon(v: ReplayView) {
       const w = v.weapons[k.weapon];
       if (w) return w;
       const agent = v.players.find((p) => p.puuid === k.killer)?.agentId;
-      return agent ? lower.get(`${agent}:${k.weapon}`) : undefined;
+      // Riot names the grenade slot "GrenadeAbility"; valorant-api calls it "Grenade".
+      const slot = utilSlot(k) ?? k.weapon;
+      return agent ? lower.get(`${agent}:${slot}`.toLowerCase()) : undefined;
     };
   }, [v]);
 }
@@ -195,7 +198,12 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   const allEvents = useMemo(() => (v ? [...replayEvents(v, focus, nameOf), ...fileEvents(focus)].sort((a, b) => a.round - b.round || a.t - b.t) : []), [v, focus, nameOf, fileEvents]);
   const fdef = FILTERS.find((f) => f.value === filter)!;
   const events = allEvents.filter((e) => fdef.kinds.includes(e.kind));
-  const roundEvents = (v ? [...replayEvents(v, undefined, nameOf), ...fileEvents()] : []).filter((e) => e.round === r?.n && (e.kind === 'kill' || e.kind === 'plant' || e.kind === 'defuse' || e.kind === 'ult' || e.kind === 'explode'));
+  // Built once per round, not on every animation frame (this used to walk the whole match 60 times a second).
+  const roundEvents = useMemo(
+    () => (v ? [...replayEvents(v, undefined, nameOf), ...fileEvents()] : []).filter((e) => e.round === r?.n && (e.kind === 'kill' || e.kind === 'plant' || e.kind === 'defuse' || e.kind === 'ult' || e.kind === 'explode')),
+    [v, r, nameOf, fileEvents],
+  );
+  const util = useMemo(() => (v ? utilityOf(v) : []), [v]);
   const roundUlts = v?.vrf?.ults.filter((u) => u.round === r?.n) ?? [];
   const exploded = v?.vrf?.explosions.find((x) => x.round === r?.n);
 
@@ -264,7 +272,8 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   const alive = (team: string) => v.players.filter((p) => p.teamId === team && frame[p.puuid]?.alive !== false && !r.kills.some((k) => k.victim === p.puuid && k.t <= t)).length;
   const scoreAt = (team: string) => v.rounds.slice(0, round).filter((x) => x.winningTeam === team).length;
 
-  const Roster = ({ team }: { team: string }) => (
+  // A plain function, not a component: a component defined here would remount every row on every frame.
+  const roster = (team: string) => (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between px-1">
         <span className="text-xs font-semibold" style={{ color: colorOf(v.players.find((p) => p.teamId === team)?.puuid) }}>
@@ -363,7 +372,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
       {!v.hasPositions && <Note>Riot sent no positions for this match (deathmatch and some modes don’t record them), so the map stays empty. The killfeed and events still work.</Note>}
 
       <div className="grid grid-cols-[clamp(190px,18vw,240px)_minmax(0,1fr)_clamp(190px,18vw,240px)] items-start gap-4 m:grid-cols-2 m:gap-x-2 m:gap-y-3">
-        <Roster team={teams[0]} />
+        {roster(teams[0])}
         {/* Minimap */}
         <div className="relative mx-auto aspect-square w-full max-w-[min(640px,calc(100vh-330px))] overflow-hidden rounded-[24px] bg-[#0a0a0b] ring-1 ring-white/[0.07] m:order-first m:col-span-2 m:max-w-none m:rounded-[18px]">
           {v.minimap && <Img src={v.minimap} alt="" className="absolute inset-0 h-full w-full object-contain opacity-90" />}
@@ -385,6 +394,18 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
                 <line key={i} x1={k.killerAt.x * 1000} y1={k.killerAt.y * 1000} x2={k.victimAt.x * 1000} y2={k.victimAt.y * 1000} stroke={colorOf(k.killer)} strokeWidth={3} strokeDasharray="10 7" opacity={1 - (t - k.t) / 1400} />
               ) : null,
             )}
+            {/* Utility kills: the ability's icon bursts where the victim fell. */}
+            {flashes.map((k, i) => {
+              const w = utilSlot(k) && k.victimAt ? iconFor(k) : undefined;
+              if (!w?.icon || !k.victimAt) return null;
+              const a = (t - k.t) / 1400;
+              return (
+                <g key={`u${i}`} transform={`translate(${k.victimAt.x * 1000} ${k.victimAt.y * 1000 - 52})`} opacity={1 - a}>
+                  <circle r={24 + a * 10} fill="#000" stroke={colorOf(k.killer)} strokeWidth={3} />
+                  <image href={img(w.icon)} x={-15} y={-15} width={30} height={30} />
+                </g>
+              );
+            })}
             {planted?.at && (
               <g transform={`translate(${planted.at.x * 1000} ${planted.at.y * 1000})`}>
                 {boom && <circle r={70} fill={SPIKE} opacity={0.18} />}
@@ -454,7 +475,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
             {hidden > 0 && <span className="ml-1.5 text-faint">· {hidden} not recorded yet</span>}
           </div>
         </div>
-        <Roster team={teams[1] ?? ''} />
+        {roster(teams[1] ?? '')}
       </div>
 
       {/* Transport */}
@@ -542,6 +563,60 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           )}
         </div>
       </Panel>
+
+      {/* Utility */}
+      {util.some((u) => u.casts || u.utilKills) && (
+        <Panel>
+          <div className="flex items-center justify-between border-b border-line px-5 py-3">
+            <span className="label">Utility</span>
+            <span className="text-xs text-faint">Casts for the whole match (Riot doesn’t record where utility landed) · kills made with each ability</span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-6 px-3 py-2 m:grid-cols-1">
+            {teams.map((team) => (
+              <div key={team} className="flex flex-col">
+                {util
+                  .filter((u) => byId.get(u.puuid)?.teamId === team)
+                  .sort((a, b) => (b.perRound ?? 0) - (a.perRound ?? 0))
+                  .map((u) => {
+                    const p = byId.get(u.puuid)!;
+                    const slots = [
+                      ['Grenade', u.casts?.grenade],
+                      ['Ability1', u.casts?.a1],
+                      ['Ability2', u.casts?.a2],
+                      ['Ultimate', u.casts?.ult],
+                    ] as const;
+                    const on = focus === u.puuid;
+                    return (
+                      <button
+                        key={u.puuid}
+                        type="button"
+                        onClick={() => setFocus(on ? undefined : u.puuid)}
+                        className={cx('press flex items-center gap-3 rounded-2xl px-2 py-1.5 text-left', on ? 'bg-white/[0.1]' : 'hover:bg-white/[0.04]')}
+                      >
+                        <Img src={p.agentIcon} alt={p.agentName ?? ''} className="h-8 w-8 shrink-0 rounded-xl" style={{ boxShadow: `0 0 0 2px ${colorOf(u.puuid)}` }} />
+                        <span className="w-[92px] min-w-0 truncate text-sm text-ink m:w-[72px]">{p.name ?? p.agentName ?? 'Player'}</span>
+                        <span className="flex flex-1 items-center gap-2.5">
+                          {slots.map(([slot, n]) => {
+                            const ab = p.agentId ? v.abilities[`${p.agentId}:${slot}`] ?? Object.entries(v.abilities).find(([k]) => k.toLowerCase() === `${p.agentId}:${slot}`.toLowerCase())?.[1] : undefined;
+                            const kills = u.kills[slot];
+                            return (
+                              <span key={slot} className="flex items-center gap-1" title={`${ab?.name ?? slot}: ${n ?? '—'} cast${n === 1 ? '' : 's'}${kills ? `, ${kills} kill${kills === 1 ? '' : 's'}` : ''}`}>
+                                {ab?.icon ? <Img src={ab.icon} alt="" className={cx('h-5 w-5 object-contain', !n && 'opacity-30')} style={slot === 'Ultimate' ? { filter: 'drop-shadow(0 0 4px #b48cff)' } : undefined} /> : <span className="h-5 w-5 rounded bg-white/5" />}
+                                <span className={cx('num text-xs', n ? 'text-ink' : 'text-faint')}>{n ?? '—'}</span>
+                                {kills > 0 && <span className="num rounded bg-white/[0.1] px-1 text-[10px] font-semibold text-ink">{kills}K</span>}
+                              </span>
+                            );
+                          })}
+                        </span>
+                        <span className="num w-14 text-right text-xs text-muted" title="Ability casts per round">{u.perRound != null ? `${u.perRound}/rd` : '—'}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {/* This round's events */}
       <Panel>

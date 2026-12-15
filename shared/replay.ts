@@ -18,6 +18,8 @@ export interface ReplayPlayer {
   kills: number;
   deaths: number;
   assists: number;
+  /** Whole-match ability casts (Riot's stats.abilityCasts), when Riot sent them. */
+  casts?: { grenade: number; a1: number; a2: number; ult: number };
 }
 
 export interface ReplayKill {
@@ -188,6 +190,7 @@ export function buildReplay(raw: any, tf: MapTransform | undefined): ReplayData 
       kills: n(p.stats?.kills),
       deaths: n(p.stats?.deaths),
       assists: n(p.stats?.assists),
+      casts: castsOf(p.stats?.abilityCasts),
     }));
   return {
     matchId: String(info.matchId ?? ''),
@@ -201,7 +204,54 @@ export function buildReplay(raw: any, tf: MapTransform | undefined): ReplayData 
   };
 }
 
+function castsOf(c: any): ReplayPlayer['casts'] {
+  if (!c || typeof c !== 'object') return undefined;
+  return { grenade: n(c.grenadeCasts), a1: n(c.ability1Casts), a2: n(c.ability2Casts), ult: n(c.ultimateCasts) };
+}
+
+// ---------------- utility ----------------
+
+/** The ability slot a kill was made with ("Grenade", "Ability1", "Ability2", "Ultimate"), or undefined for guns. */
+export function utilSlot(k: Pick<ReplayKill, 'weapon' | 'damageType'>): 'Grenade' | 'Ability1' | 'Ability2' | 'Ultimate' | undefined {
+  const w = (k.weapon ?? '').toLowerCase();
+  if (w === 'grenadeability' || w === 'grenade') return 'Grenade';
+  if (w === 'ability1') return 'Ability1';
+  if (w === 'ability2') return 'Ability2';
+  if (w === 'ultimate') return 'Ultimate';
+  return undefined;
+}
+
+export interface UtilRow {
+  puuid: string;
+  casts?: { grenade: number; a1: number; a2: number; ult: number };
+  /** Casts per round played (rounds the player appears in, else all rounds). */
+  perRound?: number;
+  /** Kills made with abilities, per slot. */
+  kills: Record<'Grenade' | 'Ability1' | 'Ability2' | 'Ultimate', number>;
+  utilKills: number;
+}
+
+/** Per-player utility: whole-match casts (Riot sends no per-round casts) and ability kills. */
+export function utilityOf(d: ReplayData): UtilRow[] {
+  const rounds = Math.max(1, d.rounds.length);
+  return d.players.map((p) => {
+    const kills = { Grenade: 0, Ability1: 0, Ability2: 0, Ultimate: 0 };
+    for (const r of d.rounds) for (const k of r.kills) if (k.killer === p.puuid) {
+      const s = utilSlot(k);
+      if (s) kills[s]++;
+    }
+    const c = p.casts;
+    const total = c ? c.grenade + c.a1 + c.a2 + c.ult : undefined;
+    return { puuid: p.puuid, casts: c, perRound: total != null ? Math.round((total / rounds) * 10) / 10 : undefined, kills, utilKills: kills.Grenade + kills.Ability1 + kills.Ability2 + kills.Ultimate };
+  });
+}
+
 // ---------------- playback ----------------
+
+/** Ease-in-out between two recorded spots: players accelerate and settle instead of moving like a ruler. */
+const ease = (k: number) => k * k * (3 - 2 * k);
+/** Exact mode: a newly recorded spot is reached with a short glide instead of a jump. */
+export const GLIDE_MS = 280;
 
 export interface Snapshot {
   t: number;
@@ -242,18 +292,27 @@ export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: 
       continue;
     }
     let before: Snapshot | undefined;
+    let prev: Snapshot | undefined;
     let after: Snapshot | undefined;
     for (const s of snaps) {
       if (!s.positions[p]) continue;
-      if (s.t <= t) before = s;
-      else {
+      if (s.t <= t) {
+        prev = before;
+        before = s;
+      } else {
         after = s;
         break;
       }
     }
     if (exact) {
       const a = before?.positions[p];
-      if (a) out[p] = { x: a.x, y: a.y, view: a.view, alive: true, estimated: false, age: t - before!.t };
+      if (!a) continue;
+      const age = t - before!.t;
+      const from = prev?.positions[p];
+      if (from && age < GLIDE_MS) {
+        const k = ease(age / GLIDE_MS);
+        out[p] = { x: from.x + (a.x - from.x) * k, y: from.y + (a.y - from.y) * k, view: a.view, alive: true, estimated: false, age };
+      } else out[p] = { x: a.x, y: a.y, view: a.view, alive: true, estimated: false, age };
       continue;
     }
     if (death && death.t > t && (!after || death.t < after.t)) {
@@ -263,7 +322,7 @@ export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: 
     const a = before?.positions[p];
     const b = after?.positions[p];
     if (a && b && after!.t > before!.t) {
-      const k = (t - before!.t) / (after!.t - before!.t);
+      const k = ease((t - before!.t) / (after!.t - before!.t));
       out[p] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, view: b.view ?? a.view, alive: true, estimated: false };
     } else if (a || b) {
       const c = (a ?? b)!;
@@ -276,7 +335,7 @@ export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: 
 // ---------------- events (skip to…) ----------------
 
 /** 'ult' and 'explode' only come from a local .vrf (shared/vrf.ts); match details don't record them. */
-export type EventKind = 'kill' | 'death' | 'assist' | 'trade' | 'multikill' | 'ace' | 'plant' | 'defuse' | 'clutch' | 'ult' | 'explode';
+export type EventKind = 'kill' | 'death' | 'assist' | 'trade' | 'multikill' | 'ace' | 'plant' | 'defuse' | 'clutch' | 'ult' | 'explode' | 'util';
 
 export interface ReplayEvent {
   round: number;
@@ -301,6 +360,8 @@ export function replayEvents(d: ReplayData, focus?: string, nameOf: (p?: string)
       const mine = !focus || k.killer === focus;
       if (k.killer && mine) {
         out.push({ round: r.n, t: k.t, kind: 'kill', player: k.killer, label: `${nameOf(k.killer)} killed ${nameOf(k.victim)}` });
+        const slot = utilSlot(k);
+        if (slot) out.push({ round: r.n, t: k.t, kind: 'util', player: k.killer, label: `${nameOf(k.killer)} killed ${nameOf(k.victim)} with ${slot === 'Ultimate' ? 'their ult' : 'utility'}` });
         if (k.trade) out.push({ round: r.n, t: k.t, kind: 'trade', player: k.killer, label: `${nameOf(k.killer)} traded ${nameOf(k.victim)}` });
         const total = perKiller.get(k.killer) ?? 0;
         if (k.streak >= 3 && k.streak === total) out.push({ round: r.n, t: k.t, kind: k.streak >= 5 ? 'ace' : 'multikill', player: k.killer, label: `${nameOf(k.killer)} ${k.streak >= 5 ? 'ace' : `${k.streak}K`}` });
