@@ -37,8 +37,16 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.7.2</a> and SexyVal for Android 1.1, see <a href="#whats-new-in-272-sexyval-for-android-11-store-widget">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.8.0</a> and SexyVal for Android 1.2, see <a href="#whats-new-in-28-exact-replays--ults-from-your-replay-files">what's new</a></td></tr>
 </table>
+
+## What's new in 2.8 (exact replays + ults from your replay files)
+
+- **Exact positions in Replays (on by default).** Players now stay on the last spot Riot actually recorded (at every kill, plant and defuse) instead of sliding along a guessed straight line. A dashed, fading ring means the spot was recorded a while ago; hover it to see how long. Players with nothing recorded yet this round aren't drawn. Turn **Exact positions** off for the old smooth playback.
+- **Every ult, to the millisecond, from your Valorant replay files.** When a match's `.vrf` is on your PC, SexyVal reads Riot's replay events from it and lines them up with the match: who used their ultimate and exactly when (buy-phase ults are marked), shown as a purple pulse on the map, purple ticks on the timeline, rows in the round list and a new **Ults** filter. Riot's match data doesn't record ults at all.
+- **Spike explosions** from the same file, on the timeline and in the round list.
+- SexyVal only reads the plain parts of a replay file: the player data inside is scrambled by Riot's anti-cheat, and SexyVal leaves it alone. The file still plays only in Valorant, on the patch it was recorded on.
+- **SexyVal for Android 1.2** gets Exact positions too (replay files live on the PC, so ults are desktop only).
 
 ## What's new in 2.7.2 (SexyVal for Android 1.1: Store widget)
 
@@ -187,7 +195,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.7.2.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.8.0.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.

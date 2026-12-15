@@ -4,6 +4,14 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.8 (exact replays + ults from your replay files)
+
+- **Exact positions in Replays (on by default).** Players now stay on the last spot Riot actually recorded (at every kill, plant and defuse) instead of sliding along a guessed straight line. A dashed, fading ring means the spot was recorded a while ago; hover it to see how long. Players with nothing recorded yet this round aren't drawn. Turn **Exact positions** off for the old smooth playback.
+- **Every ult, to the millisecond, from your Valorant replay files.** When a match's `.vrf` is on your PC, SexyVal reads Riot's replay events from it and lines them up with the match: who used their ultimate and exactly when (buy-phase ults are marked), shown as a purple pulse on the map, purple ticks on the timeline, rows in the round list and a new **Ults** filter. Riot's match data doesn't record ults at all.
+- **Spike explosions** from the same file, on the timeline and in the round list.
+- SexyVal only reads the plain parts of a replay file: the player data inside is scrambled by Riot's anti-cheat, and SexyVal leaves it alone. The file still plays only in Valorant, on the patch it was recorded on.
+- **SexyVal for Android 1.2** gets Exact positions too (replay files live on the PC, so ults are desktop only).
+
 ## What's new in 2.7.2 (SexyVal for Android 1.1: Store widget)
 
 - **A Store widget for your home screen, built into the app.** Long-press your home screen, open **Widgets**, find **SexyVal** and add **Store**: today's four skins on their tier colours, with their names. Make it smaller for pictures only (2×2) or a single row (4×1). Tap it to open the Store; the round button refreshes it.
