@@ -693,6 +693,8 @@ export interface ReplayView extends Omit<import('./replay').ReplayData, 'players
   abilities: Record<string, { name: string; icon?: string }>;
   queueTag: string;
   hasFile: boolean;
+  /** Read from this PC's .vrf when there is one: exact ult and spike-explosion times (shared/vrf.ts). */
+  vrf?: import('./vrf').VrfTimeline;
 }
 
 export interface WishlistState {

@@ -1,5 +1,5 @@
-// 2D replays from Riot's match details. Valorant's own .vrf replay files are an undocumented binary format,
-// so SexyVal can list them but not decode them. Match details, though, record every player's position at
+// 2D replays from Riot's match details. Valorant's own .vrf replay files keep their player data scrambled
+// (shared/vrf.ts reads only their event timings). Match details, though, record every player's position at
 // every kill (and at the plant and defuse): enough to redraw each round on the minimap, with players
 // moving between those snapshots. Pure: no I/O, no clocks.
 
@@ -221,13 +221,18 @@ export interface PlayerFrame extends Pt {
   /** No snapshot before or after `t` to move from/to: this is the nearest known spot. */
   estimated: boolean;
   view?: number;
+  /** Exact mode: ms since Riot recorded this position (0 = recorded right now). */
+  age?: number;
 }
 
 /**
  * Where each player is at time t: linear between the two recorded positions around t, held at the
  * nearest one outside them, and fixed where they died once dead.
+ *
+ * `exact`: never place a player anywhere Riot didn't record them. Each player stays on their last recorded
+ * position (with its age) and isn't drawn at all before their first one this round.
  */
-export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: number): Record<string, PlayerFrame> {
+export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: number, exact = false): Record<string, PlayerFrame> {
   const out: Record<string, PlayerFrame> = {};
   for (const p of puuids) {
     const death = r.kills.find((k) => k.victim === p);
@@ -245,6 +250,11 @@ export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: 
         after = s;
         break;
       }
+    }
+    if (exact) {
+      const a = before?.positions[p];
+      if (a) out[p] = { x: a.x, y: a.y, view: a.view, alive: true, estimated: false, age: t - before!.t };
+      continue;
     }
     if (death && death.t > t && (!after || death.t < after.t)) {
       const at = death.victimAt ?? death.positions[p];
@@ -265,7 +275,8 @@ export function frameAt(r: ReplayRound, snaps: Snapshot[], puuids: string[], t: 
 
 // ---------------- events (skip to…) ----------------
 
-export type EventKind = 'kill' | 'death' | 'assist' | 'trade' | 'multikill' | 'ace' | 'plant' | 'defuse' | 'clutch';
+/** 'ult' and 'explode' only come from a local .vrf (shared/vrf.ts); match details don't record them. */
+export type EventKind = 'kill' | 'death' | 'assist' | 'trade' | 'multikill' | 'ace' | 'plant' | 'defuse' | 'clutch' | 'ult' | 'explode';
 
 export interface ReplayEvent {
   round: number;

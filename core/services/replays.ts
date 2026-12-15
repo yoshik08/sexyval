@@ -1,4 +1,5 @@
 import { buildReplay, type MapTransform, type ReplayData } from '../../shared/replay';
+import { alignVrf, parseVrf, type VrfTimeline } from '../../shared/vrf';
 import type { ReplayListItem, ReplayView } from '../../shared/features';
 import { pickHistoryIds, summarizeMatch } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
@@ -12,6 +13,8 @@ import { assetUrl, files, log, readJson, writeJson } from '../io';
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Bump when ReplayData changes shape; older cached copies are rebuilt from the API. */
 const CACHE_V = 1;
+/** Bump when VrfTimeline changes shape; cached timelines are then read from the file again. */
+const VRF_V = 1;
 
 /**
  * Replays tab. Lists Valorant's local .vrf files (they only play inside the game: the format is Riot's own and
@@ -136,6 +139,7 @@ export class ReplayService {
     const abilities: ReplayView['abilities'] = {};
     for (const a of this.catalog.browse.agents) for (const ab of a.abilities ?? []) abilities[`${a.id}:${ab.slot}`] = { name: ab.name, icon: assetUrl(ab.icon) };
     const local = await this.filePath(id);
+    const vrf = local ? await this.vrfTimeline(id, local, data).catch((e) => (log.warn('replays: .vrf read failed', e), undefined)) : undefined;
     return {
       ...data,
       players: data.players.map((p) => {
@@ -151,6 +155,27 @@ export class ReplayService {
       abilities,
       queueTag: queueTag(data.queueId),
       hasFile: !!local,
+      vrf,
     };
+  }
+
+  /**
+   * Ult and spike times from the local .vrf. A file is 40-70 MB, so it's read once and the small timeline is
+   * cached beside the replay, keyed by the file's size and modified time (Valorant rewrites it on re-download).
+   */
+  private async vrfTimeline(id: string, file: string, data: ReplayData): Promise<VrfTimeline | undefined> {
+    const st = await files.stat(file);
+    if (!st) return undefined;
+    const cache = files.join(this.dir, `${id}.vrf.json`);
+    const c = await readJson<{ v: number; size: number; mtime: number; timeline: VrfTimeline } | null>(cache, null);
+    if (c?.v === VRF_V && c.size === st.size && c.mtime === st.mtimeMs && c.timeline) return c.timeline;
+    const parsed = parseVrf(await files.readBytes(file));
+    if (!parsed) {
+      log.warn(`replays: ${id}.vrf isn't a replay this version can read`);
+      return undefined;
+    }
+    const timeline = alignVrf(parsed, data.rounds);
+    await writeJson(cache, { v: VRF_V, size: st.size, mtime: st.mtimeMs, timeline }).catch((e) => log.warn('replays: .vrf cache failed', e));
+    return timeline;
   }
 }

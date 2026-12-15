@@ -66,6 +66,14 @@ describe('replay', () => {
     expect(f.b1.x).toBeCloseTo(toMinimap(loc(500, 500), TF)!.x);
     // Before the first snapshot: held at the first known spot, marked estimated.
     expect(frameAt(r, snapshots(r), ['a2'], 0).a2.estimated).toBe(true);
+
+    // Exact mode: only recorded spots. Mid-way, a2 is still where Riot last saw them, 5 s ago.
+    const x = frameAt(r, snapshots(r), ['a1', 'a2', 'b1'], 15_000, true);
+    expect(x.a2.y).toBeCloseTo(toMinimap(loc(0, 0), TF)!.y);
+    expect(x.a2.age).toBe(5_000);
+    expect(x.b1.alive).toBe(false);
+    // Nothing recorded yet this round: not drawn at all.
+    expect(frameAt(r, snapshots(r), ['a2'], 0, true).a2).toBeUndefined();
   });
 
   it('events: aces, clutches and a focused player’s deaths and assists', () => {

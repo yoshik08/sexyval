@@ -11,22 +11,25 @@ import { PlayerName } from '../components/PlayerName';
 
 const ALLY = '#3ddc97';
 const ENEMY = '#ff5c5c';
+const ULT = '#b48cff';
+const SPIKE = '#ffb84d';
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-type Filter = 'all' | 'kill' | 'death' | 'assist' | 'trade' | 'multi' | 'clutch' | 'bomb';
-const FILTERS: { value: Filter; label: string; kinds: EventKind[]; needsFocus?: boolean }[] = [
-  { value: 'all', label: 'All events', kinds: ['kill', 'death', 'assist', 'trade', 'multikill', 'ace', 'clutch', 'plant', 'defuse'] },
+type Filter = 'all' | 'kill' | 'death' | 'assist' | 'trade' | 'multi' | 'clutch' | 'bomb' | 'ult';
+const FILTERS: { value: Filter; label: string; kinds: EventKind[]; needsFocus?: boolean; needsFile?: boolean }[] = [
+  { value: 'all', label: 'All events', kinds: ['kill', 'death', 'assist', 'trade', 'multikill', 'ace', 'clutch', 'plant', 'defuse', 'ult', 'explode'] },
   { value: 'kill', label: 'Kills', kinds: ['kill'] },
   { value: 'death', label: 'Deaths', kinds: ['death'], needsFocus: true },
   { value: 'assist', label: 'Assists', kinds: ['assist'], needsFocus: true },
   { value: 'trade', label: 'Trades', kinds: ['trade'] },
   { value: 'multi', label: 'Multi-kills & aces', kinds: ['multikill', 'ace'] },
   { value: 'clutch', label: 'Clutches', kinds: ['clutch'] },
-  { value: 'bomb', label: 'Plants & defuses', kinds: ['plant', 'defuse'] },
+  { value: 'bomb', label: 'Plants & defuses', kinds: ['plant', 'defuse', 'explode'] },
+  { value: 'ult', label: 'Ults', kinds: ['ult'], needsFile: true },
 ];
 
 const RESULT_SHORT: Record<string, string> = { Eliminated: 'Elim', 'Bomb detonated': 'Spike', 'Bomb defused': 'Defuse', 'Round timer expired': 'Time', Surrendered: 'FF' };
@@ -65,7 +68,7 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="flex-1">
           {onPhone
             ? 'Valorant’s own replay files live on your PC and only play inside the game. SexyVal redraws any recent match on the minimap instead, from Riot’s match data: where every player stood at each kill, plant and defuse.'
-            : 'Valorant’s own replay files (.vrf) use Riot’s private format and only play inside the game. SexyVal redraws any match on the minimap instead, from Riot’s match data: where every player stood at each kill, plant and defuse.'}
+            : 'Valorant’s own replay files (.vrf) only play inside the game: Riot scrambles the player data in them. SexyVal redraws any match on the minimap from Riot’s match data (where every player stood at each kill, plant and defuse) and, when the file is on this PC, adds every ult and spike explosion from it to the millisecond.'}
         </div>
         <div className="flex shrink-0 gap-2">
           {!onPhone && (
@@ -145,6 +148,8 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   const [focus, setFocus] = useState<string | undefined>();
   const [filter, setFilter] = useState<Filter>('all');
   const [heat, setHeat] = useState(false);
+  // Exact: players sit on the last spot Riot recorded instead of sliding along a guessed straight line.
+  const [exact, setExact] = useState(true);
   const tRef = useRef(0);
   tRef.current = t;
 
@@ -165,17 +170,30 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   const r = v?.rounds[round];
   const snaps = useMemo(() => (r ? snapshots(r) : []), [r]);
   const puuids = useMemo(() => v?.players.map((p) => p.puuid) ?? [], [v]);
-  const frame = useMemo(() => (r ? frameAt(r, snaps, puuids, t) : {}), [r, snaps, puuids, t]);
+  const frame = useMemo(() => (r ? frameAt(r, snaps, puuids, t, exact) : {}), [r, snaps, puuids, t, exact]);
   const byId = useMemo(() => new Map((v?.players ?? []).map((p) => [p.puuid, p])), [v]);
   const myTeam = (v && byId.get(v.me ?? '')?.teamId) ?? v?.teams[0]?.teamId;
   const colorOf = useCallback((p?: string) => (p && byId.get(p)?.teamId === myTeam ? ALLY : ENEMY), [byId, myTeam]);
   const nameOf = useCallback((p?: string) => (p ? (byId.get(p)?.name ?? byId.get(p)?.agentName ?? 'Player') : 'the world'), [byId]);
   const iconFor = useAbilityIcon(v ?? ({ abilities: {}, weapons: {}, players: [] } as unknown as ReplayView));
 
-  const allEvents = useMemo(() => (v ? replayEvents(v, focus, nameOf) : []), [v, focus, nameOf]);
+  // Ults and spike explosions exist only in the local .vrf; they join the match-details events here.
+  const fileEvents = useCallback(
+    (who?: string): ReplayEvent[] =>
+      v?.vrf
+        ? [
+            ...v.vrf.ults.filter((u) => !who || u.player === who).map((u): ReplayEvent => ({ round: u.round, t: u.t, kind: 'ult', player: u.player, label: `${nameOf(u.player)} used their ultimate${u.buy ? ' in the buy phase' : ''}` })),
+            ...(who ? [] : v.vrf.explosions.map((x): ReplayEvent => ({ round: x.round, t: x.t, kind: 'explode', label: 'Spike exploded' }))),
+          ]
+        : [],
+    [v, nameOf],
+  );
+  const allEvents = useMemo(() => (v ? [...replayEvents(v, focus, nameOf), ...fileEvents(focus)].sort((a, b) => a.round - b.round || a.t - b.t) : []), [v, focus, nameOf, fileEvents]);
   const fdef = FILTERS.find((f) => f.value === filter)!;
   const events = allEvents.filter((e) => fdef.kinds.includes(e.kind));
-  const roundEvents = (v ? replayEvents(v, undefined, nameOf) : []).filter((e) => e.round === r?.n && (e.kind === 'kill' || e.kind === 'plant' || e.kind === 'defuse'));
+  const roundEvents = (v ? [...replayEvents(v, undefined, nameOf), ...fileEvents()] : []).filter((e) => e.round === r?.n && (e.kind === 'kill' || e.kind === 'plant' || e.kind === 'defuse' || e.kind === 'ult' || e.kind === 'explode'));
+  const roundUlts = v?.vrf?.ults.filter((u) => u.round === r?.n) ?? [];
+  const exploded = v?.vrf?.explosions.find((x) => x.round === r?.n);
 
   // Playback clock.
   useEffect(() => {
@@ -236,6 +254,9 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
   const flashes = r.kills.filter((k) => k.t <= t && t - k.t < 1400);
   const planted = r.plant && t >= r.plant.t ? r.plant : undefined;
   const defused = r.defuse && t >= r.defuse.t;
+  const boom = !!exploded && t >= exploded.t;
+  const ultNow = roundUlts.filter((u) => u.player && u.t <= t && t - u.t < 2000);
+  const hidden = exact ? v.players.filter((p) => !frame[p.puuid] && !r.kills.some((k) => k.victim === p.puuid && k.t <= t)).length : 0;
   const alive = (team: string) => v.players.filter((p) => p.teamId === team && frame[p.puuid]?.alive !== false && !r.kills.some((k) => k.victim === p.puuid && k.t <= t)).length;
   const scoreAt = (team: string) => v.rounds.slice(0, round).filter((x) => x.winningTeam === team).length;
 
@@ -329,6 +350,12 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
         })}
       </div>
 
+      {v.hasFile && !v.vrf && <Note>Your replay file for this match couldn’t be read, so ults and spike explosions are missing. Everything else comes from Riot’s match data as usual.</Note>}
+      {v.vrf && v.vrf.aligned.length < v.rounds.length && (
+        <Note>
+          Your replay file lined up with {v.vrf.aligned.length} of {v.rounds.length} rounds; ults and explosions show for those rounds only.
+        </Note>
+      )}
       {!v.hasPositions && <Note>Riot sent no positions for this match (deathmatch and some modes don’t record them), so the map stays empty. The killfeed and events still work.</Note>}
 
       <div className="grid grid-cols-[clamp(190px,18vw,240px)_minmax(0,1fr)_clamp(190px,18vw,240px)] items-start gap-4 m:grid-cols-2 m:gap-x-2 m:gap-y-3">
@@ -356,10 +383,17 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
             )}
             {planted?.at && (
               <g transform={`translate(${planted.at.x * 1000} ${planted.at.y * 1000})`}>
-                <circle r={defused ? 10 : 16} fill={defused ? '#5ab0ff' : '#ffb84d'} opacity={0.25} className={defused ? undefined : 'animate-pulse'} />
-                <rect x={-6} y={-6} width={12} height={12} rx={2} fill={defused ? '#5ab0ff' : '#ffb84d'} transform="rotate(45)" />
+                {boom && <circle r={70} fill={SPIKE} opacity={0.18} />}
+                <circle r={defused ? 10 : 16} fill={defused ? '#5ab0ff' : SPIKE} opacity={0.25} className={defused || boom ? undefined : 'animate-pulse'} />
+                <rect x={-6} y={-6} width={12} height={12} rx={2} fill={defused ? '#5ab0ff' : SPIKE} transform="rotate(45)" />
               </g>
             )}
+            {ultNow.map((u) => {
+              const f = frame[u.player!];
+              if (!f) return null;
+              const k = (t - u.t) / 2000;
+              return <circle key={`u-${u.player}-${u.t}`} cx={f.x * 1000} cy={f.y * 1000} r={34 + k * 50} fill="none" stroke={ULT} strokeWidth={5} opacity={1 - k} />;
+            })}
             {v.players.map((p) => {
               const f = frame[p.puuid];
               if (!f) return null;
@@ -373,13 +407,17 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
                     <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke={c} strokeWidth={5} strokeLinecap="round" />
                   </g>
                 );
+              // Exact mode: the older the recorded spot, the fainter the marker (full at the moment it was recorded).
+              const stale = f.age != null && f.age > 400;
+              const fade = f.age != null ? Math.max(0.45, 1 - f.age / 25000) : f.estimated ? 0.7 : 1;
               return (
-                <g key={p.puuid} transform={`translate(${x} ${y})`} opacity={dim ? 0.35 : f.estimated ? 0.7 : 1}>
+                <g key={p.puuid} transform={`translate(${x} ${y})`} opacity={dim ? 0.35 : fade}>
                   {f.view != null && (
                     <path d="M0 0 L62 -24 A66 66 0 0 1 62 24 Z" fill={c} opacity={0.25} transform={`rotate(${(-f.view * 180) / Math.PI - 90})`} />
                   )}
                   {focus === p.puuid && <circle r={38} fill="none" stroke="#fff" strokeWidth={4} />}
-                  <circle r={30} fill="#000" stroke={c} strokeWidth={5} />
+                  <circle r={30} fill="#000" stroke={c} strokeWidth={5} strokeDasharray={stale ? '9 6' : undefined} />
+                  {stale && <title>{`${p.name ?? p.agentName ?? 'Player'}: recorded here ${clock(f.age!)} ago`}</title>}
                   <clipPath id={`c-${p.puuid}`}>
                     <circle r={25} />
                   </clipPath>
@@ -408,7 +446,8 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
           <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/70 px-2.5 py-1 text-xs text-ink backdrop-blur-sm">
             Round {r.n + 1} · <span className="num">{clock(t)}</span>
-            {planted && <span className="ml-1.5 text-[#ffb84d]">· {defused ? 'Defused' : `Planted${planted.site ? ` ${planted.site}` : ''}`}</span>}
+            {planted && <span className="ml-1.5 text-[#ffb84d]">· {defused ? 'Defused' : boom ? 'Exploded' : `Planted${planted.site ? ` ${planted.site}` : ''}`}</span>}
+            {hidden > 0 && <span className="ml-1.5 text-faint">· {hidden} not recorded yet</span>}
           </div>
         </div>
         <Roster team={teams[1] ?? ''} />
@@ -434,7 +473,7 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
               title={`${clock(e.t)} · ${e.label}`}
               onClick={() => jump(e, 800)}
               className="absolute top-0 h-2.5 w-[3px] -translate-x-1/2 rounded-full"
-              style={{ left: `${(e.t / r.length) * 100}%`, background: e.kind === 'plant' ? '#ffb84d' : e.kind === 'defuse' ? '#5ab0ff' : colorOf(e.player) }}
+              style={{ left: `${(Math.min(e.t, r.length) / r.length) * 100}%`, background: e.kind === 'plant' || e.kind === 'explode' ? SPIKE : e.kind === 'defuse' ? '#5ab0ff' : e.kind === 'ult' ? ULT : colorOf(e.player), top: e.kind === 'ult' ? 22 : 0 }}
             />
           ))}
         </div>
@@ -460,9 +499,18 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           >
             Heatmap
           </button>
+          <button
+            type="button"
+            aria-pressed={exact}
+            onClick={() => setExact((x) => !x)}
+            title={exact ? 'Players stay where Riot last recorded them (dashed = recorded earlier). Click to slide them in straight lines instead.' : 'Players slide in straight lines between recorded spots (a guess). Click to show only recorded spots.'}
+            className={cx('press h-8 rounded-full px-3 text-sm font-medium', exact ? 'bg-white text-black' : 'bg-white/[0.08] text-ink hover:bg-white/[0.14]')}
+          >
+            Exact positions
+          </button>
           <Segmented<'0.5' | '1' | '2' | '4'> size="sm" value={speed} onChange={setSpeed} options={[['0.5', '0.5×'], ['1', '1×'], ['2', '2×'], ['4', '4×']]} />
           <div className="ml-auto flex items-center gap-2">
-            <Select<Filter> value={filter} onChange={setFilter} align="right" options={FILTERS.map((f) => ({ value: f.value, label: f.label, hint: f.needsFocus && !focus ? 'pick a player' : String(allEvents.filter((e) => f.kinds.includes(e.kind)).length) }))} />
+            <Select<Filter> value={filter} onChange={setFilter} align="right" options={FILTERS.filter((f) => !f.needsFile || v.vrf).map((f) => ({ value: f.value, label: f.label, hint: f.needsFocus && !focus ? 'pick a player' : String(allEvents.filter((e) => f.kinds.includes(e.kind)).length) }))} />
             <Btn size="sm" disabled={!prevEv} onClick={() => prevEv && jump(prevEv)} title={prevEv?.label}>
               <CaretLeft size={13} weight="bold" /> Prev
             </Btn>
@@ -482,7 +530,12 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           ) : (
             <span>{onPhone ? 'Tap' : 'Click'} a player to follow them: events then skip through their kills, deaths and assists.</span>
           )}
-          {!onPhone && <span className="ml-auto text-faint">Space play/pause · ← → events · positions are exact at kills, plants and defuses, straight-line in between</span>}
+          {!onPhone && (
+            <span className="ml-auto text-faint">
+              Space play/pause · ← → events · positions are Riot’s own, recorded at every kill, plant and defuse{exact ? '; between them players stay on their last recorded spot' : '; straight lines in between are a guess'}
+              {v.vrf ? ' · ult and spike times from your replay file' : ''}
+            </span>
+          )}
         </div>
       </Panel>
 
@@ -493,10 +546,34 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
           <span className="text-xs" style={{ color: r.winningTeam === myTeam ? ALLY : ENEMY }}>{r.winningTeam === myTeam ? 'Won' : 'Lost'}</span>
         </div>
         <div className="divide-y divide-white/[0.05]">
-          {[...r.kills.map((k) => ({ t: k.t, k })), ...(r.plant ? [{ t: r.plant.t, plant: true as const }] : []), ...(r.defuse ? [{ t: r.defuse.t, defuse: true as const }] : [])]
+          {[
+            ...r.kills.map((k) => ({ t: k.t, k })),
+            ...(r.plant ? [{ t: r.plant.t, plant: true as const }] : []),
+            ...(r.defuse ? [{ t: r.defuse.t, defuse: true as const }] : []),
+            ...roundUlts.map((u) => ({ t: u.t, ult: u })),
+            ...(exploded ? [{ t: exploded.t, explode: true as const }] : []),
+          ]
             .sort((a, b) => a.t - b.t)
             .map((e, i) => {
               const past = e.t <= t;
+              if ('ult' in e && e.ult) {
+                const u = e.ult;
+                return (
+                  <button key={i} type="button" onClick={() => jump({ round: r.n, t: u.t, kind: 'ult', label: '' }, 1200)} className={cx('flex w-full items-center gap-3 px-5 py-2 text-left text-sm hover:bg-white/[0.03]', !past && 'opacity-50')}>
+                    <span className="num w-10 text-xs text-faint">{clock(u.t)}</span>
+                    <span className="font-medium" style={{ color: colorOf(u.player) }}>{nameOf(u.player)}</span>
+                    <span style={{ color: ULT }}>used their ultimate{u.buy ? ' in the buy phase' : ''}</span>
+                  </button>
+                );
+              }
+              if ('explode' in e) {
+                return (
+                  <button key={i} type="button" onClick={() => jump({ round: r.n, t: e.t, kind: 'explode', label: '' }, 1200)} className={cx('flex w-full items-center gap-3 px-5 py-2 text-left text-sm hover:bg-white/[0.03]', !past && 'opacity-50')}>
+                    <span className="num w-10 text-xs text-faint">{clock(e.t)}</span>
+                    <span style={{ color: SPIKE }}>Spike exploded</span>
+                  </button>
+                );
+              }
               if ('k' in e && e.k) {
                 const k = e.k;
                 const w = iconFor(k);
