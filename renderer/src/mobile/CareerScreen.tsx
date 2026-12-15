@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Encounter, MatchRow, MmrChip, ProfileView } from '../../../shared/features';
 import { analyzeMatches } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
@@ -37,7 +37,8 @@ function recentLookups(): string[] {
  */
 export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, onMmr, onBack }: { connected: boolean; myPuuid?: string; initialQuery?: string; historyQueue: string; onMmr: () => void; onBack?: () => void }) {
   const [query, setQuery] = useState<string | null>(null);
-  const [target, setTarget] = useState<string | undefined>(initialQuery || myPuuid);
+  const [selection, setTarget] = useState(initialQuery);
+  const target = selection ?? myPuuid;
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,18 +48,23 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const [recent, setRecent] = useState<string[]>(recentLookups);
   const now = useNow(30_000);
   const chip = useRpc<MmrChip>('mmr:chip', [profile?.puuid ?? ''], !!profile?.puuid);
+  const request = useRef(0);
+  useLayoutEffect(() => () => { request.current++; }, [myPuuid, target, connected]);
 
   useEffect(() => {
     if (initialQuery) setTarget(initialQuery);
   }, [initialQuery]);
-  useEffect(() => {
-    if (!target && myPuuid) setTarget(myPuuid);
-  }, [myPuuid, target]);
 
   const load = async (q: string) => {
+    const id = ++request.current;
     setLoading(true);
     setErr(null);
+    void act<ProfileView>('profile:header', q).then((r) => {
+      if (request.current === id && r.ok) setProfile(r.data);
+    });
     const r = await act<ProfileView>('profile:get', q, historyQueue);
+    if (request.current !== id) return;
+    request.current++;
     setLoading(false);
     if (r.ok) {
       setProfile(r.data);
@@ -74,7 +80,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   useEffect(() => {
     if (connected && target) void load(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, target]);
+  }, [connected, target, myPuuid]);
 
   const lookup = (q: string) => {
     const v = q.trim();
@@ -187,7 +193,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
                 {rows.map((m, i) => (
                   <MatchItem key={m.matchId} m={m} first={i === 0} onOpen={() => setOpenMatch(m.matchId)} />
                 ))}
-                {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading ? 'Loading matches…' : 'No matches in this queue.'}</p>}
+                {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : 'No matches in this queue.'}</p>}
               </div>
             </>
           )}

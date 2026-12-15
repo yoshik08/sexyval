@@ -37,8 +37,12 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.1</a> and SexyVal for Android 2.0.1, see <a href="#whats-new-in-291-replays-utility-smoother-and-faster">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.2</a> and SexyVal for Android 2.0.2, see <a href="#whats-new-in-292">what's new</a></td></tr>
 </table>
+
+## What's new in 2.9.2
+
+Profiles shows rank and peak while match history loads. Android 2.0.2 brings the same change to Career and Home.
 
 ## What's new in 2.9.1 (Replays: utility, smoother and faster)
 
@@ -238,7 +242,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 
 ## Get started
 
-1. **Download** `SexyVal-Setup-2.9.1.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
+1. **Download** `SexyVal-Setup-2.9.2.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
 4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.

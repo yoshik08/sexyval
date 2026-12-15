@@ -4,6 +4,11 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.2 (Profiles load sooner)
+
+- Profiles on Windows and Career and Home on Android show the rank card while match history loads. Live and Profiles reuse rank lookups and show cached ranks when available.
+- SexyVal for Android 2.0.2 includes the same profile loading changes.
+
 ## What's new in 2.9.1 (Replays: utility, smoother and faster)
 
 - **Utility panel.** Every player's ability casts for the match (grenade, both abilities, ult) with the agent's own ability icons, casts per round, and how many kills each ability got. Click a row to follow that player.

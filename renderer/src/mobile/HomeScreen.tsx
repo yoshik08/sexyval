@@ -30,6 +30,8 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const puuid = state.conn.puuid;
   const connected = state.conn.status === 'connected';
   const profile = useRpc<ProfileView>('profile:get', [puuid ?? ''], connected && !!puuid);
+  const header = useRpc<ProfileView>('profile:header', [puuid ?? ''], connected && !!puuid);
+  const rankProfile = [profile.data, header.data].find((p) => p?.puuid === puuid) ?? null;
   const chip = useRpc<MmrChip>('mmr:chip', [puuid ?? ''], connected && !!puuid);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
@@ -42,6 +44,7 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const busy = profile.loading || progress.loading;
   const refresh = () => {
     void profile.reload();
+    void header.reload();
     void chip.reload();
     void progress.reload();
     void friends.reload();
@@ -61,7 +64,7 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
       <PullToRefresh onRefresh={refresh} busy={busy} disabled={!connected} />
       <div className="mt-1 flex flex-col gap-3">
         <LiveBanner state={state} now={now} onOpen={() => nav.tab('live')} />
-        <RankCard p={profile.data} chip={chip.data} loading={!profile.data && (profile.loading || connected)} now={now} onOpen={() => nav.tab('career')} onMmr={() => nav.push('mmr')} />
+        <RankCard p={rankProfile} chip={chip.data} loading={!rankProfile && (header.loading || profile.loading)} now={now} onOpen={() => nav.tab('career')} onMmr={() => nav.push('mmr')} />
         <StoreCard shop={shop} now={now} onOpen={(sub) => nav.tab('store', sub)} />
         <MissionsCard p={progress.data} now={now} onOpen={() => nav.push('progress')} />
         <RecentCard p={profile.data} onOpen={() => nav.tab('career')} />

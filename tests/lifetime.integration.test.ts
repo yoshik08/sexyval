@@ -44,6 +44,20 @@ describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () =>
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
+  it('returns a cached profile header without fetching match details or a masked name', async () => {
+    const maskedNames = new NameService(api, () => undefined);
+    maskedNames.mask([PERSONA.at]);
+    const maskedProfiles = new ProfileService(api, assets, catalog, history, maskedNames);
+    const before = mock.requests.length;
+    const rank = assets.rank(18);
+    const header = await maskedProfiles.header(PERSONA.at, () => ({
+      status: 'done', current: { rank, rr: 42 }, peak: { rank },
+    }));
+    expect(header).toMatchObject({ rank, peak: rank, rr: 42, hidden: true, matchesLoading: true, matches: [] });
+    expect(header.name).toBeUndefined();
+    expect(mock.requests).toHaveLength(before);
+  });
+
   it('pages competitive updates and history past 20 (45+ matches, two acts), no duplicates', async () => {
     const before = mock.requests.length;
     const v = await mk().get(PERSONA.at, 20);

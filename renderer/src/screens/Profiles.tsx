@@ -1,6 +1,6 @@
 import { onPhone } from '../lib/platform';
 import { tierName } from '../../../shared/mmr';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Encounter, MatchDetailView, ProfileView } from '../../../shared/features';
 import type { MmrState } from '../../../shared/types';
 import { ArrowRight } from '../lib/icons';
@@ -214,12 +214,20 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
   }, [initialTab, initialQuery]);
   const [filter, setFilter] = useState<HistoryFilter>({});
   const [openMatch, setOpenMatch] = useState<string | null>(null);
+  const request = useRef(0);
+  useLayoutEffect(() => () => { request.current++; }, [myPuuid, initialQuery, connected]);
 
   const load = async (q: string) => {
     if (!q) return;
+    const id = ++request.current;
     setLoading(true);
     setErr(null);
+    void act<ProfileView>('profile:header', q).then((r) => {
+      if (request.current === id && r.ok) setProfile(r.data);
+    });
     const r = await act<ProfileView>('profile:get', q, historyQueue);
+    if (request.current !== id) return;
+    request.current++;
     setLoading(false);
     if (r.ok) {
       setProfile(r.data);
@@ -232,9 +240,9 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, myPuuid]);
   useEffect(() => {
-    if (initialQuery) void load(initialQuery);
+    if (connected && initialQuery) void load(initialQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuery]);
+  }, [initialQuery, connected, myPuuid]);
 
   const rows = useMemo(() => filterMatches(profile?.matches ?? [], filter), [profile, filter]);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
@@ -359,7 +367,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               {rows.map((m) => (
                 <MatchLine key={m.matchId} m={m} onOpen={setOpenMatch} />
               ))}
-              {!rows.length && <div className="px-5 py-6 text-sm text-muted">No matches for this filter.</div>}
+              {!rows.length && <div className="px-5 py-6 text-sm text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : 'No matches for this filter.'}</div>}
             </Panel>
           ) : (
             <div className="grid grid-cols-2 gap-5 m:grid-cols-1">

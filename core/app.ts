@@ -687,6 +687,10 @@ export async function createApp(shell: AppShell) {
     'loadout:presets': () => loadout.presets(),
     'loadout:savePreset': (name: unknown, v: unknown) => loadout.savePreset(str(name, 60), v as any),
     'loadout:deletePreset': (id: unknown) => loadout.deletePreset(str(id, 64)),
+    'profile:header': (q: unknown) => profiles.header(str(q, 64), (p) => {
+      mmr.ensure(p);
+      return mmr.get(p);
+    }),
     'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue }),
     'profile:match': (id: unknown) => profiles.matchDetail(str(id, 64)),
     // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache, shared with Live).

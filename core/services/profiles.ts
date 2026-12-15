@@ -1,4 +1,5 @@
 import type { MatchDetailView, MatchRow, ProfileView, ScoreboardRow } from '../../shared/features';
+import type { MmrState } from '../../shared/types';
 import { isRoundBased, summarizeMatch, pickHistoryIds, type TrimmedDetails } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
 import { peakTier, seasonRank } from '../../shared/stats';
@@ -95,8 +96,30 @@ export class ProfileService {
     };
   }
 
-  async profile(query: string, opts: { count?: number; queue?: string } = {}): Promise<ProfileView> {
+  async header(query: string, cachedRank: (puuid: string) => MmrState | undefined): Promise<ProfileView> {
+    const generation = this.api.session.generation;
     const puuid = await this.resolve(query);
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
+    const isMe = puuid === this.api.session.puuid;
+    const cached = cachedRank(puuid);
+    const data = cached?.status === 'done' ? null : (await this.api.mmr(puuid)).json;
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
+    const rank = data ? seasonRank(data, this.currentActId()) : undefined;
+    const hidden = !isMe && this.names.isMasked(puuid);
+    const name = hidden ? undefined : this.names.get(puuid);
+    return {
+      status: 'ready', puuid, isMe, hidden: hidden || undefined, name: name?.name, tag: name?.tag,
+      rank: cached?.current?.rank ?? this.assets.rank(rank?.tier),
+      peak: cached?.peak?.rank ?? this.assets.rank(data ? peakTier(data) : undefined),
+      rr: cached?.current?.rr ?? rank?.rr, leaderboardRank: rank?.leaderboardRank || undefined,
+      rrHistory: [], matches: [], matchesLoading: true,
+    };
+  }
+
+  async profile(query: string, opts: { count?: number; queue?: string } = {}): Promise<ProfileView> {
+    const generation = this.api.session.generation;
+    const puuid = await this.resolve(query);
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
     const me = this.api.session.puuid;
     const hidden = puuid !== me && this.names.isMasked(puuid);
     const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, hidden: hidden || undefined, rrHistory: [], matches: [], matchesLoading: false };
@@ -139,7 +162,9 @@ export class ProfileService {
     view.cardWide = assetUrl(card?.wide);
     view.title = this.catalog.catalog.titles.find((t) => t.id === String(titleId ?? '').toLowerCase())?.text;
     await namesReady;
-    if (!hidden) {
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
+    view.hidden = (puuid !== me && this.names.isMasked(puuid)) || undefined;
+    if (!view.hidden) {
       const n = this.names.get(puuid);
       view.name = n?.name ?? pl?.gameName;
       view.tag = n?.tag ?? pl?.tagLine;
