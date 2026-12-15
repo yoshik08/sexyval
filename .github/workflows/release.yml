@@ -198,7 +198,8 @@ jobs:
           SEXYVAL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           # keytool's PKCS12 keystores use the store password for the key too.
           SEXYVAL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: node scripts/gradle.mjs --no-daemon testReleaseUnitTest assembleRelease
+        # AGP 9 creates unit-test tasks for the debug variant only (as android.yml runs them).
+        run: node scripts/gradle.mjs --no-daemon testDebugUnitTest assembleRelease
 
       - name: The APK signed outside CI
         if: steps.key.outputs.mode == 'external'

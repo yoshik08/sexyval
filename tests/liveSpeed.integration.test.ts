@@ -37,7 +37,9 @@ describe('Live roster loading against the mock', { timeout: 30_000 }, () => {
   });
   afterAll(async () => {
     await mock.close();
-    await fs.rm(dir, { recursive: true, force: true });
+    // The rank / last-5 disk caches write 2 s after a lookup; let that land before deleting the folder.
+    await new Promise((r) => setTimeout(r, 2500));
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
   it('ranks of players who arrive later jump ahead of match details already queued', async () => {
