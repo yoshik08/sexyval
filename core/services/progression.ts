@@ -150,6 +150,7 @@ export function parseDailyTicket(j: any): ProgressionView['dailyTicket'] {
   const secs = Number(j.DailyRewards.RemainingLifetimeSeconds);
   return {
     milestones: list.map((m: any) => ({ progress: Math.max(0, Number(m?.Progress) || 0), target: 4, bonus: m?.BonusApplied === true })),
-    refillsAt: Date.now() + (Number.isFinite(secs) ? secs * 1000 : 0),
+    // Riot sends 0 (or nothing) once every checkpoint is done: then there is no refill time to show, not "now".
+    refillsAt: Number.isFinite(secs) && secs > 0 ? Date.now() + secs * 1000 : 0,
   };
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../../shared/features';
 import type { AppState, ShopView, View } from '../../../shared/types';
 import { sessionSummary } from '../../../shared/session';
+import { queueName } from '../../../shared/queues';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
@@ -186,7 +187,7 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
       {night && (
         <button type="button" onClick={() => onOpen('night')} className="press mt-3 flex w-full items-center gap-3 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-left">
           <Storefront size={18} weight="fill" className="shrink-0 text-ink" />
-          <span className="min-w-0 flex-1 truncate text-[14px] text-ink">Night Market · up to −{best}%</span>
+          <span className="min-w-0 flex-1 truncate text-[14px] text-ink">Night Market −{best}%</span>
           <span className="num shrink-0 text-[12px] text-muted">{night.endsAt ? countdown(night.endsAt - now) : ''}</span>
         </button>
       )}
@@ -202,7 +203,11 @@ function MissionsCard({ p, now, onOpen }: { p: ProgressionView | null; now: numb
   const bp = p.battlepass;
   return (
     <Card onClick={onOpen} className="p-4">
-      <CardHead title="Missions" right={ticket ? <span className="num">Refills in {countdown(ticket.refillsAt - now)}</span> : undefined} chevron />
+      <CardHead
+        title="Missions"
+        right={ticket ? ticket.refillsAt > now ? <span className="num">Refills in {countdown(ticket.refillsAt - now)}</span> : done === ticket.milestones.length ? <span className="text-win">Done for today</span> : undefined : undefined}
+        chevron
+      />
       {ticket && (
         <div className="mt-3">
           <div className="flex gap-1.5">
@@ -232,8 +237,9 @@ function MissionsCard({ p, now, onOpen }: { p: ProgressionView | null; now: numb
             <div className="t-num mt-0.5 text-[17px] text-ink">
               {bp.level}
               <span className="text-[12px] text-faint">/{bp.maxLevel}</span>
+              {bp.level >= bp.maxLevel && <span className="ml-1.5 text-[12px] font-semibold text-win">Complete</span>}
             </div>
-            <Meter className="mt-1.5 h-1" value={bp.xpIntoLevel} max={bp.xpIntoLevel + bp.xpForNext} />
+            <Meter className="mt-1.5 h-1" tone={bp.level >= bp.maxLevel ? 'bg-win' : undefined} value={bp.level >= bp.maxLevel ? 1 : bp.xpIntoLevel} max={bp.level >= bp.maxLevel ? 1 : bp.xpIntoLevel + bp.xpForNext} />
           </div>
         )}
       </div>
@@ -254,7 +260,7 @@ function RecentCard({ p, onOpen }: { p: ProfileView | null; onOpen: () => void }
               {m.agentIcon ? <Img src={img(m.agentIcon)} alt={m.agentName ?? ''} className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-white/[0.06]" />}
             </span>
             <span className="num mt-1.5 text-[12px] font-semibold text-ink">{m.score}</span>
-            <span className={cx('num text-[11px]', m.rrChange == null ? 'text-faint' : m.rrChange > 0 ? 'text-win' : m.rrChange < 0 ? 'text-loss' : 'text-muted')}>{m.rrChange != null ? signed(m.rrChange) : m.queueTag}</span>
+            <span className={cx('num max-w-full truncate text-[11px]', m.rrChange == null ? 'text-faint' : m.rrChange > 0 ? 'text-win' : m.rrChange < 0 ? 'text-loss' : 'text-muted')}>{m.rrChange != null ? signed(m.rrChange) : queueName(m.queueId).split(' ')[0]}</span>
           </div>
         ))}
       </div>

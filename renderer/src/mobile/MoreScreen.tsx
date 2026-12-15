@@ -67,7 +67,7 @@ export function MoreScreen({ state, onOpen }: { state: AppState; onOpen: (v: Vie
   const live: Partial<Record<string, string>> = {};
   if (ownedSkins) live.collection = `${ownedSkins.toLocaleString('en-US')} skins owned`;
   const t = progress.data?.dailyTicket;
-  if (t) live.progress = `Checkpoints ${t.milestones.filter((m) => m.progress >= m.target).length}/${t.milestones.length}${progress.data?.battlepass ? ` · BP ${progress.data.battlepass.level}` : ''}`;
+  if (t) live.progress = `${t.milestones.filter((m) => m.progress >= m.target).length}/${t.milestones.length} checkpoints${progress.data?.battlepass ? ` · BP ${progress.data.battlepass.level}` : ''}`;
   if (friends.data) live['hub:friends'] = `${friends.data.friends.filter((f) => f.online).length} online now`;
   if (chip.data?.est) live.mmr = `≈ ${rankName(chip.data.est.name)}`;
   if (state.phase !== 'idle') live.party = state.phase === 'queue' ? 'In queue' : 'In a match';

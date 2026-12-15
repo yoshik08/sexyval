@@ -112,7 +112,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
           <Panel>
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <span className="label">Daily checkpoints</span>
-              {p.dailyTicket && <span className="text-xs text-muted">Refills in {refillIn(p.dailyTicket.refillsAt)}</span>}
+              {p.dailyTicket && (p.dailyTicket.refillsAt > Date.now() ? <span className="text-xs text-muted">Refills in {refillIn(p.dailyTicket.refillsAt)}</span> : p.dailyTicket.milestones.every((m) => m.progress >= m.target) ? <span className="text-xs text-win">Done for today</span> : null)}
             </div>
             {p.dailyTicket ? (
               <div className="grid grid-cols-4 gap-3 px-5 py-4 m:gap-2">

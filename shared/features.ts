@@ -252,6 +252,7 @@ export interface ProgressionView {
   accountXp?: number;
   dailies: MissionView[];
   /** Daily ticket: four checkpoints (progress out of `target` each) and when they refill. */
+  /** refillsAt: when the checkpoints refill, or 0 when Riot gave no time (it sends none once all four are done). */
   dailyTicket?: { milestones: { progress: number; target: number; bonus: boolean }[]; refillsAt: number };
   weeklies: MissionView[];
   queuedWeeklies: MissionView[];

@@ -2,6 +2,14 @@
 
 Use this spec with the [Android port plan](android-port.md) and the [repo instructions](../CLAUDE.md). The native shell lives in `android/`, its web entry and bridge in `mobile/`, and the shared UI in `renderer/`. Live screens below describe the app once their spike in the port plan (B10) has passed; until then build them against mock fixtures and show the existing cached and unavailable states.
 
+## 2.0 redesign (2026-12-15)
+
+Android 2.0 replaced the "exact copy of the desktop look" brief below with a phone app on the same tokens (owner: total redesign, OLED black). Where this section and C0–C12 disagree, this section wins.
+- **Navigation:** Home · Store · Live · Career · More. Collection and Loadout are More tiles; Career is the phone's Profiles.
+- **Screens built for the phone** live in `renderer/src/mobile/`: compact headers (26 px Archivo, a black blur and hairline once scrolled), cards on `#0c0c0e` with a white/7 ring, chip rails and underline tabs instead of the desktop Segmented.
+- **Screenshot rule:** the daily store (2 × 2 `SkinCard`) and Night Market (3 × 2) fit one 360 × 800 screen with wallet, date, account and reset time. Share draws the same composition as a picture.
+- The black navigation bar (`bg-black/86`, blur, hairline) replaces `.material-thick` on phone chrome.
+
 ## C0. Brief
 
 - **Exact copy of the desktop look.** Every colour, font, radius, ring, shadow, material, motion curve and component comes from the desktop's sources of truth: `tailwind.config.cjs`, `renderer/src/styles.css`, `renderer/src/components/ui.tsx` + `kit.tsx`, `renderer/src/lib/motion.ts` + `icons.ts`. The Android build imports those same files: there is no second theme to drift. **Only structure changes for thumbs**: navigation, layout at phone widths, touch instead of hover and keyboard.

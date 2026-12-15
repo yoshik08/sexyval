@@ -210,13 +210,13 @@ export const shortDate = (t: number = Date.now()) => new Date(t).toLocaleDateStr
 /** Riot names ranks in capitals ("ASCENDANT 1"); the phone shows them in the app's sentence case ("Ascendant 1"). */
 export const rankName = (name?: string) => (name ? name.toLowerCase().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) : '');
 
-/** When a match was played, short: "Today 14:32", "Yesterday 21:05", "Sat 12 Dec". */
+/** When a match was played, short enough for a phone row: "14:32" today, "Yesterday", then "Sat 12 Dec". */
 export function matchWhen(t: number, now = Date.now()): string {
   const d = new Date(t);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(new Date(now)) - day(d)) / 86400_000);
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  if (diff === 0) return `Today ${time}`;
-  if (diff === 1) return `Yesterday ${time}`;
+  if (diff === 0) return time;
+  if (diff === 1) return 'Yesterday';
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }

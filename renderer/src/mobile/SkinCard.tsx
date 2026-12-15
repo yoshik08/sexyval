@@ -37,7 +37,7 @@ export const SkinCard = memo(function SkinCard({ s, size = 'lg', onOpen, classNa
         alts={s.artAlts?.map((u) => img(u))}
         alt={s.name}
         loading="eager"
-        className={cx('absolute object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.6)]', lg ? 'inset-x-[7%] top-[9%] h-[50%] w-[86%]' : 'inset-x-[8%] top-[11%] h-[40%] w-[84%]')}
+        className={cx('absolute object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.6)]', lg ? 'inset-x-[7%] top-[9%] h-[50%] w-[86%]' : 'inset-x-[8%] top-[17%] h-[36%] w-[84%]')}
       />
       <div className={cx('absolute flex items-center gap-1', lg ? 'left-2.5 top-2.5' : 'left-2 top-2')}>
         {s.tierIcon && <Img src={img(s.tierIcon)} alt="" className={lg ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />}

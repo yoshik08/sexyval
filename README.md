@@ -37,8 +37,30 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.8.0</a> and SexyVal for Android 1.2, see <a href="#whats-new-in-28-exact-replays--ults-from-your-replay-files">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.0</a> and SexyVal for Android 2.0, see <a href="#whats-new-in-29-sexyval-for-android-20-rebuilt-for-phones">what's new</a></td></tr>
 </table>
+
+## What's new in 2.9 (SexyVal for Android 2.0: rebuilt for phones)
+
+SexyVal for Android was the desktop app squeezed onto a phone. 2.0 is a phone app: new screens, true OLED black everywhere, and every screen checked on a real phone with a real account.
+
+- **Home.** One glance at your day: rank and RR, today's ranked games, your streak and how many wins to the next rank, Estimated MMR, today's store, Night Market, daily checkpoints, weeklies, battle pass, your last five matches and which friends are online. While Valorant is in a queue, agent select or a match on your PC, a banner at the top opens Live.
+- **A store that fits one screenshot.** Wallet, reset time, who and which day, and all four skins on one screen. Night Market shows all six on one screen too. A **NEW** tag appears when the store has rotated since you last looked.
+- **Share your store as a picture.** The share button draws your Daily Store or Night Market as a clean image (account, date, skins on their tier colours, prices, total) and opens Android's share sheet.
+- **Store history on your phone.** Store › History: a calendar of every store SexyVal has seen, with each day's four tier colours as dots, the day's store and Night Market as cards, a search that finds every day a skin was offered, and past bundles with their exact prices.
+- **Every day is saved, even when you don't open the app.** A few minutes after each daily reset SexyVal fetches your new store in the background (the same refresh the Store widget uses) and adds it to History the next time you open the app. Settings › Store history turns it off.
+- **Career.** Your rank card, then your matches as rows built for a phone (agent, map, score, K/D/A, ACS, RR). Tap a match for the scoreboard and the round-by-round story. Analysis, Rounds, Lifetime and recent players are one tab away. Look anyone up by Name#Tag; your last look-ups stay as chips.
+- **More, rebuilt.** A grid of everything else, each tile saying something current: skins owned, checkpoints, friends online, your Estimated MMR.
+- **Phone layouts:** Loadout shows three weapons per row and edits a weapon in a bottom sheet (Back closes it). Collection and Mastery show three per row. MMR shows one section at a time (Overview, Squad, Matches, Insights). Agent select is one compact list with who has locked in. The leaderboard fits the screen.
+- **Fixes:** "Refills in 0:00" after finishing all daily checkpoints (now "Done for today"; desktop too), a finished battle pass showing an empty bar, Skirmish matches labelled "SKIRMI" (desktop too), cut-off dates and map names, and desktop wording (the overlay, "this PC") on phone screens.
+- The Windows app is the same as 2.8.0 apart from the two shared fixes above.
+
+<p align="center">
+  <img src="docs/screenshots/android-home.jpg" alt="SexyVal for Android: Home with rank, session, store, missions" width="24%">
+  <img src="docs/screenshots/android-store.jpg" alt="SexyVal for Android: the whole daily store on one screen" width="24%">
+  <img src="docs/screenshots/android-night.jpg" alt="SexyVal for Android: Night Market, six skins on one screen" width="24%">
+  <img src="docs/screenshots/android-career.jpg" alt="SexyVal for Android: Career with rank card and match rows" width="24%">
+</p>
 
 ## What's new in 2.8 (exact replays + ults from your replay files)
 
@@ -167,7 +189,7 @@ Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, 
 
 ## SexyVal on Android
 
-The full app on your phone: store, collection, loadout, missions, mastery, profiles, MMR, friends, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8 or newer; allow installs from your browser when Android asks), open it and sign in with Riot.
+A phone app, not a port: Home (your day at a glance), a store that fits one screenshot and shares as a picture, store history that keeps every day, Career, plus collection, loadout, missions, mastery, MMR, friends, party, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8 or newer; allow installs from your browser when Android asks), open it and sign in with Riot.
 
 - **Store widget:** add **Store** from your home screen's widgets: today's four skins, refreshed by itself after the daily reset even with the app closed.
 - **Updates:** the app downloads new versions by itself and installs them when you tap **Update now** in Settings › General › Updates. Android asks you to confirm, and asks once to let SexyVal install apps.

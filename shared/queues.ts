@@ -10,6 +10,8 @@ const TAGS: Record<string, string> = {
   snowball: 'SNOW',
   premier: 'PREM',
   newmap: 'NEW',
+  skirmish2v2: 'SKRM',
+  skirmish: 'SKRM',
   '': 'CUSTOM',
 };
 

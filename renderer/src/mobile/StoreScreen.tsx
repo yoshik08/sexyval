@@ -93,7 +93,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
       owned: i.owned,
       watched: i.watched,
       price: <Price item={i} sale={sale} small={sale} />,
-      badge: sale && i.discountPercent ? <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-bold text-black">-{i.discountPercent}%</span> : undefined,
+      badge: sale && i.discountPercent && i.discountPercent < 100 ? <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-bold text-black">-{i.discountPercent}%</span> : undefined,
     };
   };
   const open = (i: ShopItem, source: string) => (art: HTMLElement | null) =>

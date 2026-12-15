@@ -4,6 +4,21 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 How things work in depth: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## What's new in 2.9 (SexyVal for Android 2.0: rebuilt for phones)
+
+SexyVal for Android was the desktop app squeezed onto a phone. 2.0 is a phone app: new screens, true OLED black everywhere, and every screen checked on a real phone with a real account.
+
+- **Home.** One glance at your day: rank and RR, today's ranked games, your streak and how many wins to the next rank, Estimated MMR, today's store, Night Market, daily checkpoints, weeklies, battle pass, your last five matches and which friends are online. While Valorant is in a queue, agent select or a match on your PC, a banner at the top opens Live.
+- **A store that fits one screenshot.** Wallet, reset time, who and which day, and all four skins on one screen. Night Market shows all six on one screen too. A **NEW** tag appears when the store has rotated since you last looked.
+- **Share your store as a picture.** The share button draws your Daily Store or Night Market as a clean image (account, date, skins on their tier colours, prices, total) and opens Android's share sheet.
+- **Store history on your phone.** Store › History: a calendar of every store SexyVal has seen, with each day's four tier colours as dots, the day's store and Night Market as cards, a search that finds every day a skin was offered, and past bundles with their exact prices.
+- **Every day is saved, even when you don't open the app.** A few minutes after each daily reset SexyVal fetches your new store in the background (the same refresh the Store widget uses) and adds it to History the next time you open the app. Settings › Store history turns it off.
+- **Career.** Your rank card, then your matches as rows built for a phone (agent, map, score, K/D/A, ACS, RR). Tap a match for the scoreboard and the round-by-round story. Analysis, Rounds, Lifetime and recent players are one tab away. Look anyone up by Name#Tag; your last look-ups stay as chips.
+- **More, rebuilt.** A grid of everything else, each tile saying something current: skins owned, checkpoints, friends online, your Estimated MMR.
+- **Phone layouts:** Loadout shows three weapons per row and edits a weapon in a bottom sheet (Back closes it). Collection and Mastery show three per row. MMR shows one section at a time (Overview, Squad, Matches, Insights). Agent select is one compact list with who has locked in. The leaderboard fits the screen.
+- **Fixes:** "Refills in 0:00" after finishing all daily checkpoints (now "Done for today"; desktop too), a finished battle pass showing an empty bar, Skirmish matches labelled "SKIRMI" (desktop too), cut-off dates and map names, and desktop wording (the overlay, "this PC") on phone screens.
+- The Windows app is the same as 2.8.0 apart from the two shared fixes above.
+
 ## What's new in 2.8 (exact replays + ults from your replay files)
 
 - **Exact positions in Replays (on by default).** Players now stay on the last spot Riot actually recorded (at every kill, plant and defuse) instead of sliding along a guessed straight line. A dashed, fading ring means the spot was recorded a while ago; hover it to see how long. Players with nothing recorded yet this round aren't drawn. Turn **Exact positions** off for the old smooth playback.

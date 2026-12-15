@@ -13,7 +13,11 @@ const ALLY = '#3ddc97';
 const ENEMY = '#ff5c5c';
 const ULT = '#b48cff';
 const SPIKE = '#ffb84d';
-const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+// Phone rows are narrow: the date alone (the time only for today's matches).
+const when = (t: number) =>
+  onPhone && new Date(t).toDateString() !== new Date().toDateString()
+    ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    : new Date(t).toLocaleString(undefined, onPhone ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
