@@ -18,6 +18,13 @@ export class SvWidgetWeb extends WebPlugin implements SvWidgetPlugin {
     box.config = JSON.parse(o.json);
   }
 
+  /** The harness can put captures in window.__svWidget.captures to try the store-history hand-over. */
+  async takeCaptures(): Promise<{ json: string }> {
+    const c = box.captures ?? [];
+    box.captures = [];
+    return { json: JSON.stringify(c) };
+  }
+
   async clear(): Promise<void> {
     delete box.store;
     delete box.config;

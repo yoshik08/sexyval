@@ -12,6 +12,7 @@ const DEFAULTS: Settings = {
   pollMs: 5000,
   historyQueue: '',
   notifications: true,
+  backgroundStore: true,
   cacheVideos: false,
   videoCacheMaxMb: 2048,
   hoverPreviews: true,
@@ -104,6 +105,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (typeof patch.launchAtStartup === 'boolean') next.launchAtStartup = patch.launchAtStartup;
   if (typeof patch.closeToTray === 'boolean') next.closeToTray = patch.closeToTray;
   if (typeof patch.notifications === 'boolean') next.notifications = patch.notifications;
+  if (typeof patch.backgroundStore === 'boolean') next.backgroundStore = patch.backgroundStore;
   if (typeof patch.cacheVideos === 'boolean') next.cacheVideos = patch.cacheVideos;
   if (typeof patch.hoverPreviews === 'boolean') next.hoverPreviews = patch.hoverPreviews;
   if (typeof patch.soundOn === 'boolean') next.soundOn = patch.soundOn;

@@ -43,6 +43,8 @@ export interface WidgetConfig {
   /** Skin ids on this account's watchlist: a refresh with the app closed can say one is in the store. */
   wishlist: string[];
   notifications: boolean;
+  /** Keep the background refresh running for the store history even with no widget (Settings › Store history). */
+  history: boolean;
 }
 
 /** The daily four of the active account's store, or null when there is nothing to show yet. */
@@ -81,6 +83,7 @@ export interface WidgetSources {
   authorizeHeaders: Record<string, string>;
   wishlist(): Promise<string[]>;
   notifications(): boolean;
+  backgroundStore(): boolean;
   skinIndex(): { skinId: string; name: string; color?: string; images: string[]; levels: string[] }[];
 }
 
@@ -152,6 +155,7 @@ export class WidgetFeed {
       riotHeaders: staticRiotHeaders(headers),
       wishlist: await this.src.wishlist().catch(() => []),
       notifications: this.src.notifications(),
+      history: this.src.backgroundStore(),
     };
     const json = JSON.stringify(cfg);
     if (json === this.sent.config) return;

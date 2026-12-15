@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, View } from '../../../shared/types';
 import type { AccountInfo } from '../../../shared/features';
 import { api } from '../lib/api';
 import { playerNavStore, startStores, useSettings, useStore } from '../lib/store';
-import { Broadcast, CaretLeft, CaretRight, Compass, Crosshair, DotsThree, FilmStrip, Gauge, GearSix, MapPin, Medal, SquaresFour, Storefront, Target, UserCircle, UsersThree, type IconProps } from '../lib/icons';
+import { Broadcast, CaretLeft, ChartLine, DotsThree, House, Storefront } from '../lib/icons';
 import { clearRpcCache } from '../components/kit';
-import { ShopScreen } from '../screens/Shop';
+import { StoreScreen, type StoreTab } from '../mobile/StoreScreen';
+import { HomeScreen } from '../mobile/HomeScreen';
+import { CareerScreen } from '../mobile/CareerScreen';
+import { MoreScreen } from '../mobile/MoreScreen';
 import { LiveScreen } from '../screens/Live';
 import { CollectionScreen } from '../screens/Collection';
 import { LoadoutScreen } from '../screens/Loadout';
 import { ProgressScreen } from '../screens/Progress';
 import { MasteryScreen } from '../screens/Mastery';
-import { ProfilesScreen } from '../screens/Profiles';
 import { MmrScreen } from '../screens/Mmr';
 import { PartyScreen } from '../screens/Party';
 import { HubScreen } from '../screens/Hub';
@@ -23,38 +25,39 @@ import { NavBar, type NavItem } from '../components/mobile/NavBar';
 import { AppBar, BarButton } from '../components/mobile/AppBar';
 import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
-import { AccountSection } from '../screens/mobile/More';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
 import { ScrollContext } from './scroll';
 
-type Tab = 'live' | 'shop' | 'collection' | 'loadout' | 'more';
-type ShopTab = 'daily' | 'bundles' | 'night';
+type Tab = 'home' | 'store' | 'live' | 'career' | 'more';
+type ShopTab = StoreTab;
 
-// Owner decision D1: the desktop sidebar's first two groups, in order, then More.
 const TABS: NavItem<Tab>[] = [
+  { id: 'home', label: 'Home', Icon: House },
+  { id: 'store', label: 'Store', Icon: Storefront },
   { id: 'live', label: 'Live', Icon: Broadcast },
-  { id: 'shop', label: 'Store', Icon: Storefront },
-  { id: 'collection', label: 'Collection', Icon: SquaresFour },
-  { id: 'loadout', label: 'Loadout', Icon: Crosshair },
+  { id: 'career', label: 'Career', Icon: ChartLine },
   { id: 'more', label: 'More', Icon: DotsThree },
 ];
-/** D2: the Store opens first. */
-const START: Tab = 'shop';
+/** Home opens first: it has today's store on it, plus everything else worth a glance. */
+const START: Tab = 'home';
 
-/** More's destinations: the desktop sidebar's third group, then Settings (docs/android-design.md C6 "More"). */
-const MORE: { view: View; label: string; hint: string; Icon: ComponentType<IconProps> }[] = [
-  { view: 'progress', label: 'Missions', hint: 'Dailies, weeklies, passes, contracts', Icon: Target },
-  { view: 'mastery', label: 'Mastery', hint: 'Agent Mastery levels and rewards', Icon: Medal },
-  { view: 'profiles', label: 'Profiles', hint: 'Match history, analysis, lifetime', Icon: UserCircle },
-  { view: 'mmr', label: 'MMR', hint: 'Estimated MMR, team view, forecast', Icon: Gauge },
-  { view: 'party', label: 'Party', hint: 'Queue, invites and codes', Icon: UsersThree },
-  { view: 'hub', label: 'Hub', hint: 'Friends, leaderboard, agents, maps', Icon: Compass },
-  { view: 'lineups', label: 'Lineups', hint: 'Blitz library and your own', Icon: MapPin },
-  { view: 'replays', label: 'Replays', hint: '2D replays of recent matches', Icon: FilmStrip },
-  { view: 'settings', label: 'Settings', hint: 'General, accounts, network, data', Icon: GearSix },
-];
-const TITLE = Object.fromEntries(MORE.map((m) => [m.view, m.label])) as Record<View, string>;
+/** Titles of the screens pushed above the tabs (from More, Home or a player row). */
+const TITLE: Partial<Record<View, string>> = {
+  collection: 'Collection',
+  loadout: 'Loadout',
+  progress: 'Missions',
+  mastery: 'Mastery',
+  profiles: 'Player',
+  mmr: 'Estimated MMR',
+  party: 'Party',
+  hub: 'Hub',
+  lineups: 'Lineups',
+  replays: 'Replays',
+  settings: 'Settings',
+};
+/** Desktop nav strings ("shop", "profiles") → the phone's tabs. */
+const TAB_OF: Partial<Record<string, Tab>> = { home: 'home', shop: 'store', store: 'store', live: 'live', profiles: 'career', career: 'career', more: 'more' };
 
 /** A screen opened from More (or from a player row): it sits above the tabs until Back. */
 interface Pushed {
@@ -75,7 +78,6 @@ export function MobileShell() {
   const [tab, setTab] = useState<Tab>(START);
   const [pushed, setPushed] = useState<Pushed | null>(null);
   const [profileQuery, setProfileQuery] = useState<string | undefined>(undefined);
-  const [profileTab, setProfileTab] = useState<'history' | 'lifetime' | undefined>(undefined);
   const [mmrQuery, setMmrQuery] = useState<string | undefined>(undefined);
   const [shopTab, setShopTab] = useState<ShopTab>('daily');
   const settings = useSettings();
@@ -122,14 +124,12 @@ export function MobileShell() {
     if (scroller.current) scroller.current.scrollTop = positions.current[key] ?? 0;
   }, [key]);
 
-  // A Live row's "Full profile" / "Estimated MMR" opens that player (desktop App.tsx does the same).
+  // A Live row's "Full profile" / "Estimated MMR" opens that player (desktop App.tsx does the same): a profile is
+  // pushed as its own Career screen, so Back returns to the match.
   useEffect(() => {
     if (!playerNav) return;
     if (playerNav.view === 'mmr') setMmrQuery(playerNav.query);
-    else {
-      setProfileQuery(playerNav.query);
-      setProfileTab('lifetime');
-    }
+    else setProfileQuery(playerNav.query);
     push(playerNav.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerNav?.n]);
@@ -139,9 +139,10 @@ export function MobileShell() {
   const navTo = useRef<(v: string) => void>(() => undefined);
   navTo.current = (v: string) => {
     const [main, sub] = v.split(':') as [string, string | undefined];
-    if (main === 'shop') setShopTab(sub === 'night' || sub === 'bundles' ? sub : 'daily');
-    if ((TABS as { id: string }[]).some((t) => t.id === main)) go(main as Tab);
-    else if (MORE.some((m) => m.view === main)) push(main as View, sub);
+    if (main === 'shop' || main === 'store') setShopTab(sub === 'night' || sub === 'bundles' || sub === 'history' || sub === 'spending' ? sub : 'daily');
+    const t = TAB_OF[main];
+    if (t) go(t);
+    else if (main in TITLE) push(main as View, sub);
   };
   useEffect(() => api.onNav((v) => navTo.current(v)), []);
 
@@ -189,19 +190,21 @@ export function MobileShell() {
 
   const connected = state.conn.status === 'connected';
   const valorant = !!state.conn.valorant;
-  const toLoadout = () => go('loadout');
+  const toLoadout = () => push('loadout');
   const hubProfile = (q: string) => {
     setProfileQuery(q);
-    setProfileTab('history');
     push('profiles');
+  };
+
+  const tabTo = (t: 'store' | 'live' | 'career', sub?: string) => {
+    if (t === 'store') setShopTab(sub === 'night' || sub === 'history' ? sub : 'daily');
+    go(t);
   };
 
   const screen = (view: View, sub?: string): ReactNode => {
     switch (view) {
       case 'live':
         return <LiveScreen state={state} onLoadout={toLoadout} />;
-      case 'shop':
-        return <ShopScreen initialTab={shopTab} connected={connected} myPuuid={state.conn.puuid} />;
       case 'collection':
         return <CollectionScreen />;
       case 'loadout':
@@ -210,8 +213,6 @@ export function MobileShell() {
         return <ProgressScreen connected={connected} />;
       case 'party':
         return <PartyScreen connected={connected} valorant={valorant} />;
-      case 'profiles':
-        return <ProfilesScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} initialTab={profileTab} historyQueue={settings?.historyQueue ?? ''} />;
       case 'mmr':
         return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />;
       case 'hub':
@@ -224,6 +225,23 @@ export function MobileShell() {
         return <MasteryScreen myPuuid={state.conn.puuid ?? undefined} />;
       case 'settings':
         return <SettingsScreen state={state} initialTab={(sub as any) ?? 'general'} />;
+      default:
+        return null;
+    }
+  };
+  // Screens built for the phone (renderer/src/mobile) draw their own header under the status bar.
+  const tabScreen = (t: Tab): ReactNode => {
+    switch (t) {
+      case 'home':
+        return <HomeScreen state={state} nav={{ tab: tabTo, push }} />;
+      case 'store':
+        return <StoreScreen initialTab={shopTab} connected={connected} account={state.conn.account} />;
+      case 'career':
+        return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} />;
+      case 'more':
+        return <MoreScreen state={state} onOpen={push} />;
+      case 'live':
+        return <TabScreen>{screen('live')}</TabScreen>;
     }
   };
 
@@ -231,22 +249,19 @@ export function MobileShell() {
     <ScrollContext.Provider value={scroller}>
       <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab)+16px)] pl-[var(--sal)] pr-[var(--sar)]">
         <div key={key} className="screen-in min-h-full">
-          {pushed ? (
+          {pushed?.view === 'profiles' ? (
+            <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
+          ) : pushed ? (
             <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
               {screen(pushed.view, pushed.sub)}
             </PushedScreen>
-          ) : tab === 'more' ? (
-            <MoreScreen state={state} onOpen={push} />
-          ) : tab === 'shop' ? (
-            screen('shop')
-
           ) : (
-            <TabScreen>{screen(tab)}</TabScreen>
+            tabScreen(tab)
           )}
         </div>
       </div>
-      {!pushed && tab === 'shop' && state.conn.status === 'error' && <AccountBar state={state} />}
-      <NavBar items={TABS} value={tab} onChange={go} />
+      {!pushed && (tab === 'store' || tab === 'home') && state.conn.status === 'error' && <AccountBar state={state} />}
+      <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
       <NotifyPrompt enabled={settings?.notifications ?? false} />
       <SkinDetail />
       <Toasts className={TOASTS} />
@@ -280,39 +295,6 @@ function PushedScreen({ title, onBack: back, children }: { title: string; onBack
       <div ref={wrap} className="-mx-[var(--gutter)]">
         {children}
       </div>
-    </div>
-  );
-}
-
-/** The More tab (C6): the account, then every other destination. */
-function MoreScreen({ state, onOpen }: { state: AppState; onOpen: (v: View) => void }) {
-  const title = useRef<HTMLHeadingElement>(null);
-  return (
-    <div className="px-[var(--gutter)]">
-      <AppBar title="More" titleRef={title} />
-      <h1 ref={title} className="t-title text-page">
-        More
-      </h1>
-      <AccountSection state={state} />
-      <nav aria-label="More" className="mt-7 overflow-hidden rounded-[22px] bg-surface ring-1 ring-inset ring-white/[0.07]">
-        {MORE.map(({ view, label, hint, Icon }, i) => (
-          <button
-            key={view}
-            type="button"
-            onClick={() => onOpen(view)}
-            className={`press flex min-h-[64px] w-full items-center gap-4 px-4 text-left ${i ? 'border-t border-white/[0.06]' : ''}`}
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.07]">
-              <Icon size={19} weight="fill" className="text-ink" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium text-ink">{label}</span>
-              <span className="block truncate text-sm text-muted">{hint}</span>
-            </span>
-            <CaretRight size={16} weight="bold" className="shrink-0 text-faint" />
-          </button>
-        ))}
-      </nav>
     </div>
   );
 }

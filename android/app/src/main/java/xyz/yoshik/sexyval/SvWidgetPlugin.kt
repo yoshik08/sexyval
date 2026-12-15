@@ -70,6 +70,19 @@ class SvWidgetPlugin : Plugin() {
         }
     }
 
+    /** The stores the background refresh fetched since the app last asked, for its store history. */
+    @PluginMethod
+    fun takeCaptures(call: PluginCall) {
+        io.execute {
+            try {
+                call.resolve(com.getcapacitor.JSObject().put("json", WidgetData.takeCaptures(context).toString()))
+            } catch (e: Exception) {
+                Log.w(StoreWorker.TAG, "widget: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                call.reject(e.javaClass.simpleName, "error")
+            }
+        }
+    }
+
     @PluginMethod
     fun clear(call: PluginCall) {
         io.execute {

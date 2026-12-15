@@ -15,6 +15,7 @@ import { Btn } from '../components/kit';
 import { SkinTile, type TileData } from '../components/SkinTile';
 import { VirtualGrid } from '../components/VirtualGrid';
 import { openSkin } from '../components/SkinDetail';
+import { SkinCard } from '../mobile/SkinCard';
 
 type Tab = 'skins' | 'buddy' | 'spray' | 'card' | 'title';
 const TABS: [Tab, string][] = [
@@ -364,12 +365,24 @@ export function CollectionScreen() {
           <VirtualGrid
             className="h-full px-6 xl:px-10 pb-10 m:px-4"
             items={skins}
-            // Phone: two columns of Store-sized tiles (7:10).
-            minColWidth={onPhone ? 148 : 206}
-            rowHeight={onPhone ? 236 : 290}
-            gap={onPhone ? 12 : 22}
+            // Phone: three columns of the Store's small cards, so a screen shows a dozen skins instead of four.
+            minColWidth={onPhone ? 100 : 206}
+            rowHeight={onPhone ? 150 : 290}
+            gap={onPhone ? 8 : 22}
             keyOf={(s) => s.id}
-            render={(s) => <SkinTile t={tileFor(s)} previews={hoverOn} onOpen={(art) => openSkin(s.id, undefined, art)} />}
+            render={(s) => {
+              const t = tileFor(s);
+              return onPhone ? (
+                <SkinCard
+                  size="sm"
+                  className="!aspect-auto h-full"
+                  s={{ id: t.id, name: t.name, art: t.art, artAlts: t.artAlts, color: t.tierColor, tierIcon: tierBy.get(s.tierId ?? '')?.icon, owned: t.owned, price: <PriceTag quote={prices[s.id]} size="sm" /> }}
+                  onOpen={(art) => openSkin(s.id, undefined, art)}
+                />
+              ) : (
+                <SkinTile t={t} previews={hoverOn} onOpen={(art) => openSkin(s.id, undefined, art)} />
+              );
+            }}
           />
         ) : (
           <VirtualGrid

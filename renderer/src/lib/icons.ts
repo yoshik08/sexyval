@@ -113,4 +113,9 @@ export {
   CrosshairSimpleIcon as CrosshairSimple,
   PathIcon as Path,
   FolderOpenIcon as FolderOpen,
+  ShareNetworkIcon as ShareNetwork,
+  HouseIcon as House,
+  ChartBarIcon as ChartBar,
+  CaretDoubleRightIcon as CaretDoubleRight,
+  HashIcon as Hash,
 } from '@phosphor-icons/react';

@@ -9,6 +9,8 @@ export interface SvWidgetPlugin {
   setSkins(o: { json: string }): Promise<void>;
   /** The background refresh's settings (WidgetConfig). Schedules or cancels it. */
   configure(o: { json: string }): Promise<void>;
+  /** Stores the background refresh fetched since the last call (a JSON array of { puuid, label, at, storefront }), removed as they're returned. */
+  takeCaptures(): Promise<{ json: string }>;
   /** No account any more: the widget says "Sign in to SexyVal" and the refresh stops. */
   clear(): Promise<void>;
 }

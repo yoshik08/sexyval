@@ -171,6 +171,17 @@ describe('StoreArchive files', () => {
     expect(b.bundles().map((x) => x.id)).toEqual(['bundle-2', 'bundle-1']);
   });
 
+  it('a background capture from earlier (Android) fills its day without moving the last fetch back', async () => {
+    const dir = await tmp();
+    const a = new StoreArchive(dir);
+    await a.load();
+    a.ingest(storefront(), { id: 'puuid-a', label: 'A#1' }, T0 + 2 * 86400_000);
+    // The phone's background refresh fetched two days earlier while the app was closed; handed over now.
+    a.ingest(storefront({ daily: ['lvl-x', 'lvl-y', 'lvl-z', 'lvl-w'] }), { id: 'puuid-a', label: 'A#1' }, T0);
+    expect(a.lastFetchAt).toBe(T0 + 2 * 86400_000);
+    expect(a.days().filter((d) => d.account === 'puuid-a')).toHaveLength(2);
+  });
+
   it('a corrupt file is backed up, not dropped', async () => {
     const dir = await tmp();
     await fs.writeFile(path.join(dir, 'bundles.json'), '{"v":1,"bundles":{"x":');

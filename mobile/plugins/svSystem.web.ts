@@ -19,6 +19,12 @@ export class SvSystemWeb extends WebPlugin implements SvSystemPlugin {
     return { saved: true, name: o.name };
   }
 
+  /** No share sheet in a browser: the picture downloads, and the harness can read it from window.__svShared. */
+  async share(o: { name: string; base64: string; text?: string }): Promise<void> {
+    (globalThis as { __svShared?: unknown }).__svShared = { name: o.name, text: o.text, bytes: Math.round((o.base64.length * 3) / 4), base64: o.base64 };
+    await this.saveFile({ name: o.name, mime: 'image/png', base64: o.base64 });
+  }
+
   pickFile(o: { image?: boolean; maxBytes: number }): Promise<{ picked: boolean; name?: string; base64?: string }> {
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');

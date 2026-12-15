@@ -322,6 +322,17 @@ function General({ state }: { state: AppState | null }) {
         )}
       </Group>
 
+      {onPhone && (
+        <Group title="Store history" note="Your stores are kept on this phone only. The background check signs in with your saved Riot sign-in, like the Store widget, and fetches only your store.">
+          <Toggle
+            checked={s.backgroundStore}
+            onChange={(v) => set({ backgroundStore: v })}
+            label="Save stores in the background"
+            hint="A few minutes after each daily reset, SexyVal fetches your new store even when the app is closed, so Store › History has every day."
+          />
+        </Group>
+      )}
+
       <Group title="Live and history">
         <Row title="Live poll rate" hint="How often the menus and running matches are checked. Queue and agent select are checked every second.">
           <Select value={String(s.pollMs)} onChange={(v) => set({ pollMs: Number(v) })} options={[3000, 5000, 8000, 12000].map((v) => ({ value: String(v), label: `Every ${v / 1000} seconds` }))} align="right" width={190} />
@@ -388,7 +399,9 @@ function General({ state }: { state: AppState | null }) {
       )}
 
       <p className="text-pretty col-span-2 max-w-3xl m:col-span-1 px-1 text-xs text-faint">
-        Personal, unofficial tool. Not affiliated with Riot Games. The only overlay is the optional agent-select pill with the map and your starting side (a plain always-on-top window). No agent locking, no gameplay automation: party, queue and loadout changes only happen when you press a button. Tokens stay in memory in the main process.
+        {onPhone
+          ? 'Personal, unofficial tool. Not affiliated with Riot Games. It never touches the game: no agent locking, no gameplay automation; party, queue and loadout changes only happen when you press a button. Riot tokens stay in memory; your sign-in is encrypted on this phone.'
+          : 'Personal, unofficial tool. Not affiliated with Riot Games. The only overlay is the optional agent-select pill with the map and your starting side (a plain always-on-top window). No agent locking, no gameplay automation: party, queue and loadout changes only happen when you press a button. Tokens stay in memory in the main process.'}
       </p>
     </div>
   );

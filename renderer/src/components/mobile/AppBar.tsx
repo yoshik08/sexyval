@@ -16,7 +16,7 @@ export function AppBar({ title, titleRef, actions, leading }: { title: string; t
   });
   return (
     <div ref={bar} className="sticky top-0 z-30 -mx-[var(--gutter)] px-[var(--gutter)] pt-[var(--sat)]">
-      <div aria-hidden className={cx('material-thick absolute inset-0 transition-opacity duration-[240ms] ease-out', collapsed ? 'opacity-100' : 'opacity-0')} />
+      <div aria-hidden className={cx('absolute inset-0 border-b border-white/[0.07] bg-black/80 backdrop-blur-xl transition-opacity duration-[240ms] ease-out', collapsed ? 'opacity-100' : 'opacity-0')} />
       <div className="relative flex h-[var(--appbar-h)] items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           {leading}
@@ -49,7 +49,7 @@ export function StickyRail({ children, className }: { children: ReactNode; class
   });
   return (
     <div ref={el} className={cx('sticky top-[calc(var(--sat)+var(--appbar-h))] z-20 -mx-[var(--gutter)] px-[var(--gutter)] py-2', className)}>
-      <div aria-hidden className={cx('material-thick absolute inset-0 transition-opacity duration-[240ms] ease-out', stuck ? 'opacity-100' : 'opacity-0')} />
+      <div aria-hidden className={cx('absolute inset-0 bg-black/80 backdrop-blur-xl transition-opacity duration-[240ms] ease-out', stuck ? 'opacity-100' : 'opacity-0')} />
       <div className="relative">{children}</div>
     </div>
   );

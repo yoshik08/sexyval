@@ -64,7 +64,8 @@ export class StoreArchive {
       b.bundles[seen.id] = mergeBundle(prev, { ...seen, items, name: info?.name, icon: info?.icon }, account.label, now);
       if (!prev) fresh.push(b.bundles[seen.id]);
     }
-    b.lastFetchAt = now;
+    // A capture fetched earlier (Android's background refresh) never moves the last fetch back in time.
+    b.lastFetchAt = Math.max(b.lastFetchAt ?? 0, now);
     this.bundleStore.save();
 
     let day: ShopDay | undefined;

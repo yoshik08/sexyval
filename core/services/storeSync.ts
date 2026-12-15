@@ -53,6 +53,18 @@ export class StoreSync {
     this.ingest(sf, { id: puuid, label: this.d.activeLabel() });
   }
 
+  /**
+   * A store fetched earlier without the app (Android's background refresh): into the archive at the time it was
+   * fetched. No notifications: whatever was new about it is old news by now.
+   */
+  ingestCaptured(sf: any, account: { id: string; label: string }, at: number): void {
+    this.d.archive.ingest(sf, account, at, {
+      bundleInfo: (id) => this.d.shop.bundleInfo(id),
+      skinOf: (levelId) => this.d.assets.skin(levelId)?.skinId,
+    });
+    this.d.onChange();
+  }
+
   private ingest(sf: any, account: { id: string; label: string }): void {
     // The very first capture fills an empty archive; that isn't "a new bundle" worth a notification.
     const firstEver = this.d.archive.lastFetchAt === 0;

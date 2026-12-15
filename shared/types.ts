@@ -236,6 +236,11 @@ export interface Settings {
   pollMs: number;
   historyQueue: string;
   notifications: boolean;
+  /**
+   * Android: fetch each new store in the background after the daily reset, so the store history keeps every day
+   * even when the app isn't opened (the Store widget's refresh, StoreWorker.kt). Desktop ignores it.
+   */
+  backgroundStore: boolean;
   cacheVideos: boolean;
   /** Largest the on-disk video cache may grow, in MB (least recently used files are dropped first). */
   videoCacheMaxMb: number;

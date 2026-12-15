@@ -194,7 +194,7 @@ function AgentCard({ a, onOpen }: { a: AgentMasteryView; onOpen: () => void }) {
         />
       )}
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black via-black/70 to-transparent" />
-      <div className="relative flex items-start justify-between p-3">
+      <div className="relative flex items-start justify-between p-3 m:p-2">
         <LevelBadge level={a.actLevel} tier={a.portraitTier} />
         {a.milestones > 0 && (
           <span className="rounded-full bg-black/55 px-2 py-0.5 text-2xs font-semibold text-ink/90" title={`${a.milestones} reward tier${a.milestones === 1 ? '' : 's'} unlocked by Lifetime Level`}>
@@ -202,10 +202,10 @@ function AgentCard({ a, onOpen }: { a: AgentMasteryView; onOpen: () => void }) {
           </span>
         )}
       </div>
-      <div className="relative mt-auto p-3 pt-0">
-        <div className="t-head truncate text-[17px] text-ink">{a.name}</div>
+      <div className="relative mt-auto p-3 pt-0 m:p-2 m:pt-0">
+        <div className="t-head truncate text-[17px] text-ink m:text-[14px]">{a.name}</div>
         <div className="mt-0.5 flex items-center justify-between gap-2 text-2xs text-muted">
-          <span className="truncate">{a.role ?? ''}</span>
+          <span className="truncate m:hidden">{a.role ?? ''}</span>
           <span className="num shrink-0">{a.state === 'unknown' ? 'No data' : a.state === 'none' ? 'Not played' : `Lifetime ${a.lifetimeLevel}`}</span>
         </div>
         <div className="mt-2">
@@ -884,7 +884,7 @@ export function MasteryScreen({ myPuuid }: { myPuuid?: string }) {
                   {pcQueues(view.queues?.processed).length ? <span title="Riot’s list of queues that earn Mastery Points">Earns MP in {pcQueues(view.queues?.processed).map((q) => queueName(q)).join(', ')}</span> : null}
                 </div>
               )}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-3 m:grid-cols-3 m:gap-2">
                 {agents.map((a) => (
                   <AgentCard key={a.id} a={a} onOpen={() => go(a.id)} />
                 ))}

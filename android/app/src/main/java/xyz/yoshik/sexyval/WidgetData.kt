@@ -12,6 +12,8 @@ import java.io.FileOutputStream
  *    refresh signs in with the account's saved cookies (SsoStore) and its tokens only ever live in memory (rule 4).
  *  - skins.json: the skin index (level id → name, tier colour, pictures) for naming a new day's offers.
  *  - store.json: today's four as last seen, by the app or by the refresh.
+ *  - captures/: every storefront the background refresh fetched, whole, until the app takes them into its store
+ *    history (core/services/bundles.ts StoreArchive). Without it, a day the app was never opened was missing there.
  */
 object WidgetData {
     data class Config(
@@ -25,6 +27,8 @@ object WidgetData {
         val riotHeaders: Map<String, String>,
         val wishlist: Set<String>,
         val notifications: Boolean,
+        /** Keep fetching each new store in the background for the app's store history, even with no widget placed. */
+        val history: Boolean = true,
     )
 
     data class Item(val levelId: String, val skinId: String?, val name: String, val color: String?, val cost: Int, val images: List<String>)
@@ -93,6 +97,7 @@ object WidgetData {
             riotHeaders = map(o.optJSONObject("riotHeaders")),
             wishlist = (0 until (o.optJSONArray("wishlist")?.length() ?: 0)).map { o.getJSONArray("wishlist").optString(it).lowercase() }.toSet(),
             notifications = o.optBoolean("notifications", true),
+            history = o.optBoolean("history", true),
         )
     }
 
@@ -145,6 +150,39 @@ object WidgetData {
             .put("notifiedFor", s.notifiedFor ?: 0)
             .put("source", s.source)
         write(context, "store.json", o.toString())
+    }
+
+    private const val MAX_CAPTURES = 40
+
+    /** One fetched storefront for the app's store history (the raw answer: bundles and Night Market included). */
+    fun addCapture(context: Context, puuid: String, label: String, at: Long, storefront: JSONObject) {
+        synchronized(lock) {
+            val d = File(dir(context), "captures").apply { mkdirs() }
+            val o = JSONObject().put("puuid", puuid).put("label", label).put("at", at).put("storefront", storefront)
+            val tmp = File(d, "$at.tmp")
+            FileOutputStream(tmp).use {
+                it.write(o.toString().toByteArray(Charsets.UTF_8))
+                it.fd.sync()
+            }
+            if (!tmp.renameTo(File(d, "$at.json"))) tmp.delete()
+            // A phone that never opens the app keeps the newest few weeks, not an unbounded folder.
+            d.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }?.dropLast(MAX_CAPTURES)?.forEach { it.delete() }
+        }
+    }
+
+    /** Every capture, oldest first, removed as they are handed over. */
+    fun takeCaptures(context: Context): JSONArray = synchronized(lock) {
+        val out = JSONArray()
+        val d = File(dir(context), "captures")
+        for (f in d.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name } ?: emptyList()) {
+            try {
+                out.put(JSONObject(f.readText()))
+            } catch (_: Exception) {
+                // A file that doesn't parse is dropped: it can never become readable later.
+            }
+            f.delete()
+        }
+        out
     }
 
     /** Level id → the skin's name, tier colour and pictures (store offers name a skin level). */

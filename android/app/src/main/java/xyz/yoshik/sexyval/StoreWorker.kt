@@ -44,6 +44,12 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
 
         return when (val r = StoreFetcher(ctx, cfg).fetch()) {
             is StoreFetcher.Outcome.Store -> {
+                // The whole answer goes to the app's store history first, whatever the widget makes of it.
+                try {
+                    WidgetData.addCapture(ctx, cfg.puuid, cfg.label, now, r.storefront)
+                } catch (e: IOException) {
+                    Log.w(TAG, "refresh: capture not saved (${e.javaClass.simpleName})")
+                }
                 val daily = WidgetRules.parseStorefront(r.storefront, now)
                 if (daily == null) {
                     Log.w(TAG, "refresh: no daily offers in the answer")
@@ -97,7 +103,10 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
     }
 }
 
-/** When the refresh runs: only while there is something to refresh for (a widget on the home screen, or a watchlist). */
+/**
+ * When the refresh runs: only while there is something to refresh for (a widget on the home screen, a watchlist, or
+ * the store history, which keeps every day even when the app isn't opened).
+ */
 object StoreScheduler {
     private const val PERIODIC = "sv-store-periodic"
     private const val RESET_TAG = "sv-store-reset"
@@ -108,7 +117,7 @@ object StoreScheduler {
 
     fun wanted(context: Context): Boolean {
         val cfg = WidgetData.config(context) ?: return false
-        return StoreWidget.count(context) > 0 || (cfg.notifications && cfg.wishlist.isNotEmpty())
+        return StoreWidget.count(context) > 0 || (cfg.notifications && cfg.wishlist.isNotEmpty()) || cfg.history
     }
 
     /** Called whenever the settings, the widgets or the store change. */

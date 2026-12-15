@@ -7,12 +7,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -35,6 +37,42 @@ class SvSystemPlugin : Plugin() {
             call.resolve()
         } catch (_: ActivityNotFoundException) {
             call.reject("No browser on this phone", "unavailable")
+        }
+    }
+
+    /**
+     * A picture the app drew (the store card) to Android's share sheet: written to the app's cache, handed over
+     * through a FileProvider URI with read access for the chosen app only. The previous one is replaced.
+     */
+    @PluginMethod
+    fun share(call: PluginCall) {
+        val b64 = call.getString("base64") ?: return call.reject("Missing picture", "bad_request")
+        val name = (call.getString("name") ?: "sexyval.png").replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val text = call.getString("text")
+        io.execute {
+            try {
+                val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val file = File(dir, name)
+                file.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("image/png")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (!text.isNullOrBlank()) send.putExtra(Intent.EXTRA_TEXT, text)
+                val chooser = Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                activity.runOnUiThread {
+                    try {
+                        activity.startActivity(chooser)
+                        call.resolve()
+                    } catch (_: ActivityNotFoundException) {
+                        call.reject("Nothing on this phone can share a picture", "unavailable")
+                    }
+                }
+            } catch (e: Exception) {
+                call.reject("The picture could not be shared (${e.javaClass.simpleName})", "error")
+            }
         }
     }
 

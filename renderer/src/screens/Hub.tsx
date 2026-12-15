@@ -192,13 +192,16 @@ function Leaderboard({ connected }: { connected: boolean }) {
       <Panel>
         {!v && <Skeleton className="m-4 h-64" />}
         {v?.players.map((p) => (
-          <div key={p.rank} className="grid grid-cols-[48px_36px_minmax(0,1fr)_120px_76px_64px] items-center gap-3 border-b border-line px-5 py-2 last:border-b-0">
-            <span className="num font-display text-md font-bold text-muted">#{p.rank}</span>
+          <div key={p.rank} className="grid grid-cols-[48px_36px_minmax(0,1fr)_120px_76px_64px] items-center gap-3 border-b border-line px-5 py-2 last:border-b-0 m:grid-cols-[44px_32px_minmax(0,1fr)_auto] m:gap-2.5 m:px-3.5">
+            <span className="num font-display text-md font-bold text-muted m:text-[14px]">#{p.rank}</span>
             {p.cardIcon ? <Img src={p.cardIcon} alt="" className="h-8 w-8 rounded-sm" /> : <div className="h-8 w-8 rounded-sm bg-white/5" />}
-            {p.anonymized ? <span className="truncate text-sm italic text-faint">{p.name}</span> : <PlayerName name={p.name} tag={p.tag} className="truncate text-sm" />}
-            {p.rankInfo ? <RankBadge rank={p.rankInfo} /> : <span className="text-xs text-muted">Tier {p.tier}</span>}
-            <span className="num text-right text-sm">{p.rr} RR</span>
-            <span className="num text-right text-sm text-muted">{p.wins} W</span>
+            <div className="min-w-0">
+              {p.anonymized ? <span className="block truncate text-sm italic text-faint">{p.name}</span> : <PlayerName name={p.name} tag={p.tag} className="block truncate text-sm" />}
+              <span className="hidden truncate text-xs text-muted m:block">{p.wins} wins</span>
+            </div>
+            <span className="m:hidden">{p.rankInfo ? <RankBadge rank={p.rankInfo} /> : <span className="text-xs text-muted">Tier {p.tier}</span>}</span>
+            <span className="num text-right text-sm m:font-semibold">{p.rr} RR</span>
+            <span className="num text-right text-sm text-muted m:hidden">{p.wins} W</span>
           </div>
         ))}
       </Panel>

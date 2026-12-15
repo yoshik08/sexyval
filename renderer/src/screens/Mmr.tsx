@@ -1,3 +1,4 @@
+import { onPhone } from '../lib/platform';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MmrTeamView, MmrView } from '../../../shared/features';
 import { climbSentence, tierName, type Confidence } from '../../../shared/mmr';
@@ -355,12 +356,16 @@ function PerformanceNote({ p }: { p: NonNullable<MmrView['estimate']['performanc
 }
 
 /** The 1.3 screen: unchanged. */
-function SoloBody({ view, loading }: { view: MmrView; loading: boolean }) {
+/** Phone: which part of the page shows (the desktop shows them all, one under the other). */
+type Part = 'all' | 'overview' | 'squad' | 'matches';
+
+function SoloBody({ view, loading, part = 'all' }: { view: MmrView; loading: boolean; part?: Part }) {
   const e = view.estimate;
+  const show = (p: Part) => part === 'all' || part === p;
   return (
     <div data-mmr className={cx('flex flex-col gap-5 transition-opacity duration-180', loading && 'opacity-60')}>
-      <Headline v={view} />
-      {e.usable > 0 && (
+      {show('overview') && <Headline v={view} />}
+      {show('overview') && e.usable > 0 && (
         <>
           <Signals v={view} />
           <Panel className="p-5">
@@ -370,7 +375,7 @@ function SoloBody({ view, loading }: { view: MmrView; loading: boolean }) {
           <Forecast v={view} />
         </>
       )}
-      {view.matches.length > 0 && <MatchTable v={view} />}
+      {show('matches') && view.matches.length > 0 && <MatchTable v={view} />}
       <p className="text-xs text-faint">Estimate from {view.isMe ? 'your' : 'their'} RR changes and lobby ranks. Riot doesn’t show real MMR.</p>
     </div>
   );
@@ -379,7 +384,8 @@ function SoloBody({ view, loading }: { view: MmrView; loading: boolean }) {
 const stackedGames = (t?: TeamSummary) => (t ? t.stacks.filter((s) => typeof s.stack === 'number' && s.stack >= 2).reduce((a, s) => a + s.games, 0) : 0);
 const teamFooter = (me: boolean) => `Estimate from ${me ? 'your' : 'their'} RR, lobby ranks and who ${me ? 'you' : 'they'} queued with. Riot doesn’t show real MMR. Teammate impact over 25 matches is a rough signal, not a verdict.`;
 
-function TeamBody({ tv, loading }: { tv: MmrTeamView; loading: boolean }) {
+function TeamBody({ tv, loading, part = 'all' }: { tv: MmrTeamView; loading: boolean; part?: Part }) {
+  const show = (p: Part) => part === 'all' || part === p;
   const view = tv.team;
   const e = view.estimate;
   const t = e.team!;
@@ -411,7 +417,7 @@ function TeamBody({ tv, loading }: { tv: MmrTeamView; loading: boolean }) {
               : 'Play a few more competitive matches this act to get a team estimate.'}
           </p>
         </Panel>
-        <SquadList rows={tv.squad} randoms={t.randoms} settled={tv.lookups.done >= tv.lookups.total} youTier={e.myTier} />
+        {show('squad') && <SquadList rows={tv.squad} randoms={t.randoms} settled={tv.lookups.done >= tv.lookups.total} youTier={e.myTier} />}
         <p className="text-xs text-faint">{teamFooter(view.isMe)}</p>
       </div>
     );
@@ -421,6 +427,7 @@ function TeamBody({ tv, loading }: { tv: MmrTeamView; loading: boolean }) {
   const lobbyGap = solo != null && stacked != null && Math.abs(solo - stacked) >= 0.5;
   return (
     <div data-mmr data-mmr-team className={fade}>
+      {show('overview') && (
       <Headline v={view} badge={`Team-adjusted: lobbies corrected for who ${me ? 'you' : 'they'} queued with`}>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
           <span className="num" title={`How much each signal counts in the estimate: the RR split against ${me ? 'your' : 'their'} rank, and the team-adjusted lobby signal (inverse-variance weights, scaled in by how many games were stacked).`}>
@@ -442,14 +449,19 @@ function TeamBody({ tv, loading }: { tv: MmrTeamView; loading: boolean }) {
           </p>
         )}
       </Headline>
-      <StackTiles team={t} livePenalty={tv.livePenalty} />
-      <SquadList rows={tv.squad} randoms={t.randoms} settled={tv.lookups.done >= tv.lookups.total} youTier={e.myTier} />
-      <Panel className="p-5">
-        <div className="mb-1 text-xs text-faint">This act, one point per competitive match; dots show who {me ? 'you' : 'they'} queued with</div>
-        <Graph v={view} team />
-      </Panel>
-      <Forecast v={view} />
-      {view.matches.length > 0 && <TeamMatchTable v={view} />}
+      )}
+      {show('overview') && <StackTiles team={t} livePenalty={tv.livePenalty} />}
+      {show('squad') && <SquadList rows={tv.squad} randoms={t.randoms} settled={tv.lookups.done >= tv.lookups.total} youTier={e.myTier} />}
+      {show('overview') && (
+        <>
+          <Panel className="p-5">
+            <div className="mb-1 text-xs text-faint">This act, one point per competitive match; dots show who {me ? 'you' : 'they'} queued with</div>
+            <Graph v={view} team />
+          </Panel>
+          <Forecast v={view} />
+        </>
+      )}
+      {show('matches') && view.matches.length > 0 && <TeamMatchTable v={view} />}
       <p className="text-xs text-faint">{teamFooter(view.isMe)}</p>
     </div>
   );
@@ -462,6 +474,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   const [shown, setShown] = useState<MmrTeamView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [part, setPart] = useState<'overview' | 'squad' | 'matches' | 'insights'>('overview');
   const target = useRef<string | null>(null);
 
   const load = async (q: string, force = false) => {
@@ -555,9 +568,34 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
           <Skeleton className="h-[280px] rounded-[20px]" />
         </div>
       )}
-      {tv && mode === 'team' && tv.team.estimate.team && <TeamBody tv={tv} loading={loading} />}
-      {soloView && (mode === 'solo' || !tv) && <SoloBody view={soloView} loading={loading} />}
-      {soloView?.isMe && <HistoryInsights />}
+      {onPhone && tv && (
+        <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
+          {(
+            [
+              ['overview', 'Overview'],
+              ...(mode === 'team' ? [['squad', 'Squad'] as const] : []),
+              ['matches', `Matches · ${(mode === 'team' ? tv.team : tv.solo).matches.length}`],
+              ...(soloView?.isMe ? [['insights', 'Insights'] as const] : []),
+            ] as [typeof part, string][]
+          ).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={part === k} onClick={() => setPart(k)} className={cx('press h-9 shrink-0 rounded-full px-4 text-[14px] font-medium', part === k ? 'bg-white text-black' : 'bg-white/[0.08] text-ink/85')}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+      {(() => {
+        // Desktop: everything, one under the other. Phone: one section at a time.
+        const p: Part = !onPhone ? 'all' : part === 'insights' ? 'matches' : part === 'squad' && mode !== 'team' ? 'overview' : part;
+        const insightsOnly = onPhone && part === 'insights';
+        return (
+          <>
+            {!insightsOnly && tv && mode === 'team' && tv.team.estimate.team && <TeamBody tv={tv} loading={loading} part={p} />}
+            {!insightsOnly && soloView && (mode === 'solo' || !tv) && <SoloBody view={soloView} loading={loading} part={p} />}
+            {soloView?.isMe && (!onPhone || insightsOnly) && <HistoryInsights />}
+          </>
+        );
+      })()}
     </div>
   );
 }

@@ -204,6 +204,12 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       'notify:permission': async () => (await SvNotify.state()).permission,
       'notify:request': async () => (await SvNotify.request()).permission,
       'notify:openSettings': () => SvNotify.openSettings(),
+      // The phone's Share buttons (renderer/src/mobile/share.ts): a picture to Android's share sheet.
+      'share:image': async (o: unknown) => {
+        const x = o as { name?: unknown; base64?: unknown; text?: unknown } | null;
+        if (typeof x?.base64 !== 'string' || x.base64.length > 16_000_000) throw new Error('No picture to share');
+        await SvSystem.share({ name: typeof x.name === 'string' ? x.name : 'sexyval.png', base64: x.base64, text: typeof x.text === 'string' ? x.text.slice(0, 200) : undefined });
+      },
     });
     const core = app;
     widget = new WidgetFeed(
@@ -220,12 +226,31 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         authorizeHeaders: BROWSER_HEADERS,
         wishlist: async () => ((await core.rpc['wishlist:get']()) as string[]) ?? [],
         notifications: () => getSettings().notifications,
+        backgroundStore: () => getSettings().backgroundStore,
         skinIndex: () => core.assets.skinIndex(),
       },
       log,
     );
     widget.shop(core.channels['shop:get']() as ShopView);
     widget.sync();
+    // Stores fetched in the background while the app was closed go into the store history (oldest first), now and
+    // every time the app comes back to the foreground.
+    const takeCaptures = async () => {
+      try {
+        const list = JSON.parse((await SvWidget.takeCaptures()).json) as { puuid?: string; label?: string; at?: number; storefront?: unknown }[];
+        let n = 0;
+        for (const c of list) {
+          if (!c?.puuid || typeof c.at !== 'number' || !c.storefront || typeof c.storefront !== 'object') continue;
+          core.storeSync.ingestCaptured(c.storefront, { id: c.puuid, label: c.label || 'Riot account' }, c.at);
+          n++;
+        }
+        if (n) log.info(`store history: ${n} background capture(s) added`);
+      } catch (e) {
+        log.warn('store history: background captures not read', e);
+      }
+    };
+    void takeCaptures();
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void takeCaptures());
     // Debug builds only: the core and its HTTP client on window for poking real endpoints over CDP.
     if (o.debugBuild) Object.assign(globalThis, { __svApp: app, __svHttp: httpRequest });
     return app;

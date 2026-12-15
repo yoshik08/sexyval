@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What SvSystemPlugin.share may hand to another app: the store pictures it just drew, nothing else. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

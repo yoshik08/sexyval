@@ -4,6 +4,8 @@ import { chromaOwned, isSkinOwned, levelOwned, tierRank } from '../../../shared/
 import { EFFECT_STILL, gunArt, isTopLevel, levelIndex, moveToLevel } from '../../../shared/loadoutArt';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { cx } from '../lib/format';
+import { onPhone } from '../lib/platform';
+import { onBack } from '../shell/back';
 import { img } from '../lib/media';
 import { ArrowClockwise, Check, FloppyDisk, Play, Trash, X } from '../lib/icons';
 import { ownedSets, setLoadoutDirty, useCatalog, useOwned } from '../lib/store';
@@ -95,6 +97,8 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
   };
   const closeRef = useRef(closePanel);
   closeRef.current = closePanel;
+  // Phone: the weapon editor is a bottom sheet, and system Back closes it.
+  useEffect(() => (weaponId && onPhone ? onBack(() => (closeRef.current(), true)) : undefined), [weaponId]);
   useEffect(() => {
     if (!weaponId) return;
     // Capture phase: runs before the sheet, palette and dropdown handlers, while they are still in the DOM.
@@ -261,11 +265,11 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
 
       {draft && (
         <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] items-start gap-6 xl:gap-9 m:grid-cols-1">
-          <div className="flex flex-col gap-10">
+          <div className="flex flex-col gap-10 m:gap-6">
             {byGroup.map((g) => (
               <section key={g.label}>
-                <h2 className="t-head mb-3.5 text-md text-muted">{g.label}</h2>
-                <div className="grid grid-cols-3 gap-3 xl:gap-4 m:grid-cols-2">
+                <h2 className="t-head mb-3.5 text-md text-muted m:mb-2">{g.label}</h2>
+                <div className="grid grid-cols-3 gap-3 xl:gap-4 m:gap-2">
                   {g.weapons.map((w) => {
                     const gn = gunOf(w.id);
                     const s = gn ? skinById.get(gn.skinId) : undefined;
@@ -278,18 +282,18 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                         data-weapon={w.id}
                         onClick={() => setWeaponId(w.id)}
                         aria-pressed={on}
-                        className={cx('press group relative flex h-[168px] flex-col overflow-hidden rounded-[22px] bg-surface text-left ring-inset transition-shadow duration-[240ms] ease-out', on ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.06] hover:ring-white/[0.18]')}
+                        className={cx('press group relative flex h-[168px] flex-col overflow-hidden rounded-[22px] bg-surface text-left ring-inset transition-shadow duration-[240ms] ease-out m:h-[112px] m:rounded-[18px]', on ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.06] hover:ring-white/[0.18]')}
                       >
                         <div className="absolute inset-0" style={{ background: color ? `radial-gradient(ellipse 80% 60% at 50% 62%, ${tint(color, 0.24)}, transparent 72%)` : undefined }} />
-                        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pt-3">
+                        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pt-3 m:px-2.5 m:pt-2">
                           <Img src={img(art(w, gn))} alts={artAlts(w, gn)} alt={s?.name ?? w.name} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover:scale-[1.05]" />
                         </div>
-                        <div className="relative px-4 pb-3">
-                          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                        <div className="relative px-4 pb-3 m:px-2.5 m:pb-2">
+                          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink m:text-[12px]">
                             <span className="truncate">{w.name}</span>
                             {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" title="Edited" />}
                           </div>
-                          <div className="truncate text-xs text-muted">{s?.name ?? 'Standard'}</div>
+                          <div className="truncate text-xs text-muted m:text-[11px]">{s?.name ?? 'Standard'}</div>
                         </div>
                       </button>
                     );
@@ -300,8 +304,8 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
 
             <section>
               <h2 className="t-head mb-3.5 text-md text-muted">Player</h2>
-              <Panel className="p-6">
-                <div className="grid grid-cols-[clamp(150px,16vw,260px)_minmax(0,1fr)] gap-5 xl:gap-6">
+              <Panel className="p-6 m:p-4">
+                <div className="grid grid-cols-[clamp(150px,16vw,260px)_minmax(0,1fr)] gap-5 xl:gap-6 m:grid-cols-[104px_minmax(0,1fr)] m:gap-4">
                   <div className="overflow-hidden rounded-2xl bg-white/[0.04]">
                     <Img src={img(catalog.cards.find((c) => c.id === draft.cardId)?.large ?? catalog.cards.find((c) => c.id === draft.cardId)?.icon)} alt="Player card" className="aspect-[268/640] w-full object-cover" />
                   </div>
@@ -356,8 +360,9 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
             </section>
           </div>
 
-          <aside className="sticky top-4 flex flex-col gap-5">
-            <Panel className="overflow-hidden">
+          <aside className="sticky top-4 flex flex-col gap-5 m:static">
+            {onPhone && weapon && gun && <div aria-hidden className="scrim-in fixed inset-0 z-[54] bg-black/70" onClick={closePanel} />}
+            <Panel className={cx('overflow-hidden', onPhone && (!weapon || !gun ? 'hidden' : 'sheet-in fixed inset-x-0 bottom-0 z-[55] max-h-[82vh] overflow-y-auto overscroll-contain rounded-b-none rounded-t-[28px] bg-[#0a0a0b] pb-[calc(var(--sab)+88px)]'))}>
               {!weapon || !gun ? (
                 <div className="px-8 py-16 text-center">
                   <p className="t-head text-md text-ink">Choose a weapon</p>
@@ -475,7 +480,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
 
             <Panel className="p-5">
               <h3 className="t-head text-md">Presets</h3>
-              <p className="mt-0.5 text-xs text-faint">Saved on this PC only.</p>
+              <p className="mt-0.5 text-xs text-faint">{onPhone ? 'Saved on this phone only.' : 'Saved on this PC only.'}</p>
               <form
                 className="mt-3 flex gap-2"
                 onSubmit={async (e) => {
@@ -520,7 +525,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
       )}
 
       {/* floating apply bar: exists only while there is something to apply or to say */}
-      <div className={cx('pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center transition-[opacity,transform] duration-[360ms] ease-out', changes || msg ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0')} style={{ paddingLeft: 'var(--sidebar-w)' }}>
+      <div className={cx('pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center m:bottom-[calc(var(--nav-h)+var(--sab)+12px)] m:z-[60] m:px-4 transition-[opacity,transform] duration-[360ms] ease-out', changes || msg ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0')} style={{ paddingLeft: 'var(--sidebar-w)' }}>
         <div className={cx('material-thick pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-5 pr-2 shadow-[0_18px_50px_-8px_rgba(0,0,0,0.9)] ring-1 ring-white/10', !changes && !msg && 'pointer-events-none')}>
           {/* A message and the change controls can show together, so a note never hides Apply. */}
           {msg && (

@@ -31,6 +31,7 @@ function plugin() {
     setSkins: async (o) => void calls.push({ method: 'setSkins', json: JSON.parse(o.json) }),
     configure: async (o) => void calls.push({ method: 'configure', json: JSON.parse(o.json) }),
     clear: async () => void calls.push({ method: 'clear' }),
+    takeCaptures: async () => ({ json: '[]' }),
   };
   return { p, calls };
 }
@@ -47,6 +48,7 @@ function sources(o: Partial<WidgetSources> = {}): WidgetSources {
     authorizeHeaders: BROWSER_HEADERS,
     wishlist: async () => ['skin-1'],
     notifications: () => true,
+    backgroundStore: () => true,
     skinIndex: () => [{ skinId: 'skin-1', name: 'Reaver Vandal', color: '#d1548d', images: ['https://media.valorant-api.com/x.png'], levels: ['level-1', 'level-1b'] }],
     ...o,
   };
@@ -96,6 +98,7 @@ describe('WidgetFeed', () => {
       riotHeaders: staticRiotHeaders(riotHeaders({ accessToken: 'x', entitlement: 'y' }, 'release-13.11-shipping-7-1234')),
       wishlist: ['skin-1'],
       notifications: true,
+      history: true,
     });
     expect(JSON.stringify(calls)).not.toMatch(/SECRET|Authorization|Entitlements-JWT/);
     expect(Object.keys(cfg.riotHeaders).sort()).toEqual(['User-Agent', 'X-Riot-ClientPlatform', 'X-Riot-ClientVersion']);

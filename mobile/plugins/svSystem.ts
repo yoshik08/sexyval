@@ -4,6 +4,8 @@ import { registerPlugin } from '@capacitor/core';
 export interface SvSystemPlugin {
   /** https links only, in the user's browser. */
   open(o: { url: string }): Promise<void>;
+  /** A PNG to Android's share sheet (the store card). */
+  share(o: { name: string; base64: string; text?: string }): Promise<void>;
   /** The system's "save to" picker; `saved: false` when cancelled. */
   saveFile(o: { name: string; mime: string; base64: string }): Promise<{ saved: boolean; name?: string }>;
   /** The system file picker, or the photo picker with `image`. Rejects with code 'too_large' past `maxBytes`. */

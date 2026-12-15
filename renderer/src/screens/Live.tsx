@@ -100,8 +100,8 @@ function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
   return (
     <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
       <div className="mb-8 flex items-end justify-between gap-8 m:mb-5 m:flex-col m:items-start m:gap-1.5">
-        <h1 className="t-title text-page">
-          {me?.name ? <PlayerName name={me.name} tag={me.tag} tagClassName="ml-2 text-faint" /> : <Skeleton className="h-9 w-48" />}
+        <h1 className="t-title text-page m:text-[26px]">
+          {onPhone ? 'Live' : me?.name ? <PlayerName name={me.name} tag={me.tag} tagClassName="ml-2 text-faint" /> : <Skeleton className="h-9 w-48" />}
         </h1>
         <p className="max-w-xs text-right text-sm text-muted m:max-w-none m:text-left">{closed ? 'Valorant isn’t open on your PC. Queue up and agent select and the live match show up here on their own.' : state.phase === 'queue' ? 'Searching for a match.' : 'You are in the menus. Agent select and live matches show up here on their own.'}</p>
       </div>
@@ -153,7 +153,7 @@ function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
         <Panel className="p-6">
           <h2 className="t-head text-md">Starting side</h2>
           <p className="text-pretty mt-2 text-sm text-muted">
-            <span className="text-ink">Red attacks first, Blue defends first.</span> Agent select shows your side, and the overlay can show it over the game.
+            <span className="text-ink">Red attacks first, Blue defends first.</span> {onPhone ? 'Agent select shows your side here, with every visible player’s rank.' : 'Agent select shows your side, and the overlay can show it over the game.'}
           </p>
           <p className="mt-3 text-xs text-faint">Checked on competitive matches; other spike queues are assumed to match.</p>
         </Panel>
@@ -274,12 +274,22 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
       </div>
 
       <div className="px-6 xl:px-10 pb-10 pt-7 m:px-4 m:pt-5">
-        <SectionTitle right={onPhone ? undefined : <DensityToggle />}>Your team</SectionTitle>
-        <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4 m:grid-cols-2">
-          {v.allies.map((p) => (
-            <AllyCard key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} />
-          ))}
-        </div>
+        {onPhone ? (
+          // Phone: the in-game rows (agent, name, ranks, SV Score, last five, tap for more), so the whole team fits
+          // one screen with the side and the timer above it.
+          <div ref={grid}>
+            <TeamColumn title={`Your team · ${v.allies.filter((p) => p.selectionState === 'locked').length}/${v.allies.length} locked`} rows={v.allies} tone="ally" density="compact" />
+          </div>
+        ) : (
+          <>
+            <SectionTitle right={<DensityToggle />}>Your team</SectionTitle>
+            <div ref={grid} className="grid grid-cols-5 items-start gap-3 xl:gap-4 m:grid-cols-2">
+              {v.allies.map((p) => (
+                <AllyCard key={p.puuid} p={p} open={!isHidden(p) && x.isOpen(p.puuid)} x={x} />
+              ))}
+            </div>
+          </>
+        )}
 
         <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5">
           <div>
@@ -368,7 +378,7 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
     <div data-row {...rowHandlers(p.puuid, open, x, !hidden)} className={cx('relative mx-1.5 rounded-2xl px-2.5 py-2.5 outline-none', p.isMe && 'bg-white/[0.05]', open && !p.isMe && 'bg-white/[0.03]')}>
       <PartyBar p={p} />
       <div className="flex items-center gap-3">
-        <Img src={p.agent?.icon} alt={p.agent?.name ?? ''} className="h-11 w-11 shrink-0 rounded-xl bg-white/5" fallback={<div className="h-11 w-11 shrink-0 rounded-xl bg-white/5" />} />
+        <Img src={p.agent?.icon} alt={p.agent?.name ?? ''} className={cx('h-11 w-11 shrink-0 rounded-xl bg-white/5 transition-opacity duration-320', p.selectionState && p.selectionState !== 'locked' && 'opacity-50')} fallback={<div className="h-11 w-11 shrink-0 rounded-xl bg-white/5" />} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium">
@@ -382,6 +392,8 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
           </div>
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-xs text-muted">
+              {/* Agent select: whether they've locked in yet. */}
+              {p.selectionState === 'locked' ? <span className="font-semibold text-def">Locked · </span> : p.selectionState ? <span className="text-faint">{p.selectionState === 'selected' ? 'Picking · ' : 'Choosing · '}</span> : null}
               {p.agent?.name ?? '—'}
               {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
             </span>

@@ -52,6 +52,18 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Pictures for the share sheet (SvSystemPlugin.share): only the cache's share/ folder, read access granted per
+             share, never exported. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <!-- The home-screen Store widget (StoreWidget.kt). Exported because the launcher sends it its updates; its own
              refresh action only queues StoreWorker, which refreshes at most once a minute. -->
         <receiver
