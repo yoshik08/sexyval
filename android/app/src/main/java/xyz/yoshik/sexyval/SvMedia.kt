@@ -16,6 +16,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 /**
  * The /_sv/img/<base64url> and /_sv/video/<base64url> paths: Android's side of desktop's svasset:// and svvideo://
@@ -116,9 +117,9 @@ class SvMedia(cacheRoot: File) {
         // Serialize probes for the same URL without holding the cache lock across network I/O.
         synchronized(probes[url.hashCode() and 15]) {
             synchronized(prefixes) { prefixes[url]?.let { return it } }
-            if (policy == "warm") {
-                if (!downloads.tryAcquire()) return null
-            } else downloads.acquireUninterruptibly()
+            // A slot is waited for at most a few seconds: a player that keeps both open must not stall the next video.
+            val held = if (policy == "warm") downloads.tryAcquire() else downloads.tryAcquire(SLOT_WAIT_S, TimeUnit.SECONDS)
+            if (!held && policy == "warm") return null
             try {
                 val c = open(url, "bytes=0-65535")
                 try {
@@ -139,7 +140,7 @@ class SvMedia(cacheRoot: File) {
             } catch (_: IOException) {
                 return null
             } finally {
-                downloads.release()
+                if (held) downloads.release()
             }
         }
     }
@@ -189,10 +190,11 @@ class SvMedia(cacheRoot: File) {
         private var input: InputStream? = null
         private var tmp: File? = null
         private var sink: FileOutputStream? = null
+        private var held = false
 
         private fun connect(): InputStream {
             input?.let { return it }
-            downloads.acquireUninterruptibly()
+            held = downloads.tryAcquire(SLOT_WAIT_S, TimeUnit.SECONDS)
             try {
                 val c = open(url, "bytes=$pos-${limit - 1}")
                 conn = c
@@ -203,7 +205,8 @@ class SvMedia(cacheRoot: File) {
             } catch (e: IOException) {
                 conn?.disconnect()
                 conn = null
-                downloads.release()
+                if (held) downloads.release()
+                held = false
                 throw e
             }
         }
@@ -287,7 +290,12 @@ class SvMedia(cacheRoot: File) {
             val c = conn ?: return
             conn = null
             input = null
-            try { c.disconnect() } finally { downloads.release() }
+            try {
+                c.disconnect()
+            } finally {
+                if (held) downloads.release()
+                held = false
+            }
         }
 
         override fun close() {
@@ -313,6 +321,8 @@ class SvMedia(cacheRoot: File) {
     }
 
     companion object {
+        private const val SLOT_WAIT_S = 6L
+
         internal fun cacheBytes(policy: String?): Long =
             (policy?.toIntOrNull()?.takeIf { it in 256..51200 } ?: 0) * 1024L * 1024L
 

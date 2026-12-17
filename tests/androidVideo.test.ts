@@ -43,13 +43,15 @@ it('warms a bounded range only on a phone with Data saver known to be off', () =
   expect(request).toHaveBeenCalledWith(video(src) + '/warm', { headers: { Range: 'bytes=0-65535' } });
 });
 
-it('defaults only Android to a 1 GiB cache and respects saved choices', async () => {
+it('defaults only Android to a 1 GiB cache, on for phones updated from an older build', async () => {
   const read = async (kind: AppPlatform['kind'], saved = {}) => {
     installPlatform({ kind, files: { dataDir: () => '', readJson: async () => saved, writeJson: async () => {} } } as unknown as AppPlatform);
     return loadSettings(null);
   };
   expect(await read('desktop')).toMatchObject({ cacheVideos: false, videoCacheMaxMb: 2048 });
   expect(await read('android')).toMatchObject({ cacheVideos: true, videoCacheMaxMb: 1024 });
-  const saved = { cacheVideos: false, videoCacheMaxMb: 256 };
-  expect(await read('android', saved)).toMatchObject(saved);
+  // The phone has no cache switch: an old build's saved cacheVideos: false was the default, so 2.3 turns it on and
+  // keeps a size limit that isn't the old default.
+  expect(await read('android', { cacheVideos: false, videoCacheMaxMb: 256 })).toMatchObject({ cacheVideos: true, videoCacheMaxMb: 256 });
+  expect(await read('android', { cacheVideos: false, videoCacheMaxMb: 2048 })).toMatchObject({ cacheVideos: true, videoCacheMaxMb: 1024 });
 });
