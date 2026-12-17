@@ -51,7 +51,12 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const now = useNow(30_000);
   const chip = useRpc<MmrChip>('mmr:chip', [profile?.puuid ?? ''], !!profile?.puuid);
   const request = useRef(0);
-  useLayoutEffect(() => () => { request.current++; }, [myPuuid, target, connected]);
+  // Once signed in, a brief "not connected" (Riot's 429 backoff, a token refresh) must not restart the history load:
+  // each restart threw the slow request away, so on a busy account Matches never finished loading (2.2.1).
+  const wasConnected = useRef(false);
+  if (connected) wasConnected.current = true;
+  const live = connected || wasConnected.current;
+  useLayoutEffect(() => () => { request.current++; }, [myPuuid, target]);
 
   useEffect(() => {
     if (initialQuery) setTarget(initialQuery);
@@ -69,7 +74,8 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     request.current++;
     setLoading(false);
     if (r.ok) {
-      setProfile(r.data);
+      // A late answer (Riot was slow, matchesLoading) may lack the rank the quick header already showed: keep it.
+      setProfile((prev) => (r.data.rank || !prev || prev.puuid !== r.data.puuid ? r.data : { ...r.data, rank: prev.rank, rr: prev.rr, peak: prev.peak, rrHistory: r.data.rrHistory.length ? r.data.rrHistory : prev.rrHistory }));
       setQueue('all');
       if (!r.data.isMe && r.data.name) {
         const label = `${r.data.name}#${r.data.tag}`;
@@ -80,9 +86,9 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     } else setErr(r.error);
   };
   useEffect(() => {
-    if (connected && target) void load(target);
+    if (live && target) void load(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, target, myPuuid]);
+  }, [live, target, myPuuid]);
 
   const lookup = (q: string) => {
     const v = q.trim();
@@ -130,7 +136,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   };
   useSwipeTabs(screen, (isMe ? ['matches', 'analysis', 'rounds', 'lifetime', 'people'] : ['matches', 'analysis', 'rounds', 'lifetime']) as Tab[], tab, setTab);
 
-  if (!connected)
+  if (!live)
     return (
       <div className="px-[var(--gutter)]">
         <Header title="Career" />
@@ -231,7 +237,15 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
                 {rows.map((m, i) => (
                   <MatchItem key={m.matchId} m={m} first={i === 0} onOpen={() => setOpenMatch(m.matchId)} />
                 ))}
-                {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : 'No matches in this queue.'}</p>}
+                {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : profile.matchesLoading ? 'Riot is answering slowly.' : 'No matches in this queue.'}</p>}
+                {profile.matchesLoading && !loading && (
+                  <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
+                    <span>Some matches are still loading.</span>
+                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => target && void load(target)}>
+                      Load the rest
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}

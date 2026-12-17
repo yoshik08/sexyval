@@ -116,7 +116,26 @@ export class ProfileService {
     };
   }
 
-  async profile(query: string, opts: { count?: number; queue?: string } = {}): Promise<ProfileView> {
+  /**
+   * `deadlineMs` (Android): Riot calls still unanswered by then are left out instead of waited for, so a busy rate
+   * limiter can't keep Career on "Loading matches…" forever; `matchesLoading` then says more may come on a retry.
+   * Desktop passes none and waits as before.
+   */
+  async profile(query: string, opts: { count?: number; queue?: string; deadlineMs?: number } = {}): Promise<ProfileView> {
+    const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : null;
+    let late = false;
+    const inTime = <T>(p: Promise<T | null>): Promise<T | null> => {
+      if (deadline == null) return p;
+      return Promise.race([
+        p,
+        new Promise<null>((r) =>
+          setTimeout(() => {
+            late = true;
+            r(null);
+          }, Math.max(0, deadline - Date.now())),
+        ),
+      ]);
+    };
     const generation = this.api.session.generation;
     const puuid = await this.resolve(query);
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
@@ -125,10 +144,10 @@ export class ProfileService {
     const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, hidden: hidden || undefined, rrHistory: [], matches: [], matchesLoading: false };
     const namesReady = hidden ? Promise.resolve() : this.names.waitFor([puuid]);
     const [mmr, comp, hist, loadout] = await Promise.all([
-      this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), null)),
-      this.api.competitiveUpdates(puuid, 20).catch((e) => (log.warn('competitive updates failed', e), null)),
-      this.api.history(puuid, opts.count ?? 15, 0, opts.queue || undefined).catch((e) => (log.warn('history failed', e), null)),
-      puuid === me ? this.api.loadout().catch(() => null) : Promise.resolve(null),
+      inTime(this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), null))),
+      inTime(this.api.competitiveUpdates(puuid, 20).catch((e) => (log.warn('competitive updates failed', e), null))),
+      inTime(this.api.history(puuid, opts.count ?? 15, 0, opts.queue || undefined).catch((e) => (log.warn('history failed', e), null))),
+      puuid === me ? inTime(this.api.loadout().catch(() => null)) : Promise.resolve(null),
     ]);
     const act = this.currentActId();
     const sr = seasonRank(mmr?.json, act);
@@ -143,7 +162,7 @@ export class ProfileService {
       .sort((a, b) => a.t - b.t);
 
     const ids = pickHistoryIds(hist?.json, opts.count ?? 15);
-    const details = await Promise.all(ids.map((id) => this.history.getDetails(id, { needRounds: true }).catch(() => null)));
+    const details = await Promise.all(ids.map((id) => inTime(this.history.getDetails(id, { needRounds: true }).catch(() => null))));
     for (const d of details) {
       if (!d) continue;
       const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
@@ -169,6 +188,10 @@ export class ProfileService {
       view.name = n?.name ?? pl?.gameName;
       view.tag = n?.tag ?? pl?.tagLine;
       this.remember(puuid, view.name, view.tag);
+    }
+    if (late) {
+      view.matchesLoading = true;
+      log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${ids.length || '?'} matches at the deadline`);
     }
     return view;
   }

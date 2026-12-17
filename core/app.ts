@@ -116,6 +116,8 @@ export interface AppShell {
   emitState(s: AppState): void;
   toast(level: Toast['level'], message: string): void;
   notify(title: string, body: string, o?: NotifyOptions): void;
+  /** Android: profile:get returns what Riot answered by then (ProfileService.profile deadlineMs). Desktop: none. */
+  profileDeadlineMs?: number;
   /** Lightweight mode (desktop, while Valorant runs): heavy background work waits. */
   quiet(): boolean;
   deferWhileLite(name: string, fn: () => void): void;
@@ -704,7 +706,7 @@ export async function createApp(shell: AppShell) {
       mmr.ensure(p);
       return mmr.get(p);
     }),
-    'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue }),
+    'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue, deadlineMs: shell.profileDeadlineMs }),
     'profile:match': (id: unknown) => profiles.matchDetail(str(id, 64)),
     // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache, shared with Live).
     'profile:peaks': async (ids: unknown) => {

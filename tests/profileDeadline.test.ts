@@ -1,0 +1,46 @@
+// Android's Career deadline (2.2.1): a profile answers with what Riot sent in time instead of waiting forever on a
+// match whose details never come (a starved rate limiter). Desktop passes no deadline and keeps waiting.
+import { describe, expect, it } from 'vitest';
+import { ProfileService } from '../core/services/profiles';
+import { installPlatform } from '../core/io';
+import { memoryPlatform } from './platform/memory';
+
+installPlatform(memoryPlatform() as never);
+
+const ME = '11111111-2222-3333-4444-555555555555';
+const never = new Promise<never>(() => undefined);
+
+function service() {
+  const api = {
+    session: { generation: 1, isCurrent: () => true, puuid: ME },
+    mmr: async () => ({ json: {} }),
+    competitiveUpdates: async () => ({ json: { Matches: [] } }),
+    history: async () => ({ json: { History: [{ MatchID: 'fast', GameStartTime: 2 }, { MatchID: 'stuck', GameStartTime: 1 }] } }),
+    loadout: async () => null,
+  };
+  const history = {
+    getDetails: (id: string) =>
+      id === 'stuck'
+        ? never
+        : Promise.resolve({ matchId: id, startTime: 2, queueId: 'competitive', mapId: '/Game/Maps/Pitt/Pitt', players: [{ subject: ME, teamId: 'Red', characterId: 'x', stats: { kills: 10, deaths: 5, assists: 3, score: 3000, roundsPlayed: 13 } }], teams: [{ teamId: 'Red', won: true, roundsWon: 13 }], rounds: [] }),
+  };
+  const names = { isMasked: () => false, waitFor: async () => undefined, get: () => ({ name: 'Me', tag: '1' }), entries: () => [] };
+  const assets = { rank: () => undefined, agent: () => undefined, mapName: () => 'Pearl', map: () => undefined };
+  const catalog = { browse: { seasons: [] }, catalog: { cards: [], titles: [] } };
+  return new ProfileService(api as never, assets as never, catalog as never, history as never, names as never);
+}
+
+describe('ProfileService deadline', () => {
+  it('returns at the deadline with the matches that arrived, and says more are coming', async () => {
+    const t0 = Date.now();
+    const view = await service().profile(ME, { count: 15, deadlineMs: 200 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(view.matchesLoading).toBe(true);
+    expect(view.matches.length).toBeLessThanOrEqual(1);
+  });
+
+  it('without a deadline (desktop) it keeps waiting', async () => {
+    const r = await Promise.race([service().profile(ME, { count: 15 }).then(() => 'answered'), new Promise((res) => setTimeout(() => res('still waiting'), 400))]);
+    expect(r).toBe('still waiting');
+  });
+});
