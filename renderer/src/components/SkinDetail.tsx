@@ -230,7 +230,7 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
       >
         <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 60% at 50% 58%, ${tint(color, 0.3)}, ${tint(color, 0.07)} 55%, transparent 78%)` }} />
         <div ref={art} className="absolute inset-0 transition-transform duration-[420ms] ease-out">
-          <Img data-art-dest src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
+          <Img data-art-dest loading={onPhone ? 'eager' : 'lazy'} src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
         </div>
         {videoSrc ? (
           <VideoPlayer key={`${sel.kind}-${sel.index}`} src={videoSrc} alt={skin.name} autoPlay sound={settings?.soundOn ?? true} onSoundChange={(on) => void saveSettings({ soundOn: on })} onEnded={next} className="absolute inset-0" />
