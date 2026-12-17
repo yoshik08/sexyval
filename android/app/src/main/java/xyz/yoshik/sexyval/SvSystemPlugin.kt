@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import android.view.HapticFeedbackConstants
 import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -26,6 +28,36 @@ import java.util.concurrent.Executors
 class SvSystemPlugin : Plugin() {
 
     private val io = Executors.newSingleThreadExecutor()
+
+    /**
+     * Haptics (design spec C7) through the window's own feedback, so Android's "Touch feedback" / haptics setting
+     * decides: no vibration permission, nothing forced. Match found is a double pulse nothing else uses.
+     */
+    @PluginMethod
+    fun haptic(call: PluginCall) {
+        val view = activity?.window?.decorView ?: return call.resolve()
+        val api30 = Build.VERSION.SDK_INT >= 30
+        val kind = call.getString("kind")
+        activity.runOnUiThread {
+            when (kind) {
+                "tick" -> view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.KEYBOARD_PRESS else HapticFeedbackConstants.VIRTUAL_KEY)
+                "confirm" -> view.performHapticFeedback(if (api30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                "reject" -> view.performHapticFeedback(if (api30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+                "match" -> {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    view.postDelayed({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }, 160)
+                }
+            }
+            call.resolve()
+        }
+    }
+
+    /** Whether the web side has a layer for Back to close (MainActivity.setBackEnabled, predictive Back). */
+    @PluginMethod
+    fun setBack(call: PluginCall) {
+        (activity as? MainActivity)?.setBackEnabled(call.getBoolean("enabled", true) == true)
+        call.resolve()
+    }
 
     @PluginMethod
     fun open(call: PluginCall) {

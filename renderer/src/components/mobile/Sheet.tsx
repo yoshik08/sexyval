@@ -7,7 +7,7 @@ export type SheetClose = 'button' | 'back' | 'drag';
 /**
  * Content sheet (docs/android-design.md C5): the desktop sheet fill, top radius 32, full height under the status
  * bar, grabber 36×4 at 8 dp, round close button. Opens with sheet-in (380 ms, drawer curve). Drag the grabber
- * strip down past 25% (or flick) to dismiss: it follows the finger and leaves in 240 ms. Back closes it too.
+ * strip, or the content once it's scrolled to the top, down past 25% (or flick) to dismiss: it follows the finger and leaves in 240 ms. Back closes it too.
  * `onClose` says how, so a caller can skip its own exit animation after a drag.
  */
 export function Sheet({ label, onClose, children }: { label: string; onClose: (how: SheetClose) => void; children: ReactNode }) {
@@ -17,35 +17,55 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
+  // Back closes it; the predictive Back gesture slides and scales it with the finger first (C7), and a cancelled
+  // gesture springs back.
   useEffect(
     () =>
-      onBack(() => {
-        closeRef.current('back');
-        return true;
-      }),
+      onBack(
+        () => {
+          closeRef.current('back');
+          return true;
+        },
+        {
+          progress: (v) => {
+            const p = panel.current;
+            if (!p || drag.current) return;
+            if (v < 0) {
+              p.style.transition = 'transform var(--dur-fast) var(--ease-out)';
+              p.style.transform = '';
+              return;
+            }
+            p.style.transition = 'none';
+            p.style.transform = `translateY(${(v * 15).toFixed(2)}%) scale(${(1 - 0.04 * v).toFixed(4)})`;
+          },
+        },
+      ),
     [],
   );
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
 
-  const down = useCallback((e: React.PointerEvent) => {
+  // One drag, from the grabber (pointer) or from the content when it's scrolled to the top (touch). Down follows the
+  // finger; up rubber-bands a little (C5). Past 25 % or a flick closes it; otherwise it settles back.
+  const begin = useCallback((y: number, id = -1) => {
     if (!panel.current) return;
-    drag.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { id, y0: y, t0: performance.now(), dy: 0 };
     panel.current.style.transition = 'none';
     if (scrim.current) scrim.current.style.transition = 'none';
   }, []);
-  const move = useCallback((e: React.PointerEvent) => {
+  const follow = useCallback((y: number) => {
     const d = drag.current;
     const p = panel.current;
-    if (!d || d.id !== e.pointerId || !p) return;
-    d.dy = Math.max(0, e.clientY - d.y0);
-    p.style.transform = `translateY(${d.dy}px)`;
+    if (!d || !p) return;
+    const raw = y - d.y0;
+    d.dy = Math.max(0, raw);
+    const shown = raw >= 0 ? raw : -Math.min(24, Math.sqrt(-raw) * 2);
+    p.style.transform = `translateY(${shown}px)`;
     if (scrim.current) scrim.current.style.opacity = String(1 - Math.min(1, d.dy / p.offsetHeight));
   }, []);
-  const up = useCallback((e: React.PointerEvent) => {
+  const finish = useCallback(() => {
     const d = drag.current;
     const p = panel.current;
-    if (!d || d.id !== e.pointerId || !p) return;
+    if (!d || !p) return;
     drag.current = null;
     const speed = d.dy / Math.max(1, performance.now() - d.t0); // px per ms
     const ease = 'var(--dur-fast) var(--ease-out)';
@@ -60,6 +80,64 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
       if (scrim.current) scrim.current.style.opacity = '';
     }
   }, []);
+
+  const down = useCallback(
+    (e: React.PointerEvent) => {
+      begin(e.clientY, e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [begin],
+  );
+  const move = useCallback((e: React.PointerEvent) => drag.current?.id === e.pointerId && follow(e.clientY), [follow]);
+  const up = useCallback((e: React.PointerEvent) => drag.current?.id === e.pointerId && finish(), [finish]);
+
+  // Drag from anywhere on the sheet while what's under the finger is scrolled to its top. Native, non-passive touch
+  // listeners: the browser would otherwise take the gesture as a scroll.
+  useEffect(() => {
+    const p = panel.current;
+    if (!p) return;
+    let y0 = 0;
+    let x0 = 0;
+    let atTop = false;
+    const scrolledParent = (t: EventTarget | null): boolean => {
+      for (let el = t as HTMLElement | null; el && el !== p; el = el.parentElement) if (el.scrollTop > 0) return true;
+      return false;
+    };
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || drag.current) return;
+      y0 = e.touches[0].clientY;
+      x0 = e.touches[0].clientX;
+      atTop = !scrolledParent(e.target) && !(e.target as HTMLElement).closest?.('input, textarea, [data-no-sheet-drag]');
+    };
+    const moveT = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY ?? y0;
+      if (!drag.current) {
+        // Mostly downward only: a sideways swipe stays a carousel's.
+        if (!atTop || y - y0 < 8) return;
+        if (Math.abs((e.touches[0]?.clientX ?? x0) - x0) > y - y0) {
+          atTop = false;
+          return;
+        }
+        begin(y0 + 8);
+      }
+      e.preventDefault();
+      follow(y);
+    };
+    const end = () => {
+      atTop = false;
+      if (drag.current?.id === -1) finish();
+    };
+    p.addEventListener('touchstart', start, { passive: true });
+    p.addEventListener('touchmove', moveT, { passive: false });
+    p.addEventListener('touchend', end);
+    p.addEventListener('touchcancel', end);
+    return () => {
+      p.removeEventListener('touchstart', start);
+      p.removeEventListener('touchmove', moveT);
+      p.removeEventListener('touchend', end);
+      p.removeEventListener('touchcancel', end);
+    };
+  }, [begin, follow, finish]);
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>

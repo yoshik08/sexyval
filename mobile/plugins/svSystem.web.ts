@@ -3,6 +3,13 @@ import { WebPlugin } from '@capacitor/core';
 import type { SvSystemPlugin } from './svSystem';
 
 export class SvSystemWeb extends WebPlugin implements SvSystemPlugin {
+  /** No haptics in a desktop browser; the harness can read the last one. */
+  async haptic(o: { kind: string }): Promise<void> {
+    (globalThis as { __svHaptic?: string }).__svHaptic = o.kind;
+  }
+
+  async setBack(): Promise<void> {}
+
   async open(o: { url: string }): Promise<void> {
     window.open(o.url, '_blank', 'noopener');
   }
