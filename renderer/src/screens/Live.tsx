@@ -1,11 +1,13 @@
 import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { AppState, CoreGameView, LiveDensity, PlayerRow, PregameView, QueueView } from '../../../shared/types';
+import type { AppState, CoreGameView, LiveDensity, MatchResult, PlayerRow, PlayerSummary, PregameView, QueueView } from '../../../shared/types';
+import { summarizePlayer, type ProfilePage } from '../../../shared/last5';
+import { queueTag } from '../../../shared/queues';
 import { clock, cx, kd, useNow } from '../lib/format';
 import { ArrowRight, Lock } from '../lib/icons';
 import { lockIn, staggerIn } from '../lib/motion';
 import { saveSettings, useSettings } from '../lib/store';
-import { Btn } from '../components/kit';
+import { Btn, useRpc } from '../components/kit';
 import { Img, Last5Pips, Panel, SectionTitle, Segmented, SideBadge, Skeleton, tint } from '../components/ui';
 import { ExpandPanel, isHidden, Mains, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
 import { CopyLobby, PlayerName } from '../components/PlayerName';
@@ -95,8 +97,53 @@ function Waiting({ message }: { message: string }) {
 
 // ---------------- Idle ----------------
 
+/** One row of the "Last five matches" panel, from the loop's last five (desktop) or a competitive page (phone). */
+interface Last5Line {
+  matchId: string;
+  result: MatchResult;
+  agentIcon?: string;
+  agentName?: string;
+  map?: string;
+  queueTag: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  acs: number;
+  score: string;
+}
+
+/**
+ * Phone (2.3): your last five competitive matches, since that's what moves your rank. One history request for the
+ * competitive queue plus five match details, which are usually on disk already; refreshed when a new match lands in
+ * the loop's last five. Desktop is unchanged: the loop's last five of any queue.
+ */
+function usePhoneLast5(state: AppState): { lines: Last5Line[]; summary?: PlayerSummary; done: boolean } | null {
+  const puuid = state.conn.puuid ?? '';
+  const comp = useRpc<ProfilePage>('profile:more', [puuid, 0, 'competitive', 5], onPhone && !!puuid && state.conn.status === 'connected');
+  const latest = state.me?.last5.matches[0]?.matchId;
+  const seen = useRef(latest);
+  const { reload } = comp;
+  useEffect(() => {
+    if (!onPhone || !latest || seen.current === latest) return;
+    const had = seen.current;
+    seen.current = latest;
+    if (had) void reload();
+  }, [latest, reload]);
+  if (!onPhone) return null;
+  const fromPage = comp.data && comp.data.puuid === puuid ? comp.data.matches.slice(0, 5).map((m): Last5Line => ({ matchId: m.matchId, result: m.result, agentIcon: m.agentIcon, agentName: m.agentName, map: m.mapName, queueTag: m.queueTag, kills: m.kills, deaths: m.deaths, assists: m.assists, acs: m.acs, score: m.score })) : null;
+  // Until the competitive page answers, paint the competitive ones already in the loop's last five.
+  const lines = fromPage ?? (state.me?.last5.matches ?? []).filter((m) => m.queueTag === queueTag('competitive')).map(toLine);
+  return { lines, summary: lines.length ? summarizePlayer(lines) : undefined, done: !!fromPage || !!comp.error };
+}
+
+const toLine = (m: PlayerRow['last5']['matches'][number]): Last5Line => ({ matchId: m.matchId, result: m.result, agentIcon: m.agent?.icon, agentName: m.agent?.name, map: m.map, queueTag: m.queueTag, kills: m.kills, deaths: m.deaths, assists: m.assists, acs: m.acs, score: m.score });
+
 function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
   const me = state.me;
+  const phone = usePhoneLast5(state);
+  const lines = phone ? phone.lines : (me?.last5.matches ?? []).map(toLine);
+  const summary = phone ? phone.summary : me?.last5.summary;
+  const done = phone ? phone.done : me?.last5.status === 'done';
   return (
     <div className="mx-auto max-w-[1180px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
       <div className="mb-8 flex items-end justify-between gap-8 m:mb-5 m:flex-col m:items-start m:gap-1.5">
@@ -110,22 +157,22 @@ function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
         <Panel>
           <div className="flex items-center justify-between px-6 pb-2 pt-5 m:flex-col m:items-start m:gap-1 m:px-4">
             <h2 className="t-head text-md">Last five matches</h2>
-            {me?.last5.summary && (
+            {summary && (
               <span className="num text-sm text-muted">
-                <span className="text-win">{me.last5.summary.wins}W</span> <span className="text-loss">{me.last5.summary.losses}L</span> · K/D <span className="text-ink">{kd(me.last5.summary.kd)}</span> · ACS <span className="text-ink">{me.last5.summary.acs}</span>
+                <span className="text-win">{summary.wins}W</span> <span className="text-loss">{summary.losses}L</span> · K/D <span className="text-ink">{kd(summary.kd)}</span> · ACS <span className="text-ink">{summary.acs}</span>
               </span>
             )}
           </div>
           <div className="px-3 pb-3">
-            {me && me.last5.matches.length
-              ? me.last5.matches.map((m) => (
+            {lines.length
+              ? lines.map((m) => (
                   <div key={m.matchId} className="grid grid-cols-[6px_40px_minmax(0,1fr)_76px_64px_52px] items-center gap-3 xl:gap-3.5 rounded-2xl px-3 py-2.5 hover:bg-white/[0.04] m:grid-cols-[6px_40px_minmax(0,1fr)_auto_auto] m:gap-2.5 m:px-2">
                     <span className={cx('h-8 w-1.5 rounded-full', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
-                    <Img src={m.agent?.icon} alt={m.agent?.name ?? ''} className="h-10 w-10 rounded-xl bg-white/5" />
+                    <Img src={m.agentIcon} alt={m.agentName ?? ''} className="h-10 w-10 rounded-xl bg-white/5" />
                     <div className="min-w-0">
                       <div className="truncate text-md font-semibold">{m.map ?? 'Unknown'}</div>
                       <div className="truncate text-xs text-muted">
-                        {m.agent?.name ?? '—'} · {m.queueTag}
+                        {m.agentName ?? '—'} · {m.queueTag}
                       </div>
                     </div>
                     <div className="num text-right text-sm">
@@ -137,8 +184,8 @@ function Idle({ state, closed }: { state: AppState; closed?: boolean }) {
                 ))
               : Array.from({ length: 5 }, (_, i) => (
                   <div key={i} className="flex items-center gap-3 px-3 py-3">
-                    {me?.last5.status === 'done' ? (
-                      i === 0 ? <span className="text-sm text-muted">No recent matches.</span> : null
+                    {done ? (
+                      i === 0 ? <span className="text-sm text-muted">{phone ? 'No recent competitive matches.' : 'No recent matches.'}</span> : null
                     ) : (
                       <>
                         <Skeleton className="h-10 w-10 rounded-xl" />
