@@ -451,6 +451,31 @@ html.lite .material-thick {
     transform: translateY(4px);
   }
 }
+/* Phone push/pop (docs/android-design.md C7): a pushed screen slides 24 px in from the right and fades in 240 ms;
+   going back, the screen underneath comes forward out of a dim. Transform and opacity only. */
+.push-in {
+  animation: push-in 240ms var(--ease-out);
+}
+@keyframes push-in {
+  from {
+    opacity: 0.001;
+    transform: translateX(24px);
+  }
+}
+.pop-in {
+  animation: pop-in 240ms var(--ease-out);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0.55;
+    transform: translateX(-8px);
+  }
+}
+/* Long lists on the phone: rows off screen skip layout and paint until they scroll near. */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
 /* Sheet open/close: the page stays put, the sheet and scrim fade, the render travels. */
 [data-vt='sheet']::view-transition-old(root) {
   animation: none;

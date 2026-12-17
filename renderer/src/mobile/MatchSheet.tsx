@@ -40,7 +40,7 @@ export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchI
   const won = teams[0]?.won;
 
   return (
-    <Sheet label="Match" onClose={onClose}>
+    <Sheet label="Match" onClose={onClose} half>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--sab)+24px)] pt-12">
         <div className="text-[13px] text-muted">
           {d ? `${d.queueTag} · ${new Date(d.startTime).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${d.lengthMs ? ` · ${Math.round(d.lengthMs / 60000)} min` : ''}` : 'Match'}

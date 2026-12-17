@@ -1,6 +1,8 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../lib/format';
-import { img } from '../lib/media';
+import { claimPlayback, img, releasePlayback, unloadVideo, video } from '../lib/media';
+import { haptic } from '../lib/haptics';
+import { usePreviews } from '../lib/store';
 import { BellRinging, Check } from '../lib/icons';
 import { Img, tint } from '../components/ui';
 
@@ -18,6 +20,74 @@ export interface SkinCardData {
   price: ReactNode;
   /** Over the art, top left: "-31%". */
   badge?: ReactNode;
+  /** The skin's video: long-press plays it muted while held (C5). */
+  preview?: string;
+}
+
+const HOLD_MS = 350;
+
+/**
+ * Long-press preview (design spec C5): hold a tile 350 ms and its video plays muted over the art, with a haptic
+ * tick, until the finger lifts; the tap that follows doesn't open the sheet. Off with Data saver or no video.
+ */
+function useHoldPreview(url: string | undefined) {
+  const enabled = usePreviews() && !!url;
+  const [on, setOn] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+    setOn(false);
+  };
+  useEffect(() => clear, []);
+  const handlers = enabled
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          if (e.pointerType === 'mouse') return;
+          held.current = false;
+          start.current = { x: e.clientX, y: e.clientY };
+          timer.current = setTimeout(() => {
+            held.current = true;
+            haptic('tick');
+            setOn(true);
+          }, HOLD_MS);
+        },
+        // A scroll is not a hold.
+        onPointerMove: (e: React.PointerEvent) => {
+          const s = start.current;
+          if (s && !held.current && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) clear();
+        },
+        onPointerUp: clear,
+        onPointerCancel: clear,
+        onPointerLeave: clear,
+        onContextMenu: (e: React.MouseEvent) => held.current && e.preventDefault(),
+      }
+    : {};
+  /** True once, for the click that ends a hold. */
+  const swallowClick = () => {
+    if (!held.current) return false;
+    held.current = false;
+    return true;
+  };
+  return { on: enabled && on, handlers, swallowClick };
+}
+
+function HoldVideo({ url }: { url: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    claimPlayback(v);
+    void v.play().catch(() => undefined);
+    return () => {
+      releasePlayback(v);
+      unloadVideo(v);
+    };
+  }, [url]);
+  return <video ref={ref} src={video(url, { preview: true })} muted loop playsInline className="absolute inset-0 h-full w-full object-cover" aria-hidden />;
 }
 
 /**
@@ -28,6 +98,7 @@ export interface SkinCardData {
 export const SkinCard = memo(function SkinCard({ s, size = 'lg', onOpen, className }: { s: SkinCardData; size?: 'lg' | 'sm'; onOpen?: (art: HTMLElement | null) => void; className?: string }) {
   const c = s.color ?? '#a1a1a6';
   const lg = size === 'lg';
+  const hold = useHoldPreview(s.preview);
   const body = (
     <>
       <div aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(110% 72% at 50% ${lg ? 36 : 34}%, ${tint(c, 0.42)}, ${tint(c, 0.12)} 50%, transparent 78%)` }} />
@@ -55,6 +126,7 @@ export const SkinCard = memo(function SkinCard({ s, size = 'lg', onOpen, classNa
           </span>
         )}
       </div>
+      {hold.on && s.preview && <HoldVideo url={s.preview} />}
       <div className={cx('absolute inset-x-0 bottom-0', lg ? 'px-3 pb-2.5' : 'px-2 pb-2')}>
         <div className={cx('font-semibold text-ink', lg ? 'truncate text-[14px] leading-[18px]' : 'line-clamp-2 text-[12px] leading-[15px]')}>{s.name}</div>
         {lg ? (
@@ -70,7 +142,13 @@ export const SkinCard = memo(function SkinCard({ s, size = 'lg', onOpen, classNa
   );
   const cls = cx('relative block w-full overflow-hidden bg-[#0b0b0d] text-left ring-1 ring-inset ring-white/[0.08]', lg ? 'aspect-[1/1.12] rounded-[20px]' : 'aspect-[1/1.36] rounded-[16px]', className);
   return onOpen ? (
-    <button type="button" data-skin-card onClick={(e) => onOpen(e.currentTarget.querySelector('[data-art]'))} className={cx('press', cls)}>
+    <button
+      type="button"
+      data-skin-card
+      {...hold.handlers}
+      onClick={(e) => !hold.swallowClick() && onOpen(e.currentTarget.querySelector('[data-art]'))}
+      className={cx('press select-none [-webkit-touch-callout:none]', cls)}
+    >
       {body}
     </button>
   ) : (

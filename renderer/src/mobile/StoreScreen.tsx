@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSkin } from '../../../shared/features';
 import { catalogSkinArt } from '../../../shared/skinArt';
+import { previewVideo } from '../../../shared/collection';
 import { cacheLabel } from '../../../shared/netRoute';
 import type { ShopItem, ShopView } from '../../../shared/types';
 import { api } from '../lib/api';
@@ -13,6 +14,7 @@ import { Img, Skeleton, showToast } from '../components/ui';
 import { ErrorNote } from '../components/kit';
 import { openSkin } from '../components/SkinDetail';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
+import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
 import { SpendingPanel } from '../screens/Spending';
 import { Header, IconBtn, Empty, Tabs, Vp, shortDate } from './kit';
 import { SkinCard, type SkinCardData } from './SkinCard';
@@ -94,6 +96,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
       watched: i.watched,
       price: <Price item={i} sale={sale} small={sale} />,
       badge: sale && i.discountPercent && i.discountPercent < 100 ? <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-bold text-black">-{i.discountPercent}%</span> : undefined,
+      preview: sk ? previewVideo(sk) : undefined,
     };
   };
   const open = (i: ShopItem, source: string) => (art: HTMLElement | null) =>
@@ -141,9 +144,11 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
   if (night) tabs.push(['night', bestDeal ? `Night Market −${bestDeal}%` : 'Night Market']);
   tabs.push(['bundles', bundles.length > 1 ? `Bundles ${bundles.length}` : 'Bundle'], ['history', 'History'], ['spending', 'Spending']);
   const canShare = (shown === 'daily' && hasItems) || (shown === 'night' && !!night);
+  const screen = useRef<HTMLDivElement>(null);
+  useSwipeTabs(screen, tabs.map(([t]) => t), shown, setTab);
 
   return (
-    <div className="px-[var(--gutter)] pb-6">
+    <div ref={screen} className="px-[var(--gutter)] pb-6">
       <Header
         title="Store"
         sub={

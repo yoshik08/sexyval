@@ -12,6 +12,7 @@ import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection } from '../components/lifetime';
 import { FormPanel } from '../components/RoundBreakdown';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
+import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
 import { TrackerButton } from '../components/players';
 import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen } from './kit';
 import { RankCard } from './HomeScreen';
@@ -96,6 +97,8 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const rows = useMemo(() => (queue === 'all' ? matches : matches.filter((m) => m.queueId === queue)), [matches, queue]);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
   const isMe = profile?.isMe ?? true;
+  const screen = useRef<HTMLDivElement>(null);
+  useSwipeTabs(screen, (isMe ? ['matches', 'analysis', 'rounds', 'lifetime', 'people'] : ['matches', 'analysis', 'rounds', 'lifetime']) as Tab[], tab, setTab);
 
   if (!connected)
     return (
@@ -106,7 +109,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     );
 
   return (
-    <div className="px-[var(--gutter)] pb-6">
+    <div ref={screen} className="px-[var(--gutter)] pb-6">
       <Header
         leading={
           !isMe || onBack ? (
@@ -271,7 +274,7 @@ function MatchItem({ m, first, onOpen }: { m: MatchRow; first: boolean; onOpen: 
   const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
   const kd = m.deaths ? (m.kills / m.deaths).toFixed(2) : String(m.kills);
   return (
-    <button type="button" onClick={onOpen} className={cx('press flex w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
+    <button type="button" onClick={onOpen} className={cx('cv-row [contain-intrinsic-size:auto_68px] press flex w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
       <span className={cx('relative h-11 w-11 shrink-0 overflow-hidden rounded-[14px] ring-2 ring-inset', m.result === 'W' ? 'ring-win/80' : m.result === 'L' ? 'ring-loss/80' : 'ring-white/20')}>
         {m.agentIcon ? <Img src={img(m.agentIcon)} alt={m.agentName ?? ''} className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-white/[0.06]" />}
       </span>

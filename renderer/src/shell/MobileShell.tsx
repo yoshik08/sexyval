@@ -23,6 +23,7 @@ import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
+import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { reducedMotion } from '../lib/motion';
 import { ScrollContext } from './scroll';
 
@@ -78,6 +79,8 @@ interface Pushed {
 }
 
 const NO_PLAYERS: never[] = [];
+/** More's screens with pull-to-refresh (design spec C5; Store, Career and Home have their own). */
+const REFRESHABLE = new Set<View>(['collection', 'progress', 'mastery', 'mmr', 'party', 'hub']);
 
 /**
  * The Android shell (docs/android-design.md C3, C10): bottom navigation, one scroll position per tab, More's
@@ -102,6 +105,10 @@ export function MobileShell() {
   const [visited, setVisited] = useState<Tab[]>([START]);
   const tabEls = useRef<Partial<Record<Tab, HTMLDivElement | null>>>({});
   const pushedEl = useRef<HTMLDivElement>(null);
+  const wasPushed = useRef(false);
+  // Pull-to-refresh on the screens opened from More (C5's list): drops their cached answers and loads them again.
+  const [reloadKey, setReloadKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
   const settings = useSettings();
   const playerNav = useStore(playerNavStore);
   const scroller = useRef<HTMLDivElement>(null);
@@ -146,9 +153,17 @@ export function MobileShell() {
   );
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = positions.current[key] ?? 0;
-    // A kept tab coming back gets the same 170 ms screen-in a fresh one gets (pushed screens mount with it).
+    // A kept tab coming back gets the same 170 ms screen-in a fresh one gets; back from a pushed screen it comes
+    // forward out of a dim instead (C7 pop). Pushed screens mount with push-in.
     const el = !pushed ? tabEls.current[tab] : null;
-    if (el && !reducedMotion()) el.animate([{ opacity: 0.001, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    const popped = wasPushed.current && !pushed;
+    wasPushed.current = !!pushed;
+    if (el && !reducedMotion()) {
+      el.animate(
+        popped ? [{ opacity: 0.55, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0.001, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: popped ? 240 : 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -304,12 +319,26 @@ export function MobileShell() {
     <ScrollContext.Provider value={scroller}>
       <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab)+16px)] pl-[var(--sal)] pr-[var(--sar)]">
         {pushed && (
-          <div key={key} ref={pushedEl} className="screen-in min-h-full origin-left">
+          <div key={key} ref={pushedEl} className="push-in min-h-full origin-left">
             {pushed.view === 'profiles' ? (
               <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
             ) : (
               <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
-                <Suspense fallback={null}>{screen(pushed.view, pushed.sub)}</Suspense>
+                {REFRESHABLE.has(pushed.view) && (
+                  <PullToRefresh
+                    busy={reloading}
+                    disabled={!connected}
+                    onRefresh={() => {
+                      clearRpcCache();
+                      setReloading(true);
+                      setReloadKey((k) => k + 1);
+                      setTimeout(() => setReloading(false), 900);
+                    }}
+                  />
+                )}
+                <Suspense fallback={null}>
+                  <div key={reloadKey}>{screen(pushed.view, pushed.sub)}</div>
+                </Suspense>
               </PushedScreen>
             )}
           </div>
