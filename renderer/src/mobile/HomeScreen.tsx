@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { sinceLast, type Glance } from '../../../shared/sinceLast';
 import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../../shared/features';
 import type { AppState, ShopView, View } from '../../../shared/types';
 import { sessionSummary } from '../../../shared/session';
@@ -7,7 +8,7 @@ import { catalogSkinArt } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
 import { img } from '../lib/media';
-import { ArrowClockwise, Broadcast, CaretRight, Fire, Storefront, Target, UsersThree } from '../lib/icons';
+import { ArrowClockwise, Broadcast, CaretRight, Fire, Storefront, Target, UsersThree, X } from '../lib/icons';
 import { useCatalog } from '../lib/store';
 import { useRpc } from '../components/kit';
 import { Img, Skeleton, tint } from '../components/ui';
@@ -42,6 +43,35 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
     return api.onShop(setShop);
   }, []);
   const busy = profile.loading || progress.loading;
+
+  // "Since you last looked": a glance is saved when the app goes to the background; Home compares the next time.
+  const glance: Glance | null = puuid
+    ? {
+        at: now,
+        puuid,
+        storeEndsAt: shop?.puuid === puuid ? shop.dailyEndsAt : undefined,
+        tier: rankProfile?.rank?.tier,
+        rr: rankProfile?.rr,
+        rankName: rankProfile?.rank?.name ? rankName(rankProfile.rank.name) : undefined,
+        missionsDone: progress.data ? [...progress.data.dailies, ...progress.data.weeklies].filter((m) => m.complete).length : undefined,
+      }
+    : null;
+  const latest = useRef(glance);
+  latest.current = glance;
+  const [prev] = useState<Glance | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(GLANCE_KEY) ?? 'null') as Glance | null;
+    } catch {
+      return null;
+    }
+  });
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    const save = () => document.visibilityState === 'hidden' && latest.current && localStorage.setItem(GLANCE_KEY, JSON.stringify(latest.current));
+    document.addEventListener('visibilitychange', save);
+    return () => document.removeEventListener('visibilitychange', save);
+  }, []);
+  const changes = glance && !dismissed ? sinceLast(prev, glance) : [];
   const refresh = () => {
     void profile.reload();
     void header.reload();
@@ -64,6 +94,7 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
       <PullToRefresh onRefresh={refresh} busy={busy} disabled={!connected} />
       <div className="mt-1 flex flex-col gap-3">
         <LiveBanner state={state} now={now} onOpen={() => nav.tab('live')} />
+        {changes.length > 0 && <SinceCard items={changes} onClose={() => setDismissed(true)} />}
         <RankCard p={rankProfile} chip={chip.data} loading={!rankProfile && (header.loading || profile.loading)} now={now} onOpen={() => nav.tab('career')} onMmr={() => nav.push('mmr')} />
         <StoreCard shop={shop} now={now} onOpen={(sub) => nav.tab('store', sub)} />
         <MissionsCard p={progress.data} now={now} onOpen={() => nav.push('progress')} />
@@ -71,6 +102,28 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
         {friends.data && !friends.error && <FriendsCard list={friends.data.friends} onOpen={() => nav.push('hub', 'friends')} />}
       </div>
     </div>
+  );
+}
+
+const GLANCE_KEY = 'sv:glance';
+
+function SinceCard({ items, onClose }: { items: string[]; onClose: () => void }) {
+  return (
+    <Card className="flex items-start gap-3 p-4">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] text-muted">Since you last looked</div>
+        <ul className="mt-1 flex flex-col gap-0.5">
+          {items.map((t) => (
+            <li key={t} className="text-[15px] text-ink">
+              {t}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Dismiss" className="press tap -mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-muted">
+        <X size={13} weight="bold" />
+      </button>
+    </Card>
   );
 }
 

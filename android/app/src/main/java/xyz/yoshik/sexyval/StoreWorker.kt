@@ -60,7 +60,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 val items = daily.offers.take(4).map { o ->
                     index[o.levelId]?.copy(cost = o.cost) ?: WidgetData.Item(o.levelId, null, "New skin", null, o.cost, emptyList())
                 }
-                var store = WidgetData.Store(cfg.puuid, cfg.label, daily.endsAt, now, items, notifiedFor = saved?.notifiedFor, source = "refresh")
+                var store = WidgetData.Store(cfg.puuid, cfg.label, daily.endsAt, now, items, notifiedFor = saved?.notifiedFor, source = "refresh", night = saved?.night)
                 store = notifyWatchlist(ctx, cfg, store)
                 WidgetData.saveStore(ctx, store)
                 Log.i(TAG, "refresh: store updated (${items.size} offers)")
@@ -105,7 +105,15 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
         if (!cfg.notifications || cfg.wishlist.isEmpty() || store.endsAt == null || store.notifiedFor == store.endsAt) return store
         val hits = store.items.filter { it.skinId != null && it.skinId in cfg.wishlist }
         if (hits.isEmpty()) return store
-        Notify.post(ctx, "store", "Wishlist skin in your store", hits.joinToString(", ") { it.name }, "shop", "wishlist")
+        // One skin: its sheet opens, and its art shows on its tier's glow (C8).
+        val first = hits.first()
+        val picture = try {
+            Notify.skinPicture(ctx, first.images.firstOrNull(), first.color)
+        } catch (_: Exception) {
+            null
+        }
+        val nav = if (hits.size == 1 && first.skinId != null) "skin:${first.skinId}" else "shop"
+        Notify.post(ctx, "store", "Wishlist skin in your store", hits.joinToString(", ") { it.name }, nav, "wishlist", Notify.Live(picture = picture))
         return store.copy(notifiedFor = store.endsAt)
     }
 
@@ -198,20 +206,42 @@ class StoreFetcher(private val context: Context, private val cfg: WidgetData.Con
     private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private val sso by lazy { SsoStore(File(context.filesDir, "sso")) }
 
-    fun fetch(): Outcome {
+    /** Fresh tokens from the saved cookies (memory only, rule 4); shared with LiveWatchService. */
+    sealed class Auth {
+        class Ok(val token: String, val entitlement: String) : Auth()
+        object SignInNeeded : Auth()
+        class Failed(val why: String) : Auth()
+    }
+
+    fun auth(): Auth {
         val token = when (val v = reauth()) {
             is WidgetRules.Authorize.Ok -> v.accessToken
-            is WidgetRules.Authorize.Session -> return Outcome.SignInNeeded
-            is WidgetRules.Authorize.Network -> return Outcome.Failed(v.detail)
-            is WidgetRules.Authorize.Refused -> return Outcome.Failed(v.detail)
+            is WidgetRules.Authorize.Session -> return Auth.SignInNeeded
+            is WidgetRules.Authorize.Network -> return Auth.Failed(v.detail)
+            is WidgetRules.Authorize.Refused -> return Auth.Failed(v.detail)
         }
-        val entitlement = try {
+        return try {
             val r = send(cfg.entitlements, "POST", mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json"), "{}")
-            JSONObject(r.body).optString("entitlements_token").takeIf { r.status == 200 && it.isNotEmpty() } ?: return Outcome.Failed("entitlement HTTP ${r.status}")
+            val ent = JSONObject(r.body).optString("entitlements_token").takeIf { r.status == 200 && it.isNotEmpty() } ?: return Auth.Failed("entitlement HTTP ${r.status}")
+            Auth.Ok(token, ent)
         } catch (e: IOException) {
-            return Outcome.Failed("entitlement: ${e.javaClass.simpleName}")
+            Auth.Failed("entitlement: ${e.javaClass.simpleName}")
         } catch (e: Exception) {
-            return Outcome.Failed("entitlement unreadable")
+            Auth.Failed("entitlement unreadable")
+        }
+    }
+
+    /** One Riot request with the same host rules and size limit as the store fetch; (status, body). */
+    fun request(url: String, method: String, headers: Map<String, String>, body: String? = null): Pair<Int, String> {
+        val a = send(url, method, headers, body)
+        return a.status to a.body
+    }
+
+    fun fetch(): Outcome {
+        val (token, entitlement) = when (val a = auth()) {
+            is Auth.Ok -> a.token to a.entitlement
+            is Auth.SignInNeeded -> return Outcome.SignInNeeded
+            is Auth.Failed -> return Outcome.Failed(a.why)
         }
         val headers = cfg.riotHeaders + mapOf("Authorization" to "Bearer $token", "X-Riot-Entitlements-JWT" to entitlement)
         val path = "/store/v3/storefront/${cfg.puuid}"

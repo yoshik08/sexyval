@@ -376,7 +376,7 @@ export function CollectionScreen() {
                 <SkinCard
                   size="sm"
                   className="!aspect-auto h-full"
-                  s={{ id: t.id, name: t.name, art: t.art, artAlts: t.artAlts, color: t.tierColor, tierIcon: tierBy.get(s.tierId ?? '')?.icon, owned: t.owned, price: <PriceTag quote={prices[s.id]} size="sm" /> }}
+                  s={{ id: t.id, name: t.name, art: t.art, artAlts: t.artAlts, color: t.tierColor, tierIcon: tierBy.get(s.tierId ?? '')?.icon, owned: t.owned, price: <PriceTag quote={prices[s.id]} size="sm" />, preview: t.previewVideo }}
                   onOpen={(art) => openSkin(s.id, undefined, art)}
                 />
               ) : (

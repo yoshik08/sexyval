@@ -27,7 +27,7 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
   const Icon = PLATFORM_GROUPS.find((g) => g.key === f.platform)?.Icon ?? Desktop;
   const dot = !f.online ? 'bg-faint' : f.platform === 'mobile' ? 'bg-[#5ab0ff]' : f.state === 'away' ? 'bg-warn' : f.platform === 'valorant' ? 'bg-win' : 'bg-white/60';
   return (
-    <div className={cx('flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0 m:gap-2.5 m:px-4 m:py-3', !f.online && 'opacity-55')}>
+    <div className={cx('flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0 m:gap-2.5 m:px-4 m:py-3 m:[content-visibility:auto] m:[contain-intrinsic-size:auto_60px]', !f.online && 'opacity-55')}>
       <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-muted" title={PLATFORM_GROUPS.find((g) => g.key === f.platform)?.label}>
         <Icon size={16} weight={f.platform === 'valorant' ? 'fill' : 'regular'} />
         <span className={cx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface', dot)} />

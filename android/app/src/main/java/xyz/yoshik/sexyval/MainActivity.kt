@@ -29,6 +29,9 @@ import kotlin.math.roundToInt
 class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android re-created us after killing the process in the background: the web side puts the user back where
+        // they were (SvSystem.launchInfo), instead of starting on Home.
+        restored = savedInstanceState != null
         installSplashScreen()
         // App plugins register before the bridge starts (Capacitor reads them in BridgeActivity.onCreate).
         registerPlugin(RiotNativePlugin::class.java)
@@ -80,6 +83,20 @@ class MainActivity : BridgeActivity() {
         } catch (_: Exception) {
             // A launcher that refuses shortcuts (rate limit, none supported) changes nothing else.
         }
+    }
+
+    companion object {
+        @Volatile var restored = false
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.foreground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.foreground = false
+        super.onStop()
     }
 
     /**

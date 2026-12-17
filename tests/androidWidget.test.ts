@@ -49,6 +49,9 @@ function sources(o: Partial<WidgetSources> = {}): WidgetSources {
     wishlist: async () => ['skin-1'],
     notifications: () => true,
     backgroundStore: () => true,
+    glz: () => 'https://glz-eu-1.eu.a.pvp.net',
+    liveWatch: () => false,
+    mapNames: () => ({ '/Game/Maps/Pitt/Pitt': 'Pearl' }),
     skinIndex: () => [{ skinId: 'skin-1', name: 'Reaver Vandal', color: '#d1548d', images: ['https://media.valorant-api.com/x.png'], levels: ['level-1', 'level-1b'] }],
     ...o,
   };
@@ -99,6 +102,9 @@ describe('WidgetFeed', () => {
       wishlist: ['skin-1'],
       notifications: true,
       history: true,
+      glz: 'https://glz-eu-1.eu.a.pvp.net',
+      liveWatch: false,
+      maps: { '/Game/Maps/Pitt/Pitt': 'Pearl' },
     });
     expect(JSON.stringify(calls)).not.toMatch(/SECRET|Authorization|Entitlements-JWT/);
     expect(Object.keys(cfg.riotHeaders).sort()).toEqual(['User-Agent', 'X-Riot-ClientPlatform', 'X-Riot-ClientVersion']);

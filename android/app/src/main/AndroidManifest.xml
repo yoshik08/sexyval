@@ -78,6 +78,32 @@
                 android:resource="@xml/widget_store_info" />
         </receiver>
 
+        <!-- Live watch (opt-in, Settings › Notifications): while Valorant is open on the PC it checks the party every
+             10 s (every second in queue) so Match found reaches the phone with the app closed, and stops itself once
+             the game has been closed for 15 minutes. specialUse because no other foreground service type covers
+             "watch a game session running on another device"; SexyVal is sideloaded, not on Play. -->
+        <service
+            android:name=".LiveWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches the user's own Valorant session on their PC (party, queue, agent select) to notify the phone when a match is found. Opt-in; stops itself when the game is closed." />
+        </service>
+
+        <!-- The Night Market widget (StoreWidget.kt, night = true): drawn from the app's last copy, no refresh of its own. -->
+        <receiver
+            android:name=".NightWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_night_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_night_info" />
+        </receiver>
+
         <!-- The in-app updater's PackageInstaller answers (SvUpdatePlugin). Only our own PendingIntent reaches it. -->
         <receiver
             android:name=".UpdateInstallReceiver"
@@ -89,6 +115,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The in-app updater installs new versions from SexyVal's GitHub releases; Android asks the user to allow it. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Live watch's foreground service (LiveWatchService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Android 16+: the agent-select / match notice may be shown as a Live Update; the system decides (Notify.kt). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 </manifest>

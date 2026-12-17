@@ -8,7 +8,8 @@ import { clearRpcCache } from '../components/kit';
 import { StoreScreen, type StoreTab } from '../mobile/StoreScreen';
 import { HomeScreen } from '../mobile/HomeScreen';
 import { CareerScreen } from '../mobile/CareerScreen';
-import { MoreScreen } from '../mobile/MoreScreen';
+import { DESTS, MoreScreen } from '../mobile/MoreScreen';
+import { GearSix } from '../lib/icons';
 import { LiveScreen } from '../screens/Live';
 import { CollectionScreen } from '../screens/Collection';
 import { LoadoutScreen } from '../screens/Loadout';
@@ -16,13 +17,15 @@ import { ProgressScreen } from '../screens/Progress';
 import { PartyScreen } from '../screens/Party';
 import { HubScreen } from '../screens/Hub';
 import { SettingsScreen } from '../screens/Settings';
-import { closeSkin, SkinDetail } from '../components/SkinDetail';
+import { closeSkin, openSkin, SkinDetail } from '../components/SkinDetail';
 import { NavBar, type NavItem } from '../components/mobile/NavBar';
+import { NavRail, useSizeClass, type RailItem } from '../components/mobile/NavRail';
 import { AppBar, BarButton } from '../components/mobile/AppBar';
 import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
+import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { reducedMotion } from '../lib/motion';
 import { ScrollContext } from './scroll';
 
@@ -78,6 +81,9 @@ interface Pushed {
 }
 
 const NO_PLAYERS: never[] = [];
+const NAV_KEY = 'sv:nav';
+/** More's screens with pull-to-refresh (design spec C5; Store, Career and Home have their own). */
+const REFRESHABLE = new Set<View>(['collection', 'progress', 'mastery', 'mmr', 'party', 'hub']);
 
 /**
  * The Android shell (docs/android-design.md C3, C10): bottom navigation, one scroll position per tab, More's
@@ -102,11 +108,54 @@ export function MobileShell() {
   const [visited, setVisited] = useState<Tab[]>([START]);
   const tabEls = useRef<Partial<Record<Tab, HTMLDivElement | null>>>({});
   const pushedEl = useRef<HTMLDivElement>(null);
+  const wasPushed = useRef(false);
+  // Pull-to-refresh on the screens opened from More (C5's list): drops their cached answers and loads them again.
+  const [reloadKey, setReloadKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
   const settings = useSettings();
   const playerNav = useStore(playerNavStore);
   const scroller = useRef<HTMLDivElement>(null);
   const positions = useRef<Partial<Record<string, number>>>({});
+  // Process death (2.2 bug hunt): where the user was is saved whenever the app goes to the background, and put back
+  // only when Android re-created the app after killing it (launch:info), never on a launch from the icon.
+  const place = useRef<{ tab: Tab; pushed: Pushed | null; key: string }>({ tab: START, pushed: null, key: START });
+  useEffect(() => {
+    const save = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const p = place.current;
+      if (scroller.current) positions.current[p.key] = scroller.current.scrollTop;
+      try {
+        localStorage.setItem(NAV_KEY, JSON.stringify({ at: Date.now(), tab: p.tab, pushed: p.pushed, positions: positions.current }));
+      } catch {
+        /* storage full: nothing to restore next time */
+      }
+    };
+    document.addEventListener('visibilitychange', save);
+    return () => document.removeEventListener('visibilitychange', save);
+  }, []);
+  useEffect(() => {
+    void api
+      .rpc<{ restored: boolean }>('launch:info')
+      .then((r) => {
+        if (!r?.restored) return;
+        const saved = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null') as { at: number; tab: Tab; pushed: Pushed | null; positions: Record<string, number> } | null;
+        if (!saved || Date.now() - saved.at > 6 * 3600_000) return;
+        positions.current = saved.positions ?? {};
+        if (TABS.some((t) => t.id === saved.tab)) {
+          setVisited((v) => (v.includes(saved.tab) ? v : [...v, saved.tab]));
+          setTab(saved.tab);
+        }
+        if (saved.pushed?.view && saved.pushed.view in TITLE) setPushed(saved.pushed);
+        // The page may still be filling in: put the scroll back once more when it has.
+        setTimeout(() => {
+          const k = saved.pushed?.view ? `push:${saved.pushed.view}` : saved.tab;
+          if (scroller.current && saved.positions?.[k]) scroller.current.scrollTop = saved.positions[k];
+        }, 900);
+      })
+      .catch(() => undefined);
+  }, []);
   const key = pushed ? `push:${pushed.view}` : tab;
+  place.current = { tab, pushed, key };
 
   useEffect(() => {
     preloadScreens();
@@ -146,9 +195,17 @@ export function MobileShell() {
   );
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = positions.current[key] ?? 0;
-    // A kept tab coming back gets the same 170 ms screen-in a fresh one gets (pushed screens mount with it).
+    // A kept tab coming back gets the same 170 ms screen-in a fresh one gets; back from a pushed screen it comes
+    // forward out of a dim instead (C7 pop). Pushed screens mount with push-in.
     const el = !pushed ? tabEls.current[tab] : null;
-    if (el && !reducedMotion()) el.animate([{ opacity: 0.001, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    const popped = wasPushed.current && !pushed;
+    wasPushed.current = !!pushed;
+    if (el && !reducedMotion()) {
+      el.animate(
+        popped ? [{ opacity: 0.55, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0.001, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: popped ? 240 : 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -167,6 +224,13 @@ export function MobileShell() {
   const navTo = useRef<(v: string) => void>(() => undefined);
   navTo.current = (v: string) => {
     const [main, sub] = v.split(':') as [string, string | undefined];
+    // A watchlist notification or a widget skin: that skin's sheet, over the Store.
+    if (main === 'skin' && sub) {
+      setShopTab('daily');
+      go('store');
+      setTimeout(() => openSkin(sub), 60);
+      return;
+    }
     if (main === 'shop' || main === 'store') setShopTab(sub === 'night' || sub === 'bundles' || sub === 'history' || sub === 'spending' ? sub : 'daily');
     const t = TAB_OF[main];
     if (t) go(t);
@@ -208,6 +272,21 @@ export function MobileShell() {
       ),
     [tab, pushed, go],
   );
+
+  // Foldables and tablets (C3, C4): a rail with every destination instead of the bottom bar.
+  const size = useSizeClass();
+  const wide = size !== 'compact';
+  useEffect(() => {
+    document.documentElement.classList.toggle('m-wide', wide);
+    document.documentElement.classList.toggle('m-expanded', size === 'expanded');
+  }, [wide, size]);
+
+  // Data saver keeps lightweight mode on (a low-end phone has it on regardless; mobile/main.tsx).
+  const saver = settings?.dataSaver ?? false;
+  useEffect(() => {
+    const html = document.documentElement;
+    html.classList.toggle('lite', saver || html.dataset.lowEnd === '1');
+  }, [saver]);
 
   // Cached screen data belongs to one account: drop it when the signed-in account changes.
   const puuid = state?.conn.puuid;
@@ -297,12 +376,26 @@ export function MobileShell() {
     <ScrollContext.Provider value={scroller}>
       <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab)+16px)] pl-[var(--sal)] pr-[var(--sar)]">
         {pushed && (
-          <div key={key} ref={pushedEl} className="screen-in min-h-full origin-left">
+          <div key={key} ref={pushedEl} className="push-in min-h-full origin-left">
             {pushed.view === 'profiles' ? (
               <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
             ) : (
               <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
-                <Suspense fallback={null}>{screen(pushed.view, pushed.sub)}</Suspense>
+                {REFRESHABLE.has(pushed.view) && (
+                  <PullToRefresh
+                    busy={reloading}
+                    disabled={!connected}
+                    onRefresh={() => {
+                      clearRpcCache();
+                      setReloading(true);
+                      setReloadKey((k) => k + 1);
+                      setTimeout(() => setReloading(false), 900);
+                    }}
+                  />
+                )}
+                <Suspense fallback={null}>
+                  <div key={reloadKey}>{screen(pushed.view, pushed.sub)}</div>
+                </Suspense>
               </PushedScreen>
             )}
           </div>
@@ -314,7 +407,20 @@ export function MobileShell() {
         ))}
       </div>
       {!pushed && (tab === 'store' || tab === 'home') && state.conn.status === 'error' && <AccountBar state={state} />}
-      <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
+      {wide ? (
+        <NavRail
+          expanded={size === 'expanded'}
+          items={[
+            ...TABS.filter((t) => t.id !== 'more').map(
+              (t): RailItem => ({ key: t.id, label: t.label, Icon: t.Icon, badge: t.id === 'live' && state.phase !== 'idle' ? 'live' : undefined, on: !pushed && tab === t.id, onClick: () => go(t.id) }),
+            ),
+            ...DESTS.map((d): RailItem => ({ key: `${d.view}:${d.sub ?? ''}`, label: d.label, Icon: d.Icon, on: pushed?.view === d.view && (pushed.sub ?? '') === (d.sub ?? ''), onClick: () => push(d.view, d.sub) })),
+            { key: 'settings', label: 'Settings', Icon: GearSix, badge: state.conn.status === 'error' ? 'warn' : undefined, on: pushed?.view === 'settings', onClick: () => push('settings') },
+          ]}
+        />
+      ) : (
+        <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
+      )}
       <NotifyPrompt enabled={settings?.notifications ?? false} />
       <SkinDetail />
       <Toasts className={TOASTS} />

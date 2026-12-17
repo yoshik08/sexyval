@@ -29,6 +29,12 @@ object WidgetData {
         val notifications: Boolean,
         /** Keep fetching each new store in the background for the app's store history, even with no widget placed. */
         val history: Boolean = true,
+        /** glz for the account's region and shard: Live watch's party, agent-select and match probe. */
+        val glz: String = "",
+        /** Settings › Live watch (opt-in). */
+        val liveWatch: Boolean = false,
+        /** Map asset path → display name, so Live watch can say "Pearl" (from valorant-api.com via the app). */
+        val maps: Map<String, String> = emptyMap(),
     )
 
     data class Item(val levelId: String, val skinId: String?, val name: String, val color: String?, val cost: Int, val images: List<String>)
@@ -45,7 +51,11 @@ object WidgetData {
         val notifiedFor: Long? = null,
         /** "app" or "refresh". */
         val source: String = "app",
+        /** The Night Market while it runs (from the app; the background refresh keeps the last one). */
+        val night: Night? = null,
     )
+
+    data class Night(val endsAt: Long?, val items: List<Item>)
 
     private val lock = Any()
 
@@ -98,6 +108,9 @@ object WidgetData {
             wishlist = (0 until (o.optJSONArray("wishlist")?.length() ?: 0)).map { o.getJSONArray("wishlist").optString(it).lowercase() }.toSet(),
             notifications = o.optBoolean("notifications", true),
             history = o.optBoolean("history", true),
+            glz = o.optString("glz"),
+            liveWatch = o.optBoolean("liveWatch", false),
+            maps = map(o.optJSONObject("maps")),
         )
     }
 
@@ -127,6 +140,10 @@ object WidgetData {
             signInNeeded = o.optBoolean("signInNeeded", false),
             notifiedFor = o.optLong("notifiedFor", 0).takeIf { it > 0 },
             source = o.optString("source", "app"),
+            night = o.optJSONObject("night")?.let { n ->
+                val list = n.optJSONArray("items")
+                Night(n.optLong("endsAt", 0).takeIf { it > 0 }, (0 until (list?.length() ?: 0)).mapNotNull { i -> list?.optJSONObject(i)?.let(::parseItem) })
+            },
         )
     }
 
@@ -140,18 +157,20 @@ object WidgetData {
     )
 
     fun saveStore(context: Context, s: Store) {
-        val items = JSONArray()
-        for (i in s.items) {
-            items.put(
-                JSONObject()
-                    .put("levelId", i.levelId)
-                    .put("skinId", i.skinId ?: JSONObject.NULL)
-                    .put("name", i.name)
-                    .put("color", i.color ?: JSONObject.NULL)
-                    .put("cost", i.cost)
-                    .put("images", JSONArray(i.images)),
-            )
+        fun json(list: List<Item>) = JSONArray().apply {
+            for (i in list) {
+                put(
+                    JSONObject()
+                        .put("levelId", i.levelId)
+                        .put("skinId", i.skinId ?: JSONObject.NULL)
+                        .put("name", i.name)
+                        .put("color", i.color ?: JSONObject.NULL)
+                        .put("cost", i.cost)
+                        .put("images", JSONArray(i.images)),
+                )
+            }
         }
+        val items = json(s.items)
         val o = JSONObject()
             .put("puuid", s.puuid)
             .put("label", s.label)
@@ -161,6 +180,7 @@ object WidgetData {
             .put("signInNeeded", s.signInNeeded)
             .put("notifiedFor", s.notifiedFor ?: 0)
             .put("source", s.source)
+        s.night?.let { o.put("night", JSONObject().put("endsAt", it.endsAt ?: 0).put("items", json(it.items))) }
         write(context, "store.json", o.toString())
     }
 

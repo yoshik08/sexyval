@@ -10,7 +10,7 @@ import { useRpc } from '../components/kit';
 import { Img } from '../components/ui';
 import { Header, rankName } from './kit';
 
-interface Dest {
+export interface Dest {
   view: View;
   sub?: string;
   label: string;
@@ -19,7 +19,7 @@ interface Dest {
   hint: string;
 }
 
-const DESTS: Dest[] = [
+export const DESTS: Dest[] = [
   { view: 'collection', label: 'Collection', Icon: SquaresFour, hint: 'Skins, buddies, sprays, cards' },
   { view: 'loadout', label: 'Loadout', Icon: Crosshair, hint: 'Equip skins and your card' },
   { view: 'progress', label: 'Missions', Icon: Target, hint: 'Checkpoints, weeklies, passes' },

@@ -25,6 +25,8 @@ export interface WidgetStore {
   endsAt: number | null;
   fetchedAt: number;
   items: WidgetItem[];
+  /** The Night Market while it runs (the Night Market widget). */
+  night?: { endsAt: number | null; items: WidgetItem[] };
 }
 
 export interface WidgetConfig {
@@ -45,24 +47,31 @@ export interface WidgetConfig {
   notifications: boolean;
   /** Keep the background refresh running for the store history even with no widget (Settings › Store history). */
   history: boolean;
+  /** glz for the account's region and shard (Live watch's probe); '' until the session knows it. */
+  glz: string;
+  liveWatch: boolean;
+  /** Map asset path → name, so a native notice can say "Pearl". */
+  maps: Record<string, string>;
 }
 
 /** The daily four of the active account's store, or null when there is nothing to show yet. */
 export function widgetStore(view: ShopView | null | undefined, label: string): WidgetStore | null {
   if (!view?.puuid || !view.daily?.length) return null;
+  const item = (i: ShopView['daily'][number]): WidgetItem => ({
+    levelId: (i.levelId ?? i.offerId).toLowerCase(),
+    ...(i.skinId ? { skinId: i.skinId } : {}),
+    name: i.name,
+    ...(i.tier?.color ? { color: i.tier.color } : {}),
+    cost: i.cost,
+    images: [i.icon, ...(i.iconAlts ?? [])].filter((u): u is string => !!u),
+  });
   return {
     puuid: view.puuid,
     label,
     endsAt: view.dailyEndsAt ?? null,
     fetchedAt: view.fetchedAt ?? Date.now(),
-    items: view.daily.slice(0, 4).map((i) => ({
-      levelId: (i.levelId ?? i.offerId).toLowerCase(),
-      ...(i.skinId ? { skinId: i.skinId } : {}),
-      name: i.name,
-      ...(i.tier?.color ? { color: i.tier.color } : {}),
-      cost: i.cost,
-      images: [i.icon, ...(i.iconAlts ?? [])].filter((u): u is string => !!u),
-    })),
+    items: view.daily.slice(0, 4).map(item),
+    ...(view.night?.items.length ? { night: { endsAt: view.night.endsAt ?? null, items: view.night.items.slice(0, 6).map(item) } } : {}),
   };
 }
 
@@ -84,6 +93,9 @@ export interface WidgetSources {
   wishlist(): Promise<string[]>;
   notifications(): boolean;
   backgroundStore(): boolean;
+  glz(puuid: string): string;
+  liveWatch(): boolean;
+  mapNames(): Record<string, string>;
   skinIndex(): { skinId: string; name: string; color?: string; images: string[]; levels: string[] }[];
 }
 
@@ -156,6 +168,9 @@ export class WidgetFeed {
       wishlist: await this.src.wishlist().catch(() => []),
       notifications: this.src.notifications(),
       history: this.src.backgroundStore(),
+      glz: this.src.glz(a.puuid),
+      liveWatch: this.src.liveWatch(),
+      maps: this.src.mapNames(),
     };
     const json = JSON.stringify(cfg);
     if (json === this.sent.config) return;

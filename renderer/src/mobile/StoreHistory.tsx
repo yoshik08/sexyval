@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
 import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
 import { catalogSkinArt } from '../../../shared/skinArt';
+import { previewVideo } from '../../../shared/collection';
 import type { CatalogSkin } from '../../../shared/features';
 import { cx, fmtNum } from '../lib/format';
 import { img } from '../lib/media';
@@ -149,6 +150,7 @@ function Days({ days }: { days: ShopDay[] }) {
         </span>
       ),
       badge: night && i.discountPercent ? <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-bold text-black">-{i.discountPercent}%</span> : undefined,
+      preview: s ? previewVideo(s) : undefined,
     };
   };
   const open = (i: ShopDayItem, source: string) => (art: HTMLElement | null) => {
@@ -174,7 +176,7 @@ function Days({ days }: { days: ShopDay[] }) {
             matches.map(({ s, skin }, n) => {
               const t = look.tier(skin);
               return (
-                <div key={s.skinId} className={cx('px-4 py-3', n > 0 && 'border-t border-white/[0.06]')}>
+                <div key={s.skinId} className={cx('cv-row [contain-intrinsic-size:auto_104px] px-4 py-3', n > 0 && 'border-t border-white/[0.06]')}>
                   <div className="flex items-center gap-3">
                     <span className="flex h-11 w-16 shrink-0 items-center justify-center rounded-xl" style={{ background: tint(t?.color, 0.16) }}>
                       <Img src={img(catalogSkinArt(skin)[0])} alts={catalogSkinArt(skin).slice(1).map((u) => img(u))} alt="" className="max-h-8 max-w-[56px] object-contain" />

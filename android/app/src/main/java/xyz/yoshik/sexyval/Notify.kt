@@ -31,6 +31,7 @@ object Notify {
         Channel("account", "Account", "Riot asked an account to sign in again", NotificationManager.IMPORTANCE_DEFAULT),
         Channel("match", "Match found", "Your match was found on the PC", NotificationManager.IMPORTANCE_HIGH),
         Channel("live", "Agent select and match", "What's happening in your current match", NotificationManager.IMPORTANCE_LOW),
+        Channel("watch", "Live watch", "Shown while SexyVal watches for your match on the PC", NotificationManager.IMPORTANCE_MIN),
     )
 
     fun channelKnown(id: String?): Boolean = CHANNELS.any { it.id == id }
@@ -54,7 +55,7 @@ object Notify {
      */
     @SuppressLint("MissingPermission") // allowed() checks POST_NOTIFICATIONS first; a late revoke is caught below
     /** Extras for the match notices (shared/liveNotify.ts): ongoing, a countdown to `countdownTo`, an accent colour. */
-    data class Live(val ongoing: Boolean = false, val countdownTo: Long? = null, val color: Int? = null)
+    data class Live(val ongoing: Boolean = false, val countdownTo: Long? = null, val color: Int? = null, val picture: android.graphics.Bitmap? = null)
 
     fun post(context: Context, channel: String, title: String, body: String, nav: String?, tag: String?, live: Live = Live()): Boolean {
         if (!allowed(context) || !channelKnown(channel)) return false
@@ -76,6 +77,7 @@ object Notify {
             .setContentIntent(tap)
             .setAutoCancel(!live.ongoing)
             .setOnlyAlertOnce(true)
+        live.picture?.let { b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(it).setSummaryText(body.take(200))) }
         if (channel == "match") b.setCategory(NotificationCompat.CATEGORY_EVENT).setPriority(NotificationCompat.PRIORITY_HIGH)
         if (live.ongoing) {
             // Android 16+ may show it as a Live Update (status-bar chip, top of the shade): it asks, the system
@@ -101,6 +103,49 @@ object Notify {
 /** Removes a notification posted with this tag (the match notice once the game is back in the menus). */
 fun Notify.cancel(context: Context, tag: String) {
     NotificationManagerCompat.from(context).cancel(tag, 1)
+}
+
+/**
+ * The watchlist notification's picture (design spec C8): the skin's art on its tier's glow, on black, 2:1. Off the
+ * main thread only (it may download the art; the same cache, hosts and grey-X guard as the widget).
+ */
+fun Notify.skinPicture(context: Context, image: String?, colorHex: String?): android.graphics.Bitmap? {
+    val url = WidgetRules.remoteImage(image) ?: return null
+    val bytes = SvMedia(context.cacheDir).imageBytes(url, true) ?: return null
+    val art = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val w = 1024
+    val h = 512
+    val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(out)
+    c.drawColor(android.graphics.Color.BLACK)
+    val glow = WidgetRules.color(colorHex) ?: 0xFF5A2A4A.toInt()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.RadialGradient(w / 2f, h / 2f, h * 0.9f, android.graphics.Color.argb(120, android.graphics.Color.red(glow), android.graphics.Color.green(glow), android.graphics.Color.blue(glow)), android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
+    }
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+    val scale = minOf(w * 0.78f / art.width, h * 0.7f / art.height)
+    val dw = art.width * scale
+    val dh = art.height * scale
+    c.drawBitmap(art, null, android.graphics.RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+    art.recycle()
+    return out
+}
+
+/** The atk/def accents (tailwind.config.cjs) for the match notice. */
+fun Notify.accent(side: String?): Int? = when (side) {
+    "atk" -> 0xFFFF6B61.toInt()
+    "def" -> 0xFF5AD8C6.toInt()
+    else -> null
+}
+
+/** A service's own ongoing notification, updated in place (no permission check: Android shows it or hides it). */
+@SuppressLint("MissingPermission")
+fun Notify.notifyRaw(context: Context, id: Int, n: android.app.Notification) {
+    try {
+        NotificationManagerCompat.from(context).notify(id, n)
+    } catch (_: SecurityException) {
+        // notifications off: the service keeps running, its line just isn't shown
+    }
 }
 
 /** Pure rules for notifications, free of Android types (JVM unit tests). */

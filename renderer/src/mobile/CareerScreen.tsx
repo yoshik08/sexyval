@@ -5,15 +5,17 @@ import { queueName } from '../../../shared/queues';
 import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
 import { img } from '../lib/media';
-import { ArrowClockwise, CaretLeft, MagnifyingGlass, UsersThree, X } from '../lib/icons';
+import { ArrowClockwise, CaretLeft, MagnifyingGlass, ShareNetwork, UsersThree, X } from '../lib/icons';
 import { act, ErrorNote, useRpc } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection } from '../components/lifetime';
 import { FormPanel } from '../components/RoundBreakdown';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
+import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
 import { TrackerButton } from '../components/players';
-import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen } from './kit';
+import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen, rankName, shortDate } from './kit';
+import { shareStatCard } from './share';
 import { RankCard } from './HomeScreen';
 import { MatchSheet } from './MatchSheet';
 
@@ -96,6 +98,37 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const rows = useMemo(() => (queue === 'all' ? matches : matches.filter((m) => m.queueId === queue)), [matches, queue]);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
   const isMe = profile?.isMe ?? true;
+  const screen = useRef<HTMLDivElement>(null);
+  // Your rank as a picture for the share sheet (your own card only).
+  const shareRank = async (p: ProfileView) => {
+    const ranked = (p.rank?.tier ?? 0) >= 3;
+    const wins = rows.filter((m) => m.result === 'W').length;
+    const deaths = rows.reduce((a, m) => a + m.deaths, 0);
+    const kd = rows.length ? rows.reduce((a, m) => a + m.kills, 0) / Math.max(1, deaths) : null;
+    try {
+      await shareStatCard(
+        {
+          kind: 'Rank',
+          account: `${p.name ?? 'Me'}${p.tag ? `#${p.tag}` : ''}`,
+          date: shortDate(),
+          title: ranked ? rankName(p.rank?.name) : 'Unranked',
+          sub: [ranked ? `${p.rr ?? 0} RR` : null, p.peak && p.peak.tier > (p.rank?.tier ?? 0) ? `peak ${rankName(p.peak.name)}` : null].filter(Boolean).join(' · ') || 'This act',
+          icon: p.rank?.icon ? img(p.rank.icon) : undefined,
+          accent: p.rank?.color,
+          facts: [
+            { k: 'Matches', v: String(rows.length) },
+            { k: 'Win rate', v: rows.length ? `${Math.round((wins / rows.length) * 100)}%` : '—' },
+            { k: 'K/D', v: kd != null ? kd.toFixed(2) : '—' },
+          ],
+          foot: 'Recent matches on this account',
+        },
+        'rank.png',
+      );
+    } catch {
+      /* the share sheet was closed or the picture failed: nothing to undo */
+    }
+  };
+  useSwipeTabs(screen, (isMe ? ['matches', 'analysis', 'rounds', 'lifetime', 'people'] : ['matches', 'analysis', 'rounds', 'lifetime']) as Tab[], tab, setTab);
 
   if (!connected)
     return (
@@ -106,7 +139,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     );
 
   return (
-    <div className="px-[var(--gutter)] pb-6">
+    <div ref={screen} className="px-[var(--gutter)] pb-6">
       <Header
         leading={
           !isMe || onBack ? (
@@ -119,6 +152,11 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
         sub={profile ? `${profile.name ?? (profile.hidden ? 'Hidden' : '')}${profile.tag ? `#${profile.tag}` : ''} · Level ${profile.level ?? '–'}${profile.title ? ` · ${profile.title}` : ''}` : undefined}
         actions={
           <>
+            {isMe && profile?.rank && (
+              <IconBtn label="Share your rank" onClick={() => void shareRank(profile)}>
+                <ShareNetwork size={17} weight="bold" />
+              </IconBtn>
+            )}
             <IconBtn label="Look up a player" onClick={() => setQuery(query == null ? '' : null)}>
               {query == null ? <MagnifyingGlass size={17} weight="bold" /> : <X size={16} weight="bold" />}
             </IconBtn>
@@ -271,7 +309,7 @@ function MatchItem({ m, first, onOpen }: { m: MatchRow; first: boolean; onOpen: 
   const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
   const kd = m.deaths ? (m.kills / m.deaths).toFixed(2) : String(m.kills);
   return (
-    <button type="button" onClick={onOpen} className={cx('press flex w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
+    <button type="button" onClick={onOpen} className={cx('cv-row [contain-intrinsic-size:auto_68px] press flex w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
       <span className={cx('relative h-11 w-11 shrink-0 overflow-hidden rounded-[14px] ring-2 ring-inset', m.result === 'W' ? 'ring-win/80' : m.result === 'L' ? 'ring-loss/80' : 'ring-white/20')}>
         {m.agentIcon ? <Img src={img(m.agentIcon)} alt={m.agentName ?? ''} className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-white/[0.06]" />}
       </span>

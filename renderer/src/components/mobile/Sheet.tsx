@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { sheetStop } from '../../../../shared/sheetDetents';
+import { reducedMotion } from '../../lib/motion';
 import { X } from '../../lib/icons';
+import { cx } from '../../lib/format';
 import { onBack } from '../../shell/back';
 
 export type SheetClose = 'button' | 'back' | 'drag';
@@ -10,10 +13,10 @@ export type SheetClose = 'button' | 'back' | 'drag';
  * strip, or the content once it's scrolled to the top, down past 25% (or flick) to dismiss: it follows the finger and leaves in 240 ms. Back closes it too.
  * `onClose` says how, so a caller can skip its own exit animation after a drag.
  */
-export function Sheet({ label, onClose, children }: { label: string; onClose: (how: SheetClose) => void; children: ReactNode }) {
+export function Sheet({ label, onClose, children, half = false }: { label: string; onClose: (how: SheetClose) => void; children: ReactNode; half?: boolean }) {
   const panel = useRef<HTMLElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; y0: number; t0: number; dy: number } | null>(null);
+  const drag = useRef<{ id: number; y0: number; t0: number; dy: number; lastY: number; lastT: number; v: number } | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -30,13 +33,14 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
           progress: (v) => {
             const p = panel.current;
             if (!p || drag.current) return;
+            const base = at.current;
             if (v < 0) {
               p.style.transition = 'transform var(--dur-fast) var(--ease-out)';
-              p.style.transform = '';
+              p.style.transform = base ? `translateY(${base}px)` : '';
               return;
             }
             p.style.transition = 'none';
-            p.style.transform = `translateY(${(v * 15).toFixed(2)}%) scale(${(1 - 0.04 * v).toFixed(4)})`;
+            p.style.transform = `translateY(calc(${base}px + ${(v * 15).toFixed(2)}%)) scale(${(1 - 0.04 * v).toFixed(4)})`;
           },
         },
       ),
@@ -44,11 +48,13 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
   );
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
 
-  // One drag, from the grabber (pointer) or from the content when it's scrolled to the top (touch). Down follows the
-  // finger; up rubber-bands a little (C5). Past 25 % or a flick closes it; otherwise it settles back.
+  // One drag, from the grabber (pointer) or from the content when it's scrolled to the top (touch). It follows the
+  // finger from where the sheet rests (full, or half for a `half` sheet), rubber-bands past the top (C5), and settles
+  // on the nearest stop the flick carries it to (shared/sheetDetents.ts).
+  const at = useRef(0);
   const begin = useCallback((y: number, id = -1) => {
     if (!panel.current) return;
-    drag.current = { id, y0: y, t0: performance.now(), dy: 0 };
+    drag.current = { id, y0: y, t0: performance.now(), dy: 0, lastY: y, lastT: performance.now(), v: 0 };
     panel.current.style.transition = 'none';
     if (scrim.current) scrim.current.style.transition = 'none';
   }, []);
@@ -56,9 +62,13 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
     const d = drag.current;
     const p = panel.current;
     if (!d || !p) return;
-    const raw = y - d.y0;
-    d.dy = Math.max(0, raw);
-    const shown = raw >= 0 ? raw : -Math.min(24, Math.sqrt(-raw) * 2);
+    const t = performance.now();
+    if (t > d.lastT) d.v = (y - d.lastY) / (t - d.lastT);
+    d.lastY = y;
+    d.lastT = t;
+    const pos = at.current + (y - d.y0);
+    d.dy = Math.max(0, pos);
+    const shown = pos >= 0 ? pos : -Math.min(24, Math.sqrt(-pos) * 2);
     p.style.transform = `translateY(${shown}px)`;
     if (scrim.current) scrim.current.style.opacity = String(1 - Math.min(1, d.dy / p.offsetHeight));
   }, []);
@@ -67,19 +77,35 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
     const p = panel.current;
     if (!d || !p) return;
     drag.current = null;
-    const speed = d.dy / Math.max(1, performance.now() - d.t0); // px per ms
+    const h = p.offsetHeight;
+    const v = half ? d.v : d.dy / Math.max(1, performance.now() - d.t0);
+    const stop = sheetStop({ pos: d.dy, v, height: h, half });
     const ease = 'var(--dur-fast) var(--ease-out)';
     p.style.transition = `transform ${ease}`;
     if (scrim.current) scrim.current.style.transition = `opacity ${ease}`;
-    if (d.dy > p.offsetHeight * 0.25 || (speed > 0.5 && d.dy > 24)) {
+    if (stop === 'close') {
       p.style.transform = 'translateY(100%)';
       if (scrim.current) scrim.current.style.opacity = '0';
       setTimeout(() => closeRef.current('drag'), 240);
-    } else {
-      p.style.transform = '';
-      if (scrim.current) scrim.current.style.opacity = '';
+      return;
     }
-  }, []);
+    at.current = stop === 'half' ? h / 2 : 0;
+    p.style.transform = at.current ? `translateY(${at.current}px)` : '';
+    if (scrim.current) scrim.current.style.opacity = '';
+  }, [half]);
+
+  // A half sheet comes up to half-way (it can be dragged to full).
+  useLayoutEffect(() => {
+    const p = panel.current;
+    if (!half || !p) return;
+    p.style.transform = 'translateY(100%)';
+    const raf = requestAnimationFrame(() => {
+      at.current = p.offsetHeight / 2;
+      p.style.transition = reducedMotion() ? 'none' : 'transform 380ms var(--ease-drawer, var(--ease-out))';
+      p.style.transform = `translateY(${at.current}px)`;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [half]);
 
   const down = useCallback(
     (e: React.PointerEvent) => {
@@ -113,12 +139,14 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
       const y = e.touches[0]?.clientY ?? y0;
       if (!drag.current) {
         // Mostly downward only: a sideways swipe stays a carousel's.
-        if (!atTop || y - y0 < 8) return;
-        if (Math.abs((e.touches[0]?.clientX ?? x0) - x0) > y - y0) {
+        // At half, an upward drag pulls the sheet to full instead of scrolling the content.
+        const up = half && at.current > 0 && y0 - y > 8;
+        if (!atTop || (y - y0 < 8 && !up)) return;
+        if (Math.abs((e.touches[0]?.clientX ?? x0) - x0) > Math.abs(y - y0)) {
           atTop = false;
           return;
         }
-        begin(y0 + 8);
+        begin(up ? y0 - 8 : y0 + 8);
       }
       e.preventDefault();
       follow(y);
@@ -137,7 +165,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
       p.removeEventListener('touchend', end);
       p.removeEventListener('touchcancel', end);
     };
-  }, [begin, follow, finish]);
+  }, [begin, follow, finish, half]);
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>
@@ -145,7 +173,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: (h
       <section
         ref={panel}
         tabIndex={-1}
-        className="sheet-in absolute inset-x-0 bottom-0 top-[calc(var(--sat)+8px)] flex flex-col overflow-hidden rounded-t-[32px] bg-[var(--sheet)] outline-none ring-1 ring-white/10"
+        className={cx(!half && 'sheet-in', 'absolute inset-x-0 bottom-0 top-[calc(var(--sat)+8px)] flex flex-col overflow-hidden rounded-t-[32px] bg-[var(--sheet)] outline-none ring-1 ring-white/10')}
       >
         {children}
         {/* Drag strip over the top of the sheet; the close button sits above it. */}

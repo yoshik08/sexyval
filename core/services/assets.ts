@@ -142,6 +142,13 @@ export class AssetService {
     return { ...a, icon: this.platform.assetUrl(a.icon), portrait: this.platform.assetUrl(a.portrait) };
   }
 
+  /** Map asset path → display name (Android's Live watch names the map natively). */
+  mapNames(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [url, m] of this.maps) out[url] = m.name;
+    return out;
+  }
+
   map(mapUrl: string | null | undefined): MapInfo | undefined {
     if (!mapUrl) return undefined;
     const m = this.maps.get(mapUrl);

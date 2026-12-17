@@ -266,3 +266,104 @@ export async function shareStoreCard(card: ShareCard, fileName: string): Promise
   const blob = await drawStoreCard(card);
   await api.rpc('share:image', { name: fileName, base64: await toBase64(blob), text: `${card.title} · ${card.account} · ${card.date}` });
 }
+
+/** A rank or a match as a picture (Principle 2: shareable moments): a hero line, an accent, a grid of facts. */
+export interface StatCard {
+  /** "Rank" or "Match", top right beside the date. */
+  kind: string;
+  account: string;
+  date: string;
+  /** Big line: "Diamond 2", "Pearl 13–8". */
+  title: string;
+  /** Under it: "57 RR · peak Ascendant 1", "Won · Competitive · Jett". */
+  sub: string;
+  /** Rank icon or agent picture (same-origin media URL). */
+  icon?: string;
+  accent?: string;
+  facts: { k: string; v: string; tone?: 'win' | 'loss' }[];
+  foot?: string;
+}
+
+/** Draws a stat card (1080 wide, height to fit) and returns it as a PNG. */
+export async function drawStatCard(card: StatCard): Promise<Blob> {
+  await Promise.all([document.fonts.load('700 80px "Archivo Variable"'), document.fonts.load('500 30px "Geist Variable"')]).catch(() => undefined);
+  const cols = 3;
+  const rows = Math.max(1, Math.ceil(card.facts.length / cols));
+  const factH = 150;
+  const top = PAD + 56 + 60;
+  const heroH = 260;
+  const H = Math.round(top + heroH + 40 + rows * factH + (rows - 1) * GAP + 56 + 52 + PAD);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d') as Ctx;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(PAD + 120, top + 120, 0, PAD + 120, top + 120, 700);
+  glow.addColorStop(0, rgba(card.accent, 0.34));
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  glyph(ctx, PAD, PAD, 52);
+  font(ctx, 700, 38, 'display');
+  ctx.fillStyle = '#f5f5f7';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SexyVal', PAD + 72, PAD + 27);
+  font(ctx, 500, 30, 'text');
+  ctx.fillStyle = '#a1a1a6';
+  ctx.textAlign = 'right';
+  ctx.fillText(`${card.kind} · ${card.date}`, W - PAD, PAD + 27);
+  ctx.textAlign = 'left';
+
+  const icon = card.icon ? await load([card.icon]) : null;
+  const iconS = 200;
+  let tx = PAD;
+  if (icon) {
+    const k = Math.min(iconS / icon.naturalWidth, iconS / icon.naturalHeight);
+    ctx.drawImage(icon, PAD + (iconS - icon.naturalWidth * k) / 2, top + (heroH - icon.naturalHeight * k) / 2, icon.naturalWidth * k, icon.naturalHeight * k);
+    tx = PAD + iconS + 40;
+  }
+  font(ctx, 700, 84, 'display');
+  ctx.fillStyle = '#f5f5f7';
+  ctx.fillText(fit(ctx, card.title, W - PAD - tx), tx, top + heroH / 2 - 44);
+  font(ctx, 500, 34, 'text');
+  ctx.fillStyle = '#a1a1a6';
+  ctx.fillText(fit(ctx, card.sub, W - PAD - tx), tx, top + heroH / 2 + 30);
+  font(ctx, 500, 30, 'text');
+  ctx.fillStyle = '#76767b';
+  ctx.fillText(fit(ctx, card.account, W - PAD - tx), tx, top + heroH / 2 + 84);
+
+  const fw = (W - PAD * 2 - GAP * (cols - 1)) / cols;
+  const fy = top + heroH + 40;
+  card.facts.forEach((f, i) => {
+    const x = PAD + (i % cols) * (fw + GAP);
+    const y = fy + Math.floor(i / cols) * (factH + GAP);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, fw, factH, 28);
+    ctx.fill();
+    font(ctx, 500, 28, 'text');
+    ctx.fillStyle = '#a1a1a6';
+    ctx.fillText(fit(ctx, f.k, fw - 48), x + 24, y + 42);
+    font(ctx, 700, 54, 'display');
+    ctx.fillStyle = f.tone === 'win' ? '#32d74b' : f.tone === 'loss' ? '#ff453a' : '#f5f5f7';
+    ctx.fillText(fit(ctx, f.v, fw - 48), x + 24, y + 100);
+  });
+
+  if (card.foot) {
+    font(ctx, 500, 32, 'text');
+    ctx.fillStyle = '#a1a1a6';
+    ctx.fillText(fit(ctx, card.foot, W - PAD * 2), PAD, H - PAD - 52);
+  }
+  font(ctx, 500, 26, 'text');
+  ctx.fillStyle = '#76767b';
+  ctx.fillText('SexyVal · free Valorant companion', PAD, H - PAD);
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('The picture could not be made'))), 'image/png'));
+}
+
+/** Draws a stat card and opens Android's share sheet with it. */
+export async function shareStatCard(card: StatCard, fileName: string): Promise<void> {
+  const blob = await drawStatCard(card);
+  await api.rpc('share:image', { name: fileName, base64: await toBase64(blob), text: `${card.title} · ${card.account}` });
+}
