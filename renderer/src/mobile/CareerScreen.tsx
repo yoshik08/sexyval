@@ -46,11 +46,46 @@ function recentLookups(): string[] {
 }
 
 /**
+ * Where a player opened from Career goes (2.3.1). The Career tab stays mounted, so it must always be you: from the
+ * tab, anyone else is pushed as their own screen ('push') and Back returns to your Career as you left it. A pushed
+ * player screen has no onOpenPlayer and swaps the player in place ('here'). Opening yourself from the tab is 'none'.
+ */
+export function playerOpen(query: string, at: { inPlace: boolean; mine: (string | undefined)[] }): 'none' | 'push' | 'here' {
+  const q = query.trim();
+  if (!q) return 'none';
+  if (at.inPlace) return 'here';
+  return at.mine.some((m) => m && m.toLowerCase() === q.toLowerCase()) ? 'none' : 'push';
+}
+
+/** A pushed player screen comes back after process death only with the player it showed (sv:nav saves it). */
+export function canRestorePushed(p: { view?: string; query?: string } | null | undefined): boolean {
+  if (!p?.view) return false;
+  return p.view !== 'profiles' || !!p.query?.trim();
+}
+
+/**
  * Career (the phone's Profiles): your rank and session on top, then matches as rows built for 360 dp, with the
  * analysis, round-by-round form, lifetime and recent players one tab away. Look up anyone by Name#Tag; the last few
  * look-ups stay as chips. A match opens as a sheet (MatchSheet).
  */
-export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, onMmr, onBack }: { connected: boolean; myPuuid?: string; initialQuery?: string; historyQueue: string; onMmr: () => void; onBack?: () => void }) {
+export function CareerScreen({
+  connected,
+  myPuuid,
+  initialQuery,
+  historyQueue,
+  onMmr,
+  onBack,
+  onOpenPlayer,
+}: {
+  connected: boolean;
+  myPuuid?: string;
+  initialQuery?: string;
+  historyQueue: string;
+  onMmr: () => void;
+  onBack?: () => void;
+  /** The Career tab: other players open above it (playerOpen). Without it, they replace the one shown here. */
+  onOpenPlayer?: (query: string) => void;
+}) {
   const [query, setQuery] = useState<string | null>(null);
   const [selection, setTarget] = useState(initialQuery);
   const target = selection ?? myPuuid;
@@ -110,13 +145,20 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, target, myPuuid]);
 
-  const lookup = (q: string) => {
+  const open = (q: string) => {
     const v = q.trim();
-    if (!v) return;
-    setQuery(null);
+    const myLabel = profile?.isMe && profile.name ? `${profile.name}#${profile.tag ?? ''}` : undefined;
+    const how = playerOpen(v, { inPlace: !onOpenPlayer, mine: [myPuuid, myLabel] });
+    if (how === 'push') return onOpenPlayer?.(v);
+    if (how === 'none') return;
     setTab('matches');
     setTarget(v);
     if (v === target) void load(v);
+  };
+  const lookup = (q: string) => {
+    if (!q.trim()) return;
+    setQuery(null);
+    open(q);
   };
 
   const matches = useMemo(() => (older.length ? mergeMatchPages(profile?.matches ?? [], older) : (profile?.matches ?? [])), [profile, older]);
@@ -207,8 +249,8 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     <div ref={screen} className="px-[var(--gutter)] pb-6">
       <Header
         leading={
-          !isMe || onBack ? (
-            <IconBtn label="Back to me" onClick={() => (onBack && isMe ? onBack() : myPuuid && setTarget(myPuuid))}>
+          onBack ? (
+            <IconBtn label="Back" onClick={onBack}>
               <CaretLeft size={17} weight="bold" />
             </IconBtn>
           ) : undefined
@@ -222,7 +264,14 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
                 <ShareNetwork size={17} weight="bold" />
               </IconBtn>
             )}
-            <IconBtn label="Look up a player" onClick={() => setQuery(query == null ? '' : null)}>
+            <IconBtn
+              label="Look up a player"
+              onClick={() => {
+                // Look-ups made in a pushed player screen land in the chips too.
+                if (query == null) setRecent(recentLookups());
+                setQuery(query == null ? '' : null);
+              }}
+            >
               {query == null ? <MagnifyingGlass size={17} weight="bold" /> : <X size={16} weight="bold" />}
             </IconBtn>
             <IconBtn label="Refresh" onClick={() => target && void load(target)} disabled={loading}>
@@ -372,7 +421,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
               <LifetimeSection puuid={profile.puuid} onOpenMatch={setOpenMatch} />
             </div>
           )}
-          {tab === 'people' && <People onOpen={(p) => setTarget(p)} />}
+          {tab === 'people' && <People onOpen={open} />}
         </div>
       )}
       {openMatch && (
@@ -382,8 +431,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
           onClose={() => setOpenMatch(null)}
           onOpenPlayer={(p) => {
             setOpenMatch(null);
-            setTab('matches');
-            setTarget(p);
+            open(p);
           }}
         />
       )}
