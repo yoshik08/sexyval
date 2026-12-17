@@ -677,7 +677,20 @@ html.m-shell.m-expanded [data-scroller] > div {
 html.m-shell body {
   overscroll-behavior: none;
 }
-/* Touch scrolling shows no scrollbar; the desktop's 12 px track would only eat width. */
+/* Only the shell's own scroller scrolls (2.3): the page itself never does, so a screen that fits can't be dragged
+   and Android draws no scrollbar for the WebView. */
+html.m-shell,
+html.m-shell body,
+html.m-shell #root {
+  height: 100%;
+  overflow: hidden;
+}
+/* Touch scrolling shows no scrollbar; the desktop's 12 px track would only eat width. Android's overlay scrollbars
+   follow scrollbar-width, not the ::-webkit-scrollbar rule. */
+html.m-shell,
+html.m-shell * {
+  scrollbar-width: none;
+}
 html.m-shell *::-webkit-scrollbar {
   display: none;
   width: 0;

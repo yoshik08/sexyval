@@ -21,7 +21,9 @@ import { closeSkin, openSkin, SkinDetail } from '../components/SkinDetail';
 import { NavBar, type NavItem } from '../components/mobile/NavBar';
 import { NavRail, useSizeClass, type RailItem } from '../components/mobile/NavRail';
 import { AppBar, BarButton } from '../components/mobile/AppBar';
-import { Toasts } from '../components/ui';
+import { showToast, Toasts } from '../components/ui';
+import { haptic } from '../lib/haptics';
+import { nextAccount, tap, type TapState } from '../../../shared/doubleTap';
 import { SignInScreen } from '../screens/mobile/SignIn';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
@@ -166,6 +168,28 @@ export function MobileShell() {
 
   const remember = () => {
     if (scroller.current) positions.current[key] = scroller.current.scrollTop;
+  };
+  // Double-tap More: the next signed-in account (2.3). Taught when a second account is added (screens/mobile/More.tsx).
+  const lastTap = useRef<TapState | null>(null);
+  const switching = useRef(false);
+  const onBarTap = (next: Tab) => {
+    const t = tap(lastTap.current, next, Date.now());
+    lastTap.current = t.next;
+    if (t.double && next === 'more' && !switching.current) {
+      switching.current = true;
+      void api
+        .rpc<AccountInfo[]>('accounts:list')
+        .then(async (list) => {
+          const to = nextAccount(list);
+          if (!to) return;
+          await api.rpc('accounts:switch', to.id);
+          haptic('confirm');
+          showToast(`Now on ${to.name ? `${to.name}#${to.tag ?? ''}` : 'your other account'}`, 'ok');
+        })
+        .catch(() => haptic('reject'))
+        .finally(() => (switching.current = false));
+    }
+    go(next);
   };
   const go = useCallback(
     (next: Tab) => {
@@ -374,7 +398,7 @@ export function MobileShell() {
 
   return (
     <ScrollContext.Provider value={scroller}>
-      <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab)+16px)] pl-[var(--sal)] pr-[var(--sar)]">
+      <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab))] pl-[var(--sal)] pr-[var(--sar)]">
         {pushed && (
           <div key={key} ref={pushedEl} className="push-in min-h-full origin-left">
             {pushed.view === 'profiles' ? (
@@ -419,7 +443,7 @@ export function MobileShell() {
           ]}
         />
       ) : (
-        <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
+        <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={onBarTap} />
       )}
       <NotifyPrompt enabled={settings?.notifications ?? false} />
       <SkinDetail />
