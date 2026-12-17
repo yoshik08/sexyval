@@ -98,7 +98,20 @@ function apkVersion(): string {
   return /^versionName=(\d+\.\d+\.\d+)\s*$/m.exec(props)?.[1] ?? '0.0.0';
 }
 
+/**
+ * The backend's Web Worker (mobile/worker.ts) has no Capacitor bridge: its '@capacitor/core' is a stand-in that
+ * forwards plugin calls to the UI thread (mobile/worker/capacitor.ts). Only the worker bundle gets it.
+ */
+function workerCapacitor(): Plugin {
+  return {
+    name: 'sv-worker-capacitor',
+    enforce: 'pre',
+    resolveId: (id) => (id === '@capacitor/core' ? resolve(__dirname, 'mobile/worker/capacitor.ts') : null),
+  };
+}
+
 export default defineConfig({
+  worker: { format: 'es', plugins: () => [workerCapacitor()] },
   root: resolve(__dirname, 'mobile'),
   define: { __APP_VERSION__: JSON.stringify(apkVersion()) },
   base: './',

@@ -1,7 +1,8 @@
 // The Android shell around the shared app (docs/android-port.md B2): installs the platform, signs in through the
 // RiotNative plugin, runs core/app.ts createApp — the same services and RPC registry as desktop — and exposes it to
-// the renderer as window.sexyval, which is what desktop's preload does over IPC. Runs on the UI thread for now
-// (the plan's fallback; docs/android-port.md B0 2.1 P0 says why the Web Worker split waits); that split keeps this API.
+// the renderer as window.sexyval, which is what desktop's preload does over IPC. Since 2.2 it runs in a Web Worker
+// (mobile/worker.ts, docs/android-port.md B2) so the backend never shares a thread with drawing; the UI thread
+// fallback (`host` = domHost) is the same code.
 import type { AppState, Phase, SexyValApi, Settings, ShopView, Toast } from '../shared/types';
 import { createApp, type App, type AppShell, type NotifyOptions, type OpenRequest, type SaveRequest } from '../core/app';
 import { dataDir, fromBase64, httpBinary, httpRequest, installPlatform, log, platform, toBase64, utf8, writeListeners } from '../core/io';
@@ -23,6 +24,7 @@ import type { ChatConnect } from '../core/services/riotChat';
 import { liveNotices } from '../shared/liveNotify';
 import { onResume, pollWhileHidden } from '../shared/foreground';
 import type { HapticKind } from './plugins/svSystem';
+import { domHost, type Host } from './host';
 
 /** One TLS connection to Riot chat; the plugin's events are filtered to this socket's id. */
 const chatSocket: ChatConnect = async (host, port) => {
@@ -57,7 +59,7 @@ export interface AndroidOptions {
 
 const MIME: Record<string, string> = { csv: 'text/csv', json: 'application/json', sxyval: 'application/octet-stream' };
 
-export function createAndroidBridge(o: AndroidOptions): SexyValApi {
+export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): SexyValApi {
   const mock = o.mockServer?.replace(/\/+$/, '') ?? null;
   installPlatform(androidPlatform(undefined, () => undefined, o.appVersion));
 
@@ -191,7 +193,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       quiet: () => false,
       deferWhileLite: (_name, fn) => fn(),
       openExternal: (url) => SvSystem.open({ url }),
-      clipboard: (text) => void navigator.clipboard.writeText(text).catch(() => undefined),
+      clipboard: (text) => host.clipboard(text),
       saveFile: async (r: SaveRequest) => {
         const data = typeof r.data === 'string' ? utf8(r.data) : r.data;
         const res = await SvSystem.saveFile({ name: r.name, mime: MIME[r.ext] ?? 'application/octet-stream', base64: toBase64(data) });
@@ -208,7 +210,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       },
       relaunch: (message) => {
         toast('info', message);
-        setTimeout(() => location.reload(), 1500);
+        setTimeout(() => host.reload(), 1500);
       },
     };
     app = await createApp(shell);
@@ -219,7 +221,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         autoDownload: () => getSettings().autoUpdate,
         onStatus: (s) => emit('update', s),
         onReady: (version) => notify(`SexyVal ${version} is ready to install`, 'Tap Update now in Settings › General.', { channel: 'updates', nav: 'settings:general', tag: 'update' }),
-        onResume: (cb) => document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && cb()),
+        onResume: (cb) => host.onVisibility((v) => v && cb()),
         testFeed: o.updateFeed,
         log,
       },
@@ -311,8 +313,8 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     // Background and back (shared/foreground.ts): in the menus the loop rests while hidden (no timers, no Riot calls);
     // back on screen, the saved data is already painted, one tick runs at once and a rotated store is fetched.
     let hiddenAt: number | null = null;
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
+    host.onVisibility((visible) => {
+      if (!visible) {
         hiddenAt = Date.now();
         // With Live watch on, the native service takes over the match probe, so the app's loop always rests.
         if (getSettings().liveWatch || !pollWhileHidden(core.loop.state.phase)) core.loop.stop();
