@@ -4,6 +4,20 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.3 (SexyVal for Android 2.1)
+
+**SexyVal for Android 2.1: faster, and it tells you when your match is found.**
+
+- **Match found on your phone.** While SexyVal is open on your phone and Valorant pops a match on your PC, you get a heads-up notification with its own double buzz. Through agent select a notice shows the map, your side ("Attack first") and a countdown; in the match it says which map you're on, and it goes away when you're back in the menus. On Android 16 it may show as a Live Update. Turn each one off in Android's notification settings (Match found, Agent select and match).
+- **Never signed out by one bad answer.** Like the Windows app, Android now asks you to sign in again only after Riot turns the saved sign-in down three times, hours apart. In between it keeps your account and quietly tries again. The Store widget's background refresh follows the same rule. If it does happen, a notification on the new Account channel tells you.
+- **Instant tab switches.** Home, Store, Live, Career and More stay loaded once opened: switching back is instant and keeps where you were.
+- **Predictive Back.** On the start screen Back shows Android's own preview of going home. Sheets and screens opened from More follow your finger during the Back gesture and spring back if you change your mind.
+- **Sheets you can drag from anywhere.** Pull a sheet down from its content once it's scrolled to the top, not just from the handle.
+- **Haptics.** A confirming tap when a loadout, preset, party action, contract or friend request goes through, and a different one when it fails. Android's own touch feedback setting decides.
+- **App shortcuts.** Long-press the SexyVal icon for Store, Night Market, Live and Career.
+- **Lighter on the phone.** Returning to the app shows your saved data at once and only fetches a new store if it has rotated. In the menus SexyVal stops polling while it's in the background. Mastery, MMR, Lineups and Replays load when first opened, so the app starts with 11 % less code. Phones with 4 GB of RAM or less get lightweight mode (fewer animations) automatically.
+- **Windows:** no changes in 2.9.3.
+
 ## What's new in 2.9.2 (Profiles load sooner)
 
 - Profiles on Windows and Career and Home on Android show the rank card while match history loads. Live and Profiles reuse rank lookups and show cached ranks when available.
