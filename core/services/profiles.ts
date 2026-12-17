@@ -1,6 +1,6 @@
 import type { MatchDetailView, MatchRow, ProfileView, ScoreboardRow } from '../../shared/features';
 import type { MmrState } from '../../shared/types';
-import { isRoundBased, summarizeMatch, pickHistoryIds, type TrimmedDetails } from '../../shared/last5';
+import { HISTORY_PAGE, historyPage, isCompetitive, isRoundBased, summarizeMatch, pickHistoryIds, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
 import { peakTier, seasonRank } from '../../shared/stats';
 import type { RiotApi } from '../riot/api';
@@ -194,6 +194,66 @@ export class ProfileService {
       log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${ids.length || '?'} matches at the deadline`);
     }
     return view;
+  }
+
+  /**
+   * One older page of a player's match history for Career's endless list (Android 2.3). Every call goes through the
+   * pd limiter (429s wait out Retry-After there); details come from the disk cache when seen before, so scrolling
+   * back over matches costs nothing. A page whose details Riot didn't answer throws, so the caller backs off and asks
+   * for the same page again instead of silently skipping matches.
+   */
+  async more(query: string, opts: { startIndex: number; queue?: string; count?: number }): Promise<ProfilePage> {
+    const generation = this.api.session.generation;
+    const puuid = await this.resolve(query);
+    const changed = () => !this.api.session.isCurrent(generation);
+    if (changed()) throw new Error('Account changed. Open the profile again.');
+    const start = Math.max(0, Math.floor(opts.startIndex));
+    const size = Math.max(1, Math.min(HISTORY_PAGE, Math.floor(opts.count ?? HISTORY_PAGE)));
+    const res = await this.api.history(puuid, start + size, start, opts.queue || undefined);
+    if (changed()) throw new Error('Account changed. Open the profile again.');
+    const page = historyPage(res.json, start, size);
+    let failed = 0;
+    const details = await Promise.all(
+      page.ids.map((id) =>
+        this.history.getDetails(id, { needRounds: true }).catch((e) => {
+          failed++;
+          log.warn(`profile page: details ${id.slice(0, 8)} failed`, e);
+          return null;
+        }),
+      ),
+    );
+    if (changed()) throw new Error('Account changed. Open the profile again.');
+    if (failed) throw new Error('Riot is busy. Trying again shortly.');
+    const rrBy = await this.rrFor(puuid, details.filter((d): d is TrimmedDetails => !!d && isCompetitive(d)).map((d) => d.matchId), generation);
+    const matches: MatchRow[] = [];
+    for (const d of details) {
+      if (!d) continue;
+      const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
+      if (r) matches.push(r);
+    }
+    matches.sort((a, b) => b.startTime - a.startTime);
+    return { puuid, matches, nextIndex: page.nextIndex, done: page.done };
+  }
+
+  /** Competitive updates read so far per player, for the RR column of older pages. */
+  private rrPages = new Map<string, { by: Map<string, { delta: number; tier: number }>; next: number; done: boolean }>();
+
+  /**
+   * RR change for these competitive matches. Competitive updates are their own paged list; read further (one page at
+   * a time, at most three per call) only while a match on screen still has none.
+   */
+  private async rrFor(puuid: string, ids: string[], generation: number): Promise<Map<string, { delta: number; tier: number }>> {
+    let s = this.rrPages.get(puuid);
+    if (!s) this.rrPages.set(puuid, (s = { by: new Map(), next: 0, done: false }));
+    for (let reads = 0; reads < 3 && !s.done && ids.some((id) => !s!.by.has(id)); reads++) {
+      const res = await this.api.competitiveUpdates(puuid, s.next + 20, 'competitive', s.next).catch((e) => (log.warn('competitive updates page failed', e), null));
+      if (!res || !this.api.session.isCurrent(generation)) break;
+      const list: any[] = Array.isArray(res.json?.Matches) ? res.json.Matches : [];
+      for (const u of list) if (typeof u?.MatchID === 'string') s.by.set(u.MatchID, { delta: Number(u.RankedRatingEarned) || 0, tier: Number(u.TierAfterUpdate) || 0 });
+      s.next += list.length;
+      if (list.length < 20) s.done = true;
+    }
+    return s.by;
   }
 
   async matchDetail(matchId: string): Promise<MatchDetailView> {
