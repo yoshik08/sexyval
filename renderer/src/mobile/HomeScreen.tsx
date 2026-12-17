@@ -4,11 +4,12 @@ import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../..
 import type { AppState, ShopView, View } from '../../../shared/types';
 import { sessionSummary } from '../../../shared/session';
 import { queueName } from '../../../shared/queues';
+import { competitiveOnly } from '../../../shared/last5';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
 import { img } from '../lib/media';
-import { ArrowClockwise, Broadcast, CaretRight, Fire, Storefront, Target, UsersThree, X } from '../lib/icons';
+import { ArrowClockwise, Broadcast, CaretRight, Fire, Storefront, UsersThree, X } from '../lib/icons';
 import { useCatalog } from '../lib/store';
 import { useRpc } from '../components/kit';
 import { Img, Skeleton, tint } from '../components/ui';
@@ -97,7 +98,6 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
         {changes.length > 0 && <SinceCard items={changes} onClose={() => setDismissed(true)} />}
         <RankCard p={rankProfile} chip={chip.data} loading={!rankProfile && (header.loading || profile.loading)} now={now} onOpen={() => nav.tab('career')} onMmr={() => nav.push('mmr')} />
         <StoreCard shop={shop} now={now} onOpen={(sub) => nav.tab('store', sub)} />
-        <MissionsCard p={progress.data} now={now} onOpen={() => nav.push('progress')} />
         <RecentCard p={profile.data} onOpen={() => nav.tab('career')} />
         {friends.data && !friends.error && <FriendsCard list={friends.data.friends} onOpen={() => nav.push('hub', 'friends')} />}
       </div>
@@ -217,7 +217,6 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
   const daily = shop?.daily ?? [];
   const night = shop?.night?.items.length ? shop.night : undefined;
   const total = daily.reduce((a, i) => a + (i.cost || 0), 0);
-  const best = night?.items.reduce((a, i) => Math.max(a, i.discountPercent ?? 0), 0) ?? 0;
   return (
     <Card className="p-4">
       <button type="button" onClick={() => onOpen()} className="press block w-full text-left">
@@ -243,7 +242,7 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
       {night && (
         <button type="button" onClick={() => onOpen('night')} className="press mt-3 flex w-full items-center gap-3 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-left">
           <Storefront size={18} weight="fill" className="shrink-0 text-ink" />
-          <span className="min-w-0 flex-1 truncate text-[14px] text-ink">Night Market −{best}%</span>
+          <span className="min-w-0 flex-1 truncate text-[14px] text-ink">Night Market</span>
           <span className="num shrink-0 text-[12px] text-muted">{night.endsAt ? countdown(night.endsAt - now) : ''}</span>
         </button>
       )}
@@ -251,64 +250,14 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
   );
 }
 
-function MissionsCard({ p, now, onOpen }: { p: ProgressionView | null; now: number; onOpen: () => void }) {
-  if (!p) return null;
-  const ticket = p.dailyTicket;
-  const done = ticket?.milestones.filter((m) => m.progress >= m.target).length ?? 0;
-  const weeklyDone = p.weeklies.filter((w) => w.complete).length;
-  const bp = p.battlepass;
-  return (
-    <Card onClick={onOpen} className="p-4">
-      <CardHead
-        title="Missions"
-        right={ticket ? ticket.refillsAt > now ? <span className="num">Refills in {countdown(ticket.refillsAt - now)}</span> : done === ticket.milestones.length ? <span className="text-win">Done for today</span> : undefined : undefined}
-        chevron
-      />
-      {ticket && (
-        <div className="mt-3">
-          <div className="flex gap-1.5">
-            {ticket.milestones.map((m, i) => (
-              <div key={i} className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.1]">
-                <div className={cx('h-full rounded-full', m.progress >= m.target ? 'bg-win' : 'bg-white')} style={{ width: `${Math.min(100, (m.progress / Math.max(1, m.target)) * 100)}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="mt-1.5 text-[13px] text-muted">
-            Daily checkpoints {done}/{ticket.milestones.length}
-          </div>
-        </div>
-      )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="rounded-[16px] bg-white/[0.05] px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[12px] text-muted">
-            <Target size={13} weight="fill" /> Weekly
-          </div>
-          <div className="t-num mt-0.5 text-[17px] text-ink">
-            {weeklyDone}/{p.weeklies.length || 0}
-          </div>
-        </div>
-        {bp && (
-          <div className="rounded-[16px] bg-white/[0.05] px-3 py-2.5">
-            <div className="truncate text-[12px] text-muted">Battle pass</div>
-            <div className="t-num mt-0.5 text-[17px] text-ink">
-              {bp.level}
-              <span className="text-[12px] text-faint">/{bp.maxLevel}</span>
-              {bp.level >= bp.maxLevel && <span className="ml-1.5 text-[12px] font-semibold text-win">Complete</span>}
-            </div>
-            <Meter className="mt-1.5 h-1" tone={bp.level >= bp.maxLevel ? 'bg-win' : undefined} value={bp.level >= bp.maxLevel ? 1 : bp.xpIntoLevel} max={bp.level >= bp.maxLevel ? 1 : bp.xpIntoLevel + bp.xpForNext} />
-          </div>
-        )}
-      </div>
-    </Card>
-  );
-}
-
+/** Competitive only (2.3): unrated, Swiftplay and Deathmatch don't move your rank, so they'd only blur this glance. */
 function RecentCard({ p, onOpen }: { p: ProfileView | null; onOpen: () => void }) {
-  const list = p?.matches.slice(0, 5) ?? [];
+  const comp = useMemo(() => competitiveOnly(p?.matches ?? []), [p]);
+  const list = comp.slice(0, 5);
   if (!list.length) return null;
   return (
     <Card onClick={onOpen} className="p-4">
-      <CardHead title="Last matches" right={`${p!.matches.filter((m) => m.result === 'W').length}–${p!.matches.filter((m) => m.result === 'L').length} in ${p!.matches.length}`} chevron />
+      <CardHead title="Last matches" right={`${comp.filter((m) => m.result === 'W').length}–${comp.filter((m) => m.result === 'L').length} in ${comp.length}`} chevron />
       <div className="mt-3 flex justify-between gap-1.5">
         {list.map((m) => (
           <div key={m.matchId} className="flex min-w-0 flex-1 flex-col items-center">
