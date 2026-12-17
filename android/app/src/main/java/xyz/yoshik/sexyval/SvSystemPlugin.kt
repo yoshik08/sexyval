@@ -62,6 +62,12 @@ class SvSystemPlugin : Plugin() {
         }
     }
 
+    /** Was this start a re-creation after Android killed the process (not a launch from the icon)? */
+    @PluginMethod
+    fun launchInfo(call: PluginCall) {
+        call.resolve(JSObject().put("restored", MainActivity.restored))
+    }
+
     /** Whether the web side has a layer for Back to close (MainActivity.setBackEnabled, predictive Back). */
     @PluginMethod
     fun setBack(call: PluginCall) {

@@ -81,6 +81,7 @@ interface Pushed {
 }
 
 const NO_PLAYERS: never[] = [];
+const NAV_KEY = 'sv:nav';
 /** More's screens with pull-to-refresh (design spec C5; Store, Career and Home have their own). */
 const REFRESHABLE = new Set<View>(['collection', 'progress', 'mastery', 'mmr', 'party', 'hub']);
 
@@ -115,7 +116,46 @@ export function MobileShell() {
   const playerNav = useStore(playerNavStore);
   const scroller = useRef<HTMLDivElement>(null);
   const positions = useRef<Partial<Record<string, number>>>({});
+  // Process death (2.2 bug hunt): where the user was is saved whenever the app goes to the background, and put back
+  // only when Android re-created the app after killing it (launch:info), never on a launch from the icon.
+  const place = useRef<{ tab: Tab; pushed: Pushed | null; key: string }>({ tab: START, pushed: null, key: START });
+  useEffect(() => {
+    const save = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const p = place.current;
+      if (scroller.current) positions.current[p.key] = scroller.current.scrollTop;
+      try {
+        localStorage.setItem(NAV_KEY, JSON.stringify({ at: Date.now(), tab: p.tab, pushed: p.pushed, positions: positions.current }));
+      } catch {
+        /* storage full: nothing to restore next time */
+      }
+    };
+    document.addEventListener('visibilitychange', save);
+    return () => document.removeEventListener('visibilitychange', save);
+  }, []);
+  useEffect(() => {
+    void api
+      .rpc<{ restored: boolean }>('launch:info')
+      .then((r) => {
+        if (!r?.restored) return;
+        const saved = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null') as { at: number; tab: Tab; pushed: Pushed | null; positions: Record<string, number> } | null;
+        if (!saved || Date.now() - saved.at > 6 * 3600_000) return;
+        positions.current = saved.positions ?? {};
+        if (TABS.some((t) => t.id === saved.tab)) {
+          setVisited((v) => (v.includes(saved.tab) ? v : [...v, saved.tab]));
+          setTab(saved.tab);
+        }
+        if (saved.pushed?.view && saved.pushed.view in TITLE) setPushed(saved.pushed);
+        // The page may still be filling in: put the scroll back once more when it has.
+        setTimeout(() => {
+          const k = saved.pushed?.view ? `push:${saved.pushed.view}` : saved.tab;
+          if (scroller.current && saved.positions?.[k]) scroller.current.scrollTop = saved.positions[k];
+        }, 900);
+      })
+      .catch(() => undefined);
+  }, []);
   const key = pushed ? `push:${pushed.view}` : tab;
+  place.current = { tab, pushed, key };
 
   useEffect(() => {
     preloadScreens();

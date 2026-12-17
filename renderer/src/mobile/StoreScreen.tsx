@@ -204,7 +204,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
           ) : shown === 'night' && night ? (
             <>
               <InfoLine left={night.endsAt ? `Ends in ${countdown(night.endsAt - now)}` : 'Night Market'} right={`${fmtNum(nightTotal)} VP · saves ${fmtNum(nightSaved)}`} />
-              <div ref={grid} className="grid grid-cols-3 gap-2">
+              <div ref={grid} className="grid grid-cols-3 gap-2 min-[600px]:grid-cols-6">
                 {night.items.map((i) => (
                   <div key={i.offerId} data-row>
                     <SkinCard s={card(i, true)} size="sm" onOpen={open(i, 'Night Market')} />
@@ -215,7 +215,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
           ) : (
             <>
               <InfoLine left={shop?.dailyEndsAt ? `Resets in ${countdown(shop.dailyEndsAt - now)}` : 'Daily Store'} right={hasItems ? `${fmtNum(dailyTotal)} VP${owned ? ` · ${owned} owned` : ''}` : undefined} />
-              <div ref={grid} className="grid grid-cols-2 gap-2.5">
+              <div ref={grid} className="grid grid-cols-2 gap-2.5 min-[600px]:grid-cols-4">
                 {shop?.daily.map((i) => (
                   <div key={i.offerId} data-row>
                     <SkinCard s={card(i)} onOpen={open(i, 'Daily Store')} />

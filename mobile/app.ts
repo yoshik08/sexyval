@@ -113,7 +113,7 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
   const notify = (title: string, body: string, o?: NotifyOptions) => {
     toast('info', `${title}: ${body}`);
     if (!getSettings().notifications) return;
-    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag, image: o?.image, color: o?.color }).catch((e) => log.warn('notification failed', e));
+    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.skin ? `skin:${o.skin}` : o?.nav, tag: o?.tag, image: o?.image, color: o?.color }).catch((e) => log.warn('notification failed', e));
   };
 
   // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a heads-up "Match found" with its own
@@ -238,6 +238,8 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       'notify:permission': async () => (await SvNotify.state()).permission,
       'notify:request': async () => (await SvNotify.request()).permission,
       'notify:openSettings': () => SvNotify.openSettings(),
+      // Process death and restore (renderer/src/shell/MobileShell.tsx puts the tab, screen and scroll back).
+      'launch:info': () => SvSystem.launchInfo().catch(() => ({ restored: false })),
       // Haptics (renderer/src/lib/haptics.ts), through Android's own feedback setting.
       haptic: async (kind: unknown) => {
         if (kind === 'tick' || kind === 'confirm' || kind === 'reject' || kind === 'match') haptic(kind);

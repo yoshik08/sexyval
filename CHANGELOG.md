@@ -4,6 +4,25 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.4 (SexyVal for Android 2.2)
+
+**SexyVal for Android 2.2: Match found with the app closed, a faster app, and the rest of the phone design.**
+
+- **Live watch.** Turn it on in Settings › General. While Valorant is open on your PC, SexyVal checks your party (every 10 seconds, every second in queue) and tells you when your match is found, even with the app closed. Agent select and the match show as an ongoing notice with the map and your side. A quiet notification shows while it watches, with a Stop button. It stops on its own 15 minutes after the game closes.
+- **Faster.** Everything that talks to Riot and does the maths now runs in the background, away from what draws the screen. Scrolling and tab switches stay smooth while the store, history and MMR load. The code the screen itself loads is 25 % smaller.
+- **Long-press a skin** in the Store, Night Market, History or Collection to play its video while you hold. You'll feel a tick when it starts.
+- **Swipe sideways** to change tabs in the Store (Daily, Night Market, Bundles, History, Spending) and in Career.
+- **Screens slide in and out.** Pull down to refresh on Collection, Missions, Mastery, MMR, Party and Hub. The match sheet opens halfway and pulls up to full screen.
+- **Widgets.** Tap a skin on the Store widget to open it. The 4×2 size shows a live "Resets in" countdown. There's a new **Night Market** widget with your six offers while it runs.
+- **Watchlist notifications** show the skin on its tier colour, and tapping one opens that skin.
+- **Share your rank or a match** as a picture: the share button in Career, and in a match.
+- **Since you last looked.** Home lists what changed since you last opened the app: a new store, RR won or lost, missions completed.
+- **Foldables and tablets** get a side rail with every screen instead of the bottom bar. The store shows in one row.
+- **Data saver** (Settings › General): videos only play when you press play, nothing loads ahead of time and animations are kept to a minimum.
+- **Back where you left off.** If Android closes SexyVal in the background, it reopens on the same screen and scroll position.
+- **Fixes:** Career › Lifetime numbers were cut off ("5.") and Spending totals ran off the card on small phones.
+- **Windows:** no changes in 2.9.4.
+
 ## What's new in 2.9.3 (SexyVal for Android 2.1)
 
 **SexyVal for Android 2.1: faster, and it tells you when your match is found.**

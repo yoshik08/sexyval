@@ -6,6 +6,8 @@ export type HapticKind = 'tick' | 'confirm' | 'reject' | 'match';
 export interface SvSystemPlugin {
   /** A haptic through Android's own feedback (the system haptics setting decides). */
   haptic(o: { kind: HapticKind }): Promise<void>;
+  /** restored: Android re-created the app after killing it in the background (put the user back where they were). */
+  launchInfo(): Promise<{ restored: boolean }>;
   /** Live watch (LiveWatchService): on starts it (only works with the app on screen), off stops it. */
   liveWatch(o: { on: boolean }): Promise<{ running: boolean }>;
   /** Tells the native shell whether the web side has a layer for Back to close (predictive Back). */

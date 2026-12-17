@@ -88,6 +88,8 @@ export interface NotifyOptions {
   /** Android: a picture for the expanded notification (the skin's art), drawn on `color`'s glow. */
   image?: string;
   color?: string;
+  /** Android: the one skin it's about; a tap opens its sheet ("skin:<id>"). Desktop keeps `nav`. */
+  skin?: string;
 }
 
 export interface AppShell {
@@ -261,7 +263,7 @@ export async function createApp(shell: AppShell) {
           'Wishlist skin in your store',
           hits.map((h) => `${h.name}${h.kind === 'night' ? ' (Night Market)' : h.kind === 'bundle' ? ' (bundle)' : ''}`).join(', '),
           // One skin opens its own sheet; Android shows its art on the tier's glow (design spec C8).
-          { channel: 'store', nav: hits.length === 1 ? `skin:${hits[0].skinId}` : hits.every((h) => h.kind === 'night') ? 'shop:night' : 'shop', tag: 'wishlist', ...wishArt(hits[0]?.skinId) },
+          { channel: 'store', nav: hits.every((h) => h.kind === 'night') ? 'shop:night' : 'shop', tag: 'wishlist', skin: hits.length === 1 ? hits[0].skinId : undefined, ...wishArt(hits[0]?.skinId) },
         ),
       onLoaded: (v) => {
         prices.record(v);
