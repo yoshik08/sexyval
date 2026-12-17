@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../lib/format';
-import { claimPlayback, img, releasePlayback, unloadVideo, video } from '../lib/media';
+import { claimPlayback, img, releasePlayback, unloadVideo, video, warmVideo } from '../lib/media';
 import { haptic } from '../lib/haptics';
-import { usePreviews } from '../lib/store';
+import { usePreviews, useSettings } from '../lib/store';
 import { BellRinging, Check } from '../lib/icons';
 import { Img, tint } from '../components/ui';
 
@@ -31,7 +31,8 @@ const HOLD_MS = 350;
  * tick, until the finger lifts; the tap that follows doesn't open the sheet. Off with Data saver or no video.
  */
 function useHoldPreview(url: string | undefined) {
-  const enabled = usePreviews() && !!url;
+  const settings = useSettings();
+  const enabled = usePreviews() && !!settings && !!url;
   const [on, setOn] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -43,10 +44,11 @@ function useHoldPreview(url: string | undefined) {
     setOn(false);
   };
   useEffect(() => clear, []);
-  const handlers = enabled
+  const handlers = url && !settings?.dataSaver
     ? {
         onPointerDown: (e: React.PointerEvent) => {
-          if (e.pointerType === 'mouse') return;
+          warmVideo(url, settings);
+          if (!enabled || e.pointerType === 'mouse') return;
           held.current = false;
           start.current = { x: e.clientX, y: e.clientY };
           timer.current = setTimeout(() => {
@@ -77,6 +79,7 @@ function useHoldPreview(url: string | undefined) {
 
 function HoldVideo({ url }: { url: string }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -87,7 +90,7 @@ function HoldVideo({ url }: { url: string }) {
       unloadVideo(v);
     };
   }, [url]);
-  return <video ref={ref} src={video(url, { preview: true })} muted loop playsInline className="absolute inset-0 h-full w-full object-cover" aria-hidden />;
+  return <video ref={ref} src={video(url, { preview: true })} muted loop playsInline onPlaying={() => setReady(true)} className={cx('absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms]', ready ? 'opacity-100' : 'opacity-0')} aria-hidden />;
 }
 
 /**
@@ -126,7 +129,7 @@ export const SkinCard = memo(function SkinCard({ s, size = 'lg', onOpen, classNa
           </span>
         )}
       </div>
-      {hold.on && s.preview && <HoldVideo url={s.preview} />}
+      {hold.on && s.preview && <HoldVideo key={s.preview} url={s.preview} />}
       <div className={cx('absolute inset-x-0 bottom-0', lg ? 'px-3 pb-2.5' : 'px-2 pb-2')}>
         <div className={cx('font-semibold text-ink', lg ? 'truncate text-[14px] leading-[18px]' : 'line-clamp-2 text-[12px] leading-[15px]')}>{s.name}</div>
         {lg ? (

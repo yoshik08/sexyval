@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { onPhone } from '../lib/platform';
 import { api } from '../lib/api';
 import type { CatalogChroma, CatalogLevel, CatalogSkin } from '../../../shared/features';
 import { chromaOwned, isSkinOwned, levelOwned } from '../../../shared/collection';
@@ -130,6 +131,25 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
   const quote = useQuote(skin.id);
   const wish = useWishlist();
   const settings = useSettings();
+  const watching = wish.includes(skin.id);
+  const [permission, setPermission] = useState<'prompt' | 'denied' | 'granted'>();
+  useEffect(() => {
+    if (!onPhone) return;
+    const refresh = () => {
+      if (!document.hidden) void api.rpc<'prompt' | 'denied' | 'granted'>('notify:permission').then(setPermission).catch(() => undefined);
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+  const alertsOff = onPhone && watching && (settings?.notifications === false || permission === 'prompt' || permission === 'denied');
+  const watch = async () => {
+    if (!alertsOff) return toggleWish(skin.id);
+    const result = await api.rpc<'prompt' | 'denied' | 'granted'>('notify:request');
+    setPermission(result);
+    if (result === 'denied') await api.rpc('notify:openSettings');
+    if (result === 'granted' && settings?.notifications === false) await saveSettings({ notifications: true });
+  };
   const seen = useSeen(skin.id);
   const sets = owned.status === 'ready' ? ownedSets(owned) : null;
   const tier = catalog.tiers.find((t) => t.id === skin.tierId);
@@ -210,7 +230,7 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
       >
         <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 60% at 50% 58%, ${tint(color, 0.3)}, ${tint(color, 0.07)} 55%, transparent 78%)` }} />
         <div ref={art} className="absolute inset-0 transition-transform duration-[420ms] ease-out">
-          <Img data-art-dest src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
+          <Img data-art-dest loading={onPhone ? 'eager' : 'lazy'} src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
         </div>
         {videoSrc ? (
           <VideoPlayer key={`${sel.kind}-${sel.index}`} src={videoSrc} alt={skin.name} autoPlay sound={settings?.soundOn ?? true} onSoundChange={(on) => void saveSettings({ soundOn: on })} onEnded={next} className="absolute inset-0" />
@@ -258,19 +278,19 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
               {seen.last ? ` · last ${fmtDay(seen.last)}` : ''}
             </p>
           )}
-          <div className="mt-4 flex items-center gap-3">
+          <div className={cx('mt-4 flex items-center gap-3', alertsOff && 'flex-wrap')}>
             {isOwned != null && (
               <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium', isOwned ? 'bg-win/[0.14] text-win' : 'bg-white/[0.07] text-muted')}>
                 {isOwned ? <Check size={14} weight="bold" /> : <Lock size={14} weight="bold" />}
                 {isOwned ? 'In your collection' : 'Not owned'}
               </span>
             )}
-            <Btn onClick={() => void toggleWish(skin.id)} tone={wish.includes(skin.id) ? 'primary' : 'default'} className="ml-auto">
-              {wish.includes(skin.id) ? <BellRinging size={15} weight="fill" /> : <Bell size={15} weight="bold" />}
-              {wish.includes(skin.id) ? 'Watching' : 'Watch'}
+            <Btn onClick={() => void watch().catch(() => undefined)} tone={watching ? 'primary' : 'default'} className="ml-auto">
+              {watching ? <BellRinging size={15} weight="fill" /> : <Bell size={15} weight="bold" />}
+              {alertsOff ? 'Watching · notifications are off' : watching ? 'Watching' : 'Watch'}
             </Btn>
           </div>
-          {wish.includes(skin.id) && <WishTimes skinId={skin.id} />}
+          {watching && <WishTimes skinId={skin.id} alertsOff={alertsOff} />}
           {owned.status === 'signed-out' && <p className="mt-3 text-xs text-faint">Start the Riot Client or sign in to see what you own.</p>}
         </div>
 
@@ -338,14 +358,14 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
 }
 
 /** Watching: when this account's store last had it, and when the last alert went out (per account). */
-function WishTimes({ skinId }: { skinId: string }) {
+function WishTimes({ skinId, alertsOff }: { skinId: string; alertsOff: boolean }) {
   const [info, setInfo] = useState<{ skinId: string; lastSeen?: number; lastNotified?: number } | null>(null);
   useEffect(() => {
     void api.rpc<{ skinId: string; lastSeen?: number; lastNotified?: number }[]>('wishlist:info').then((l) => setInfo(l.find((x) => x.skinId === skinId) ?? null));
   }, [skinId]);
   return (
     <p className="mt-2 text-xs text-faint">
-      You get one notification each time it appears in this account’s store (daily, bundle or Night Market).
+      {!alertsOff && 'You get one notification each time it appears in this account’s store (daily, bundle or Night Market).'}
       {info?.lastSeen ? ` Last in your store ${new Date(info.lastSeen).toLocaleDateString()}.` : ' Not seen in your store since you started watching.'}
       {info?.lastNotified ? ` Last alert ${new Date(info.lastNotified).toLocaleDateString()}.` : ''}
     </p>
