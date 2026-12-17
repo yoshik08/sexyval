@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -79,7 +80,9 @@ object Notify {
         if (live.ongoing) {
             // Android 16+ may show it as a Live Update (status-bar chip, top of the shade): it asks, the system
             // decides (POST_PROMOTED_NOTIFICATIONS in the manifest). Everywhere else it's a plain ongoing notification.
-            b.setOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).setRequestPromotedOngoing(true)
+            // The request is Notification.EXTRA_REQUEST_PROMOTED_ONGOING (API 36.1); set as its string key because the
+            // androidx.core this app resolves predates NotificationCompat.Builder.setRequestPromotedOngoing.
+            b.setOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
             val end = live.countdownTo
             if (end != null && end > System.currentTimeMillis()) {
                 b.setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
