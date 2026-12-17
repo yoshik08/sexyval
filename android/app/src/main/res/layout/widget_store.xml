@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Store widget (StoreWidget.kt): one drawn bitmap (card, skins, names), a tap zone over each skin (opens its
-     sheet), the "Resets in" countdown top left and the refresh circle top right. -->
+     sheet), and the refresh circle top right. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -40,15 +40,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <Chronometer
-        android:id="@+id/widget_reset"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="12dp"
-        android:textColor="#B3FFFFFF"
-        android:textSize="11sp"
-        android:visibility="gone" />
 
     <ImageView
         android:id="@+id/widget_refresh"

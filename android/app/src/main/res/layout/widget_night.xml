@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Night Market widget (StoreWidget.kt, night = true): six skins 3x2, a tap zone over each, the countdown. -->
+<!-- The Night Market widget (StoreWidget.kt, night = true): six skins 3x2, a tap zone over each. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -31,13 +31,4 @@
         </LinearLayout>
     </LinearLayout>
 
-    <Chronometer
-        android:id="@+id/widget_reset"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="12dp"
-        android:textColor="#B3FFFFFF"
-        android:textSize="11sp"
-        android:visibility="gone" />
 </FrameLayout>

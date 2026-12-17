@@ -17,7 +17,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Bundle
-import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.widget.RemoteViews
@@ -124,17 +123,6 @@ object StoreWidget {
             for ((i, cell) in cells.withIndex()) {
                 val skin = items.getOrNull(i)?.skinId
                 views.setOnClickPendingIntent(cell, open(context, if (skin != null) "skin:$skin" else if (night) "shop:night" else "shop", 7100 + (if (night) 10 else 0) + i))
-            }
-            // "Resets in 5:12:03": a countdown the launcher ticks itself, in the roomy layouts only.
-            val endsAt = if (night) store?.night?.endsAt else store?.endsAt
-            val now = System.currentTimeMillis()
-            val roomy = night || layout == WidgetRules.Layout.GRID
-            if (roomy && endsAt != null && endsAt > now && store?.signInNeeded != true) {
-                views.setChronometer(R.id.widget_reset, SystemClock.elapsedRealtime() + (endsAt - now), if (night) "Ends in %s" else "Resets in %s", true)
-                views.setChronometerCountDown(R.id.widget_reset, true)
-                views.setViewVisibility(R.id.widget_reset, android.view.View.VISIBLE)
-            } else if (roomy) {
-                views.setViewVisibility(R.id.widget_reset, android.view.View.GONE)
             }
             manager.updateAppWidget(id, views)
         }

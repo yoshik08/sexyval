@@ -5,6 +5,8 @@ import { api } from '../../lib/api';
 import { Btn, ErrorNote } from '../../components/kit';
 import { showToast } from '../../components/ui';
 
+const TIP_KEY = 'sv:tip:switch';
+
 const STATUS: Record<AccountInfo['status'], string> = {
   ok: 'Signed in',
   pending: 'Not checked yet',
@@ -34,7 +36,15 @@ export function AccountSection({ state }: { state: AppState | null }) {
     setError(null);
     try {
       const a = await api.rpc<AccountInfo | null>('accounts:add');
-      if (a) showToast(`Signed in as ${a.name ?? 'your Riot account'}${a.tag ? `#${a.tag}` : ''}`, 'ok');
+      if (a) {
+        showToast(`Signed in as ${a.name ?? 'your Riot account'}${a.tag ? `#${a.tag}` : ''}`, 'ok');
+        // The switch gesture, taught once, the first time there are two accounts to switch between.
+        const n = (await api.rpc<AccountInfo[]>('accounts:list')).length;
+        if (n > 1 && !localStorage.getItem(TIP_KEY)) {
+          localStorage.setItem(TIP_KEY, '1');
+          setTimeout(() => showToast('Tip: double-tap More to switch accounts', 'info', 6000), 1200);
+        }
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -116,7 +126,10 @@ export function AccountSection({ state }: { state: AppState | null }) {
       <Btn className="tap mt-3 w-full justify-center" disabled={busy != null} onClick={() => void add()}>
         {busy === 'add' ? 'Waiting for Riot’s sign-in…' : 'Add another Riot account'}
       </Btn>
-      <p className="mt-2 text-xs text-faint">Each account signs in on Riot’s own page and keeps its own store history, matches and widget.</p>
+      <p className="mt-2 text-xs text-faint">
+        Each account signs in on Riot’s own page and keeps its own store history, matches and widget.
+        {list.length > 1 && ' Double-tap More at the bottom to switch between them.'}
+      </p>
       {error && (
         <div className="mt-3">
           <ErrorNote>{error}</ErrorNote>
