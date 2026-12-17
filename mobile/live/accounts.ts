@@ -1,8 +1,9 @@
 // Riot accounts on Android (docs/android-port.md B4). Riot's page runs in the RiotNative plugin, which also keeps
 // each account's SSO cookies, encrypted, out of JS. Tokens live in memory only (CLAUDE.md rule 4): every app start
 // mints fresh ones with a cookie-only re-auth, like desktop's silent re-auth and the yoshik.xyz/val Worker.
-// An account is never signed out on its own (rule 6): when Riot asks for a new login the account, its store and
-// its data stay, and the app offers "Sign in again".
+// An account is never signed out on its own (rule 6): Riot's login page counts only as desktop counts it
+// (shared/reauthPolicy.ts): three answers in a row, hours apart, before "Sign in again". Even then the account, its
+// store and its data stay.
 import { parseAuthRedirect, REAL_AUTH_URLS, type AuthUrls } from '../../shared/connection';
 import type { AccountInfo } from '../../shared/features';
 import { BROWSER_HEADERS, classifyAuthorize, completeSignIn, entitlementFor, redirectTarget } from '../../core/auth/signIn';
@@ -11,6 +12,7 @@ import type { Platform } from '../../core/platform';
 import type { AccountsProvider, SignedInRef } from '../../core/auth/provider';
 import type { ValCookie } from '../../shared/valWeb';
 import { nativeCode, RiotNative } from '../plugins/riotNative';
+import { onLoginForm, readStreak, type Clock, type LoginStreak } from '../../shared/reauthPolicy';
 
 interface StoredAccount {
   id: string;
@@ -20,6 +22,8 @@ interface StoredAccount {
   region: string;
   addedAt: number;
   lastOkAt?: number;
+  /** Riot's login page answers in a row (shared/reauthPolicy.ts), so a restart or an update continues the count. */
+  streak?: LoginStreak;
 }
 
 export interface Tokens {
@@ -56,7 +60,20 @@ export const COPY = {
   session: 'Riot asked for a new sign-in. Your account and its data are kept.',
   network: 'Riot could not be reached. SexyVal tries again when you refresh.',
   refused: 'Riot did not refresh the sign-in this time. SexyVal tries again when you refresh.',
+  retrying: 'Riot did not take the saved sign-in this time. Your account is kept and SexyVal tries again shortly.',
 };
+
+/** Test seams: the clock the strike rule reads, the retry timer, and who hears "Riot wants a new sign-in". */
+export interface AccountsOptions {
+  clock?: () => Clock;
+  later?: (fn: () => void, ms: number) => void;
+  /** Called once when an account turns into "Sign in again" (the Account notification, design spec C8). */
+  onSignInNeeded?: (label: string) => void;
+}
+
+/** One id per run of the app: monotonic times only compare within one run (shared/reauthPolicy.ts elapsedMs). */
+const BOOT = randomId();
+const systemClock = (): Clock => ({ wall: Date.now(), mono: performance.now(), boot: BOOT });
 
 function randomId(): string {
   const b = crypto.getRandomValues(new Uint8Array(6));
@@ -80,7 +97,10 @@ export class RiotAccounts implements AccountsProvider {
     readonly targets: RiotTargets,
     private readonly onChange: () => void,
     private readonly signInUa: 'default' | 'chrome' = 'default',
+    private readonly opts: AccountsOptions = {},
   ) {}
+
+  private readonly retryTimers = new Set<string>();
 
   async load(): Promise<void> {
     const s = await this.platform.json.readJson<{ accounts?: StoredAccount[]; activeId?: string | null }>(FILE, {});
@@ -280,7 +300,7 @@ export class RiotAccounts implements AccountsProvider {
     }
     const v = classifyAuthorize(res.status, res.headers.location);
     this.platform.log.info(`re-auth ${v.kind}: ${v.kind === 'ok' ? redirectTarget(res.headers.location) : v.detail} (${res.sentCookies} cookies sent)`);
-    if (v.kind === 'session') return fail('error', COPY.session);
+    if (v.kind === 'session') return this.loginPage(id, fail);
     if (v.kind === 'network') return fail('offline', COPY.network);
     if (v.kind === 'refused') return fail('error', COPY.refused);
     let entitlement: string;
@@ -294,10 +314,43 @@ export class RiotAccounts implements AccountsProvider {
     this.tokens.set(id, t);
     this.status.set(id, 'ok');
     const a = this.accounts.find((x) => x.id === id);
-    if (a) a.lastOkAt = Date.now();
+    if (a) {
+      a.lastOkAt = Date.now();
+      delete a.streak; // a success ends the streak (shared/reauthPolicy.ts)
+    }
     if (id === this.activeId) this.problem = null;
     this.save();
     this.onChange();
     return t;
+  }
+
+  /**
+   * Riot answered the cookie re-auth with its login page. Desktop's rule (Hard rule 6): it counts at most once every
+   * 2 hours, and only the third counted answer in a row makes the account "Sign in again". Until then the account
+   * reads as "can't reach Riot" and tries again on desktop's schedule (2, 10, 30, 60 min, then every 2 h).
+   */
+  private loginPage(id: string, fail: (status: AccountInfo['status'], why: string) => null): null {
+    const a = this.accounts.find((x) => x.id === id);
+    if (!a) return fail('error', COPY.session);
+    const wasExpired = (a.streak?.strikes ?? 0) >= 3;
+    const r = onLoginForm(readStreak(a.streak), (this.opts.clock ?? systemClock)());
+    a.streak = r.streak;
+    this.save();
+    this.platform.log.info(`re-auth: login page (${r.streak.strikes} of 3 strikes, ${r.streak.attempts} in a row${r.counted ? '' : ', within 2 h of the last'})`);
+    this.retryLater(id, r.retryInMs);
+    if (!r.expire) return fail('offline', COPY.retrying);
+    if (!wasExpired) this.opts.onSignInNeeded?.(this.label(a) ?? 'Your Riot account');
+    return fail('expired', COPY.session);
+  }
+
+  /** One pending quiet retry per account; it only runs if nothing minted tokens in the meantime. */
+  private retryLater(id: string, ms: number): void {
+    if (this.retryTimers.has(id)) return;
+    this.retryTimers.add(id);
+    (this.opts.later ?? ((fn, t) => void setTimeout(fn, t)))(() => {
+      this.retryTimers.delete(id);
+      if (!this.accounts.some((x) => x.id === id) || this.tokens.has(id)) return;
+      void this.tokensFor(id);
+    }, ms);
   }
 }

@@ -99,14 +99,46 @@ describe('RiotAccounts re-auth after a restart', () => {
     expect(a.list()[0].status).toBe('ok');
   });
 
-  it('Riot’s login page keeps the account and asks for a new sign-in', async () => {
-    const { a, id } = await restarted();
+  it('Riot’s login page counts like desktop: three times, hours apart, before “Sign in again” (rule 6)', async () => {
+    const p = platform();
+    const first = new RiotAccounts(p, targets, () => undefined);
+    await first.load();
+    native.signIn.mockResolvedValue({ redirect: OK_REDIRECT, cookies: 3 });
+    const { id } = (await first.add())!;
+    let wall = Date.parse('2026-12-17T10:00:00Z');
+    let mono = 1000;
+    const retries: number[] = [];
+    const needed = vi.fn();
+    const a = new RiotAccounts(p, targets, () => undefined, 'default', { clock: () => ({ wall, mono, boot: 'run-1' }), later: (_fn, ms) => void retries.push(ms), onSignInNeeded: needed });
+    await a.load();
     native.http.mockResolvedValue(reply(303, 'https://authenticate.riotgames.com/login?client_id=x'));
     expect(await a.tokensFor(id)).toBeNull();
-    expect(a.list()).toHaveLength(1);
-    expect(a.list()[0].status).toBe('error');
+    expect(a.list()[0].status).toBe('offline');
+    expect(a.problem).toBe(COPY.retrying);
+    expect(retries).toEqual([2 * 60_000]);
+    // Minutes later: doesn't count again.
+    wall += 5 * 60_000;
+    mono += 5 * 60_000;
+    expect(await a.tokensFor(id)).toBeNull();
+    expect(a.list()[0].status).toBe('offline');
+    // Two more, each 2 h apart: the third counted answer asks for a new sign-in, once.
+    for (let i = 0; i < 2; i++) {
+      wall += 2 * 3600_000;
+      mono += 2 * 3600_000;
+      expect(await a.tokensFor(id)).toBeNull();
+    }
+    expect(a.list()[0].status).toBe('expired');
     expect(a.problem).toBe(COPY.session);
+    expect(needed).toHaveBeenCalledTimes(1);
+    expect(a.list()).toHaveLength(1);
     expect(native.forget).not.toHaveBeenCalled();
+    // The count survives a restart (accounts.json), and a success ends it.
+    const b = new RiotAccounts(p, targets, () => undefined, 'default', { clock: () => ({ wall, mono, boot: 'run-2' }), later: () => undefined });
+    await b.load();
+    expect(JSON.stringify([...p.files.values()])).toContain('strikes');
+    native.http.mockResolvedValue(reply(303, 'https://playvalorant.com/opt_in#access_token=AT9&id_token=IT9&expires_in=3600'));
+    expect((await b.tokensFor(id))?.entitlement).toBe('ENT-for-AT9');
+    expect(JSON.stringify([...p.files.values()])).not.toContain('strikes');
   });
 
   it('network failures, 5xx and odd answers keep everything and retry next time', async () => {

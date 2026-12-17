@@ -44,6 +44,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
 
         return when (val r = StoreFetcher(ctx, cfg).fetch()) {
             is StoreFetcher.Outcome.Store -> {
+                WidgetData.saveStreak(ctx, cfg.puuid, null) // a success ends any login-page streak
                 // The whole answer goes to the app's store history first, whatever the widget makes of it.
                 try {
                     WidgetData.addCapture(ctx, cfg.puuid, cfg.label, now, r.storefront)
@@ -66,8 +67,20 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 done(ctx, store.endsAt)
             }
             is StoreFetcher.Outcome.SignInNeeded -> {
+                // Hard rule 6, as in the app (ReauthRules): only the third login page in a row, hours apart, says
+                // "Sign in again"; before that it's one more failed refresh.
+                val v = ReauthRules.onLoginForm(WidgetData.streak(ctx, cfg.puuid), now)
+                WidgetData.saveStreak(ctx, cfg.puuid, v.streak)
+                Log.i(TAG, "refresh: Riot's login page (${v.streak.strikes} of ${ReauthRules.STRIKES_TO_EXPIRE}); the account is kept")
+                if (!v.expire) {
+                    StoreWidget.refreshing = 0
+                    StoreWidget.renderAll(ctx, fetchImages = true)
+                    return Result.success()
+                }
+                if (saved != null && !saved.signInNeeded && cfg.notifications) {
+                    Notify.post(ctx, "account", "Sign in again", "Riot asked ${cfg.label} to sign in again. Your account and its data are kept.", "settings:accounts", "account")
+                }
                 saved?.let { WidgetData.saveStore(ctx, it.copy(signInNeeded = true)) }
-                Log.i(TAG, "refresh: Riot asked for a new sign-in; the account is kept")
                 done(ctx, null)
             }
             is StoreFetcher.Outcome.Failed -> {
