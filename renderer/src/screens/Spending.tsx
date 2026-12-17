@@ -18,9 +18,10 @@ const CURRENCIES = ['USD', 'INR', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'PHP', 'IDR
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: React.ReactNode; tone?: string }) {
   return (
-    <Panel className="flex flex-col gap-1 p-5">
+    <Panel className="flex min-w-0 flex-col gap-1 p-5 m:p-4">
       <div className="text-xs font-medium text-muted">{label}</div>
-      <div className={cx('t-num text-[30px] leading-tight', tone ?? 'text-ink')}>{value}</div>
+      {/* Half a 360 dp phone is too narrow for "₹1,40,804" at 30 px (2.2 bug hunt). */}
+      <div className={cx('t-num text-[30px] leading-tight m:text-[22px] m:[overflow-wrap:anywhere]', tone ?? 'text-ink')}>{value}</div>
       {sub && <div className="text-xs text-faint">{sub}</div>}
     </Panel>
   );

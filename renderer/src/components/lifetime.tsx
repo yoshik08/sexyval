@@ -182,13 +182,14 @@ export function LifetimeSection({ puuid, onOpenMatch }: { puuid: string; onOpenM
     <div data-lifetime className="flex flex-col gap-5">
       {err && <ErrorNote>{err}</ErrorNote>}
       <Panel className="p-5">
-        <div className="mb-4 flex items-baseline justify-between gap-4">
+        <div className="mb-4 flex items-baseline justify-between gap-4 m:flex-col m:gap-1">
           <h2 className="t-head text-md">Lifetime</h2>
           <span className="text-xs text-faint">
             Competitive record from every act · K/D, ACS, ADR and HS% from the {view.loaded} most recent of {view.totalMatches} matches
           </span>
         </div>
-        <div className="grid grid-cols-8 gap-4">
+        {/* Eight columns cut every number to "5." on a 360 dp phone: four per row there (2.2 bug hunt). */}
+        <div className="grid grid-cols-8 gap-4 m:grid-cols-4 m:gap-x-3 m:gap-y-4">
           <Stat k="Matches" v={view.totalMatches} sub={`${view.competitive.matches} competitive`} />
           <Stat k="Win rate" v={view.competitive.winRate != null ? `${view.competitive.winRate}%` : '–'} sub={`${view.competitive.wins}W ${view.competitive.losses}L`} />
           <Stat k="K/D" v={kd(t.kd)} />
