@@ -4,6 +4,11 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.7 (SexyVal for Android 2.3.1)
+
+- **Career is always you.** Looking up another player (search, a recent name, People, or a player in a match) now opens them on their own screen above your Career. Back, the Career button, Home's rank card and "Last matches" always bring you back to your own profile, where you left it. Before, the last player you looked up stayed in the Career tab.
+- **Windows:** no changes in 2.9.7.
+
 ## What's new in 2.9.6 (SexyVal for Android 2.3)
 
 - **Career has every match.** Scroll down and older matches keep loading, one page at a time, slowing down when Riot asks it to. Matches you've already seen are kept on the phone, so they don't load twice. At the end it says so: Riot only keeps each player's recent history.

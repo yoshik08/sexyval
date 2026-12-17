@@ -37,8 +37,13 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.6</a> and SexyVal for Android 2.3.0, see <a href="#whats-new-in-296-sexyval-for-android-23">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.7</a> and SexyVal for Android 2.3.1, see <a href="#whats-new-in-297-sexyval-for-android-231">what's new</a></td></tr>
 </table>
+
+## What's new in 2.9.7 (SexyVal for Android 2.3.1)
+
+- **Career is always you.** Looking up another player (search, a recent name, People, or a player in a match) now opens them on their own screen above your Career. Back, the Career button, Home's rank card and "Last matches" always bring you back to your own profile, where you left it. Before, the last player you looked up stayed in the Career tab.
+- **Windows:** no changes in 2.9.7.
 
 ## What's new in 2.9.6 (SexyVal for Android 2.3)
 

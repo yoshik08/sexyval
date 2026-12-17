@@ -7,7 +7,7 @@ import { Broadcast, CaretLeft, ChartLine, DotsThree, House, Storefront } from '.
 import { clearRpcCache } from '../components/kit';
 import { StoreScreen, type StoreTab } from '../mobile/StoreScreen';
 import { HomeScreen } from '../mobile/HomeScreen';
-import { CareerScreen } from '../mobile/CareerScreen';
+import { canRestorePushed, CareerScreen } from '../mobile/CareerScreen';
 import { DESTS, MoreScreen } from '../mobile/MoreScreen';
 import { GearSix } from '../lib/icons';
 import { LiveScreen } from '../screens/Live';
@@ -80,6 +80,8 @@ const TAB_OF: Partial<Record<string, Tab>> = { home: 'home', shop: 'store', stor
 interface Pushed {
   view: View;
   sub?: string;
+  /** The player a pushed `profiles` screen shows; saved with it for process death (sv:nav). */
+  query?: string;
 }
 
 const NO_PLAYERS: never[] = [];
@@ -98,6 +100,8 @@ export function MobileShell() {
   const [tab, setTab] = useState<Tab>(START);
   const [pushed, setPushed] = useState<Pushed | null>(null);
   const [profileQuery, setProfileQuery] = useState<string | undefined>(undefined);
+  // Each opened player gets a fresh screen, even the same player twice in a row (2.3.1).
+  const [profileOpen, setProfileOpen] = useState(0);
   const [mmrQuery, setMmrQuery] = useState<string | undefined>(undefined);
   const [shopTab, setShopTabState] = useState<ShopTab>('daily');
   // Asking for a Store sub-tab (a notification, a Home card) starts the Store fresh on it, even if it's the same one.
@@ -121,13 +125,15 @@ export function MobileShell() {
   // Process death (2.2 bug hunt): where the user was is saved whenever the app goes to the background, and put back
   // only when Android re-created the app after killing it (launch:info), never on a launch from the icon.
   const place = useRef<{ tab: Tab; pushed: Pushed | null; key: string }>({ tab: START, pushed: null, key: START });
+  const shownPlayer = useRef<string | undefined>(undefined);
   useEffect(() => {
     const save = () => {
       if (document.visibilityState !== 'hidden') return;
       const p = place.current;
       if (scroller.current) positions.current[p.key] = scroller.current.scrollTop;
       try {
-        localStorage.setItem(NAV_KEY, JSON.stringify({ at: Date.now(), tab: p.tab, pushed: p.pushed, positions: positions.current }));
+        const pushedNow = p.pushed?.view === 'profiles' ? { ...p.pushed, query: shownPlayer.current } : p.pushed;
+        localStorage.setItem(NAV_KEY, JSON.stringify({ at: Date.now(), tab: p.tab, pushed: pushedNow, positions: positions.current }));
       } catch {
         /* storage full: nothing to restore next time */
       }
@@ -147,10 +153,14 @@ export function MobileShell() {
           setVisited((v) => (v.includes(saved.tab) ? v : [...v, saved.tab]));
           setTab(saved.tab);
         }
-        if (saved.pushed?.view && saved.pushed.view in TITLE) setPushed(saved.pushed);
+        // A player screen saved without its player would reopen as you, so it isn't put back.
+        if (canRestorePushed(saved.pushed) && saved.pushed!.view in TITLE) {
+          if (saved.pushed!.view === 'profiles') setProfileQuery(saved.pushed!.query);
+          setPushed(saved.pushed);
+        }
         // The page may still be filling in: put the scroll back once more when it has.
         setTimeout(() => {
-          const k = saved.pushed?.view ? `push:${saved.pushed.view}` : saved.tab;
+          const k = canRestorePushed(saved.pushed) ? `push:${saved.pushed!.view}` : saved.tab;
           if (scroller.current && saved.positions?.[k]) scroller.current.scrollTop = saved.positions[k];
         }, 900);
       })
@@ -158,6 +168,7 @@ export function MobileShell() {
   }, []);
   const key = pushed ? `push:${pushed.view}` : tab;
   place.current = { tab, pushed, key };
+  shownPlayer.current = profileQuery;
 
   useEffect(() => {
     preloadScreens();
@@ -217,6 +228,12 @@ export function MobileShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   );
+  // Another player (from Career, Live, Hub): their own screen above the tabs, so the Career tab stays you.
+  const openPlayer = (q: string | undefined) => {
+    setProfileQuery(q);
+    setProfileOpen((n) => n + 1);
+    push('profiles');
+  };
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = positions.current[key] ?? 0;
     // A kept tab coming back gets the same 170 ms screen-in a fresh one gets; back from a pushed screen it comes
@@ -237,9 +254,10 @@ export function MobileShell() {
   // pushed as its own Career screen, so Back returns to the match.
   useEffect(() => {
     if (!playerNav) return;
-    if (playerNav.view === 'mmr') setMmrQuery(playerNav.query);
-    else setProfileQuery(playerNav.query);
-    push(playerNav.view);
+    if (playerNav.view === 'mmr') {
+      setMmrQuery(playerNav.query);
+      push('mmr');
+    } else openPlayer(playerNav.query);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerNav?.n]);
 
@@ -342,10 +360,6 @@ export function MobileShell() {
   const connected = state.conn.status === 'connected';
   const valorant = !!state.conn.valorant;
   const toLoadout = () => push('loadout');
-  const hubProfile = (q: string) => {
-    setProfileQuery(q);
-    push('profiles');
-  };
 
   const tabTo = (t: 'store' | 'live' | 'career', sub?: string) => {
     if (t === 'store') setShopTab(sub === 'night' || sub === 'history' ? sub : 'daily');
@@ -367,7 +381,7 @@ export function MobileShell() {
       case 'mmr':
         return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />;
       case 'hub':
-        return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onProfile={hubProfile} />;
+        return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onProfile={openPlayer} />;
       case 'lineups':
         return <LineupsScreen initialTab={sub === 'mine' || sub === 'library' ? sub : undefined} />;
       case 'replays':
@@ -388,7 +402,7 @@ export function MobileShell() {
       case 'store':
         return <StoreScreen key={shopNav} initialTab={shopTab} connected={connected} account={state.conn.account} />;
       case 'career':
-        return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} />;
+        return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onOpenPlayer={openPlayer} />;
       case 'more':
         return <MoreScreen state={state} onOpen={push} />;
       case 'live':
@@ -402,7 +416,7 @@ export function MobileShell() {
         {pushed && (
           <div key={key} ref={pushedEl} className="push-in min-h-full origin-left">
             {pushed.view === 'profiles' ? (
-              <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
+              <CareerScreen key={profileOpen} connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
             ) : (
               <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
                 {REFRESHABLE.has(pushed.view) && (
