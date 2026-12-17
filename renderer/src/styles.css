@@ -640,6 +640,8 @@ html.m-shell {
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  /* The left window inset alone (--sal also carries the rail on wider windows). */
+  --inset-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --kb: 0px;
   --sheet: #09090a;
@@ -657,6 +659,20 @@ html.m-shell {
   html.m-shell {
     --gutter: 32px;
   }
+}
+/* Medium and expanded windows (C3, C4): the rail replaces the bottom bar, so nothing sits at the bottom and the page
+   starts right of the rail. --sal carries the rail's width so every inset-aware element moves with it. */
+html.m-shell.m-wide {
+  --nav-h: 0px;
+  --sal: calc(var(--rail-w) + var(--inset-l));
+}
+html.m-shell.m-wide.m-expanded {
+  --sal: calc(var(--rail-w) + 140px + var(--inset-l));
+}
+/* Readable line length on tablets: the content column stays phone-shaped-ish and centred. */
+html.m-shell.m-expanded [data-scroller] > div {
+  max-width: 980px;
+  margin-inline: auto;
 }
 html.m-shell body {
   overscroll-behavior: none;

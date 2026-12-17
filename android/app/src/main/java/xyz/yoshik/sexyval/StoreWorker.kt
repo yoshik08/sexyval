@@ -60,7 +60,7 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 val items = daily.offers.take(4).map { o ->
                     index[o.levelId]?.copy(cost = o.cost) ?: WidgetData.Item(o.levelId, null, "New skin", null, o.cost, emptyList())
                 }
-                var store = WidgetData.Store(cfg.puuid, cfg.label, daily.endsAt, now, items, notifiedFor = saved?.notifiedFor, source = "refresh")
+                var store = WidgetData.Store(cfg.puuid, cfg.label, daily.endsAt, now, items, notifiedFor = saved?.notifiedFor, source = "refresh", night = saved?.night)
                 store = notifyWatchlist(ctx, cfg, store)
                 WidgetData.saveStore(ctx, store)
                 Log.i(TAG, "refresh: store updated (${items.size} offers)")
@@ -105,7 +105,15 @@ class StoreWorker(context: Context, params: WorkerParameters) : Worker(context, 
         if (!cfg.notifications || cfg.wishlist.isEmpty() || store.endsAt == null || store.notifiedFor == store.endsAt) return store
         val hits = store.items.filter { it.skinId != null && it.skinId in cfg.wishlist }
         if (hits.isEmpty()) return store
-        Notify.post(ctx, "store", "Wishlist skin in your store", hits.joinToString(", ") { it.name }, "shop", "wishlist")
+        // One skin: its sheet opens, and its art shows on its tier's glow (C8).
+        val first = hits.first()
+        val picture = try {
+            Notify.skinPicture(ctx, first.images.firstOrNull(), first.color)
+        } catch (_: Exception) {
+            null
+        }
+        val nav = if (hits.size == 1 && first.skinId != null) "skin:${first.skinId}" else "shop"
+        Notify.post(ctx, "store", "Wishlist skin in your store", hits.joinToString(", ") { it.name }, nav, "wishlist", Notify.Live(picture = picture))
         return store.copy(notifiedFor = store.endsAt)
     }
 

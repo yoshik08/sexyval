@@ -111,7 +111,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
   const notify = (title: string, body: string, o?: NotifyOptions) => {
     toast('info', `${title}: ${body}`);
     if (!getSettings().notifications) return;
-    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag }).catch((e) => log.warn('notification failed', e));
+    void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag, image: o?.image, color: o?.color }).catch((e) => log.warn('notification failed', e));
   };
 
   // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a heads-up "Match found" with its own

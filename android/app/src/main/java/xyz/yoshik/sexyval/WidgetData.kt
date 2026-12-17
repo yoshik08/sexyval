@@ -51,7 +51,11 @@ object WidgetData {
         val notifiedFor: Long? = null,
         /** "app" or "refresh". */
         val source: String = "app",
+        /** The Night Market while it runs (from the app; the background refresh keeps the last one). */
+        val night: Night? = null,
     )
+
+    data class Night(val endsAt: Long?, val items: List<Item>)
 
     private val lock = Any()
 
@@ -136,6 +140,10 @@ object WidgetData {
             signInNeeded = o.optBoolean("signInNeeded", false),
             notifiedFor = o.optLong("notifiedFor", 0).takeIf { it > 0 },
             source = o.optString("source", "app"),
+            night = o.optJSONObject("night")?.let { n ->
+                val list = n.optJSONArray("items")
+                Night(n.optLong("endsAt", 0).takeIf { it > 0 }, (0 until (list?.length() ?: 0)).mapNotNull { i -> list?.optJSONObject(i)?.let(::parseItem) })
+            },
         )
     }
 
@@ -149,18 +157,20 @@ object WidgetData {
     )
 
     fun saveStore(context: Context, s: Store) {
-        val items = JSONArray()
-        for (i in s.items) {
-            items.put(
-                JSONObject()
-                    .put("levelId", i.levelId)
-                    .put("skinId", i.skinId ?: JSONObject.NULL)
-                    .put("name", i.name)
-                    .put("color", i.color ?: JSONObject.NULL)
-                    .put("cost", i.cost)
-                    .put("images", JSONArray(i.images)),
-            )
+        fun json(list: List<Item>) = JSONArray().apply {
+            for (i in list) {
+                put(
+                    JSONObject()
+                        .put("levelId", i.levelId)
+                        .put("skinId", i.skinId ?: JSONObject.NULL)
+                        .put("name", i.name)
+                        .put("color", i.color ?: JSONObject.NULL)
+                        .put("cost", i.cost)
+                        .put("images", JSONArray(i.images)),
+                )
+            }
         }
+        val items = json(s.items)
         val o = JSONObject()
             .put("puuid", s.puuid)
             .put("label", s.label)
@@ -170,6 +180,7 @@ object WidgetData {
             .put("signInNeeded", s.signInNeeded)
             .put("notifiedFor", s.notifiedFor ?: 0)
             .put("source", s.source)
+        s.night?.let { o.put("night", JSONObject().put("endsAt", it.endsAt ?: 0).put("items", json(it.items))) }
         write(context, "store.json", o.toString())
     }
 

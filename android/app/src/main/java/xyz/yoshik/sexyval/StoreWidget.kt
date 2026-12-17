@@ -17,6 +17,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.widget.RemoteViews
@@ -67,6 +68,18 @@ class StoreWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/** The Night Market widget: the same drawing with the six night offers (StoreWidget.render night = true). */
+class NightWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        StoreWidget.render(context, ids, fetchImages = false, night = true)
+        StoreScheduler.renderSoon(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        StoreWidget.render(context, intArrayOf(id), fetchImages = false, night = true)
+    }
+}
+
 object StoreWidget {
     /** When the refresh button was last tapped (an "Updating…" note until the refresh lands or 2 minutes pass). */
     @Volatile
@@ -81,10 +94,15 @@ object StoreWidget {
     fun renderAll(context: Context, fetchImages: Boolean) {
         val ids = ids(context)
         if (ids.isNotEmpty()) render(context, ids, fetchImages)
+        val nights = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NightWidgetProvider::class.java))
+        if (nights.isNotEmpty()) render(context, nights, fetchImages, night = true)
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) writePreviews(context, fetchImages)
     }
 
-    fun render(context: Context, ids: IntArray, fetchImages: Boolean) {
+    private val CELLS = intArrayOf(R.id.cell0, R.id.cell1, R.id.cell2, R.id.cell3)
+    private val NIGHT_CELLS = intArrayOf(R.id.cell0, R.id.cell1, R.id.cell2, R.id.cell3, R.id.cell4, R.id.cell5)
+
+    fun render(context: Context, ids: IntArray, fetchImages: Boolean, night: Boolean = false) {
         val manager = AppWidgetManager.getInstance(context)
         val cfg = WidgetData.config(context)
         val store = WidgetData.store(context)?.takeIf { cfg != null && it.puuid == cfg.puuid }
@@ -94,28 +112,48 @@ object StoreWidget {
             // The smallest size the launcher reports is the portrait one: draw for it so nothing is cut off.
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).takeIf { it > 0 } ?: 250
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180).takeIf { it > 0 } ?: 180
-            val views = RemoteViews(context.packageName, R.layout.widget_store)
-            views.setImageViewBitmap(R.id.widget_content, draw(context, cfg, store, w, h, media))
-            views.setContentDescription(R.id.widget_content, describe(cfg, store))
-            views.setOnClickPendingIntent(R.id.widget_root, openStore(context))
-            views.setOnClickPendingIntent(R.id.widget_refresh, refresh(context))
+            val layout = WidgetRules.layoutFor(w, h)
+            val views = RemoteViews(context.packageName, if (night) R.layout.widget_night else if (layout == WidgetRules.Layout.ROW) R.layout.widget_store_row else R.layout.widget_store)
+            views.setImageViewBitmap(R.id.widget_content, draw(context, cfg, store, w, h, media, night))
+            views.setContentDescription(R.id.widget_content, describe(cfg, store, night))
+            views.setOnClickPendingIntent(R.id.widget_root, open(context, if (night) "shop:night" else "shop", if (night) 7003 else 7001))
+            if (!night) views.setOnClickPendingIntent(R.id.widget_refresh, refresh(context))
+            // Each skin opens its own sheet (nav "skin:<id>"); a cell without a skin opens the Store.
+            val items = (if (night) store?.night?.items else store?.items).orEmpty()
+            val cells = if (night) NIGHT_CELLS else CELLS
+            for ((i, cell) in cells.withIndex()) {
+                val skin = items.getOrNull(i)?.skinId
+                views.setOnClickPendingIntent(cell, open(context, if (skin != null) "skin:$skin" else if (night) "shop:night" else "shop", 7100 + (if (night) 10 else 0) + i))
+            }
+            // "Resets in 5:12:03": a countdown the launcher ticks itself, in the roomy layouts only.
+            val endsAt = if (night) store?.night?.endsAt else store?.endsAt
+            val now = System.currentTimeMillis()
+            val roomy = night || layout == WidgetRules.Layout.GRID
+            if (roomy && endsAt != null && endsAt > now && store?.signInNeeded != true) {
+                views.setChronometer(R.id.widget_reset, SystemClock.elapsedRealtime() + (endsAt - now), if (night) "Ends in %s" else "Resets in %s", true)
+                views.setChronometerCountDown(R.id.widget_reset, true)
+                views.setViewVisibility(R.id.widget_reset, android.view.View.VISIBLE)
+            } else if (roomy) {
+                views.setViewVisibility(R.id.widget_reset, android.view.View.GONE)
+            }
             manager.updateAppWidget(id, views)
         }
     }
 
-    private fun describe(cfg: WidgetData.Config?, store: WidgetData.Store?): String = when {
+    private fun describe(cfg: WidgetData.Config?, store: WidgetData.Store?, night: Boolean): String = when {
         cfg == null -> "SexyVal Store. Sign in to SexyVal."
+        night -> store?.night?.takeIf { it.items.isNotEmpty() && (it.endsAt ?: Long.MAX_VALUE) > System.currentTimeMillis() }?.let { n -> "Night Market: " + n.items.joinToString(", ") { i -> i.name } } ?: "No Night Market right now."
         store == null || store.items.isEmpty() -> "SexyVal Store. Open SexyVal to load your store."
         else -> "Today's store: " + store.items.joinToString(", ") { it.name }
     }
 
-    private fun openStore(context: Context): PendingIntent {
+    private fun open(context: Context, nav: String, code: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(Notify.EXTRA_NAV, "shop")
-        return PendingIntent.getActivity(context, 7001, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            .putExtra(Notify.EXTRA_NAV, nav)
+        return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun refresh(context: Context): PendingIntent {
@@ -139,7 +177,7 @@ object StoreWidget {
         return face
     }
 
-    fun draw(context: Context, cfg: WidgetData.Config?, store: WidgetData.Store?, widthDp: Int, heightDp: Int, media: Pictures): Bitmap {
+    fun draw(context: Context, cfg: WidgetData.Config?, store: WidgetData.Store?, widthDp: Int, heightDp: Int, media: Pictures, night: Boolean = false): Bitmap {
         val dm = context.resources.displayMetrics
         // Big enough to be sharp, small enough for RemoteViews' bitmap budget.
         val density = min(dm.density, 900f / maxOf(widthDp, heightDp, 1))
@@ -156,24 +194,31 @@ object StoreWidget {
             typeface = font(context)
             textAlign = Paint.Align.CENTER
         }
-        if (cfg == null || store == null || store.items.isEmpty()) {
-            val title = if (cfg == null) "Sign in to SexyVal" else "Open SexyVal to load your store"
+        val nightOn = store?.night?.takeIf { it.items.isNotEmpty() && (it.endsAt ?: Long.MAX_VALUE) > System.currentTimeMillis() }
+        if (cfg == null || store == null || store.items.isEmpty() || (night && nightOn == null)) {
+            val title = when {
+                cfg == null -> "Sign in to SexyVal"
+                night && store != null && store.items.isNotEmpty() -> "No Night Market right now"
+                else -> "Open SexyVal to load your store"
+            }
             text.textSize = dp(15f)
             c.drawText(TextUtils.ellipsize(title, text, w - dp(32f), TextUtils.TruncateAt.END).toString(), w / 2f, h / 2f, text)
             return bmp
         }
 
         val layout = WidgetRules.layoutFor(widthDp, heightDp)
-        val (cols, rows) = when (layout) {
-            WidgetRules.Layout.ROW -> 4 to 1
+        val (cols, rows) = when {
+            night -> 3 to 2
+            layout == WidgetRules.Layout.ROW -> 4 to 1
             else -> 2 to 2
         }
-        val names = layout == WidgetRules.Layout.GRID
+        val names = !night && layout == WidgetRules.Layout.GRID
+        val shown = if (night) nightOn!!.items.take(6) else store.items.take(4)
         val pad = dp(10f)
         val cw = (w - pad * 2) / cols
         val ch = (h - pad * 2) / rows
-        val stale = store.signInNeeded || (store.endsAt ?: Long.MAX_VALUE) <= System.currentTimeMillis()
-        for ((i, item) in store.items.take(4).withIndex()) {
+        val stale = !night && (store.signInNeeded || (store.endsAt ?: Long.MAX_VALUE) <= System.currentTimeMillis())
+        for ((i, item) in shown.withIndex()) {
             val x = pad + (i % cols) * cw
             val y = pad + (i / cols) * ch
             val imageBottom = if (names) y + ch * 0.68f else y + ch
@@ -207,7 +252,7 @@ object StoreWidget {
             refreshing > 0 && System.currentTimeMillis() - refreshing < 120_000 -> "Updating…"
             stale -> "Yesterday's store"
             else -> null
-        }
+        }.takeIf { !night }
         if (note != null) {
             val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(230, 255, 255, 255)

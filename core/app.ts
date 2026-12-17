@@ -2,6 +2,7 @@
 // through window.sexyval, and the events it pushes. Desktop (main/main.ts) and Android (mobile/) each create it
 // with their AppShell: the window, sign-in, network route, dialogs and other platform pieces. Moved from
 // main/main.ts startServices(); the wiring and every RPC behave as they did there.
+import { catalogSkinArt } from '../shared/skinArt';
 import { RiotChat, type ChatConnect } from './services/riotChat';
 import type { AppState, MmrState, Settings, ShopView, Toast } from '../shared/types';
 import type { AccountsOverview, NetworkStatus } from '../shared/features';
@@ -84,6 +85,9 @@ export interface NotifyOptions {
   nav?: string;
   /** A new notification with the same tag replaces the last one. */
   tag?: string;
+  /** Android: a picture for the expanded notification (the skin's art), drawn on `color`'s glow. */
+  image?: string;
+  color?: string;
 }
 
 export interface AppShell {
@@ -202,6 +206,12 @@ export async function createApp(shell: AppShell) {
   const contentNames = new ContentNamesService(dataDir('content-names.json'), shell.offersBase ?? 'https://api.henrikdev.xyz', () => getSettings().henrikKey);
   await contentNames.load();
   let reportedFor = '';
+  /** The first hit's art and tier colour, for the watchlist notification's picture. */
+  const wishArt = (skinId?: string): { image?: string; color?: string } => {
+    const c = catalog?.catalog;
+    const s = c?.skins.find((x) => x.id === skinId);
+    return s ? { image: catalogSkinArt(s)[0], color: c.tiers.find((t) => t.id === s.tierId)?.color } : {};
+  };
   const catalog = new CatalogService((n) => files.join(dataDir('catalog'), n), () => {
     shell.emit('catalog', catalog.catalog);
     sendPrices();
@@ -250,7 +260,8 @@ export async function createApp(shell: AppShell) {
         shell.notify(
           'Wishlist skin in your store',
           hits.map((h) => `${h.name}${h.kind === 'night' ? ' (Night Market)' : h.kind === 'bundle' ? ' (bundle)' : ''}`).join(', '),
-          { channel: 'store', nav: hits.every((h) => h.kind === 'night') ? 'shop:night' : 'shop', tag: 'wishlist' },
+          // One skin opens its own sheet; Android shows its art on the tier's glow (design spec C8).
+          { channel: 'store', nav: hits.length === 1 ? `skin:${hits[0].skinId}` : hits.every((h) => h.kind === 'night') ? 'shop:night' : 'shop', tag: 'wishlist', ...wishArt(hits[0]?.skinId) },
         ),
       onLoaded: (v) => {
         prices.record(v);

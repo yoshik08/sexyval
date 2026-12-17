@@ -12,7 +12,7 @@ export interface SvNotifyPlugin {
   /** Android 13+'s permission dialog when it can still be shown; otherwise the current state. */
   request(): Promise<{ permission: NotifyPermission }>;
   /** `nav` is a desktop nav string (App.tsx onNav), opened when tapped; the same `tag` replaces the last one. */
-  show(o: { channel: NotifyChannel; title: string; body: string; nav?: string; tag?: string; ongoing?: boolean; countdownTo?: number; accent?: 'atk' | 'def' | null }): Promise<{ posted: boolean }>;
+  show(o: { channel: NotifyChannel; title: string; body: string; nav?: string; tag?: string; ongoing?: boolean; countdownTo?: number; accent?: 'atk' | 'def' | null; image?: string; color?: string }): Promise<{ posted: boolean }>;
   /** Removes the notification posted with this tag. */
   cancel(o: { tag: string }): Promise<void>;
   openSettings(): Promise<void>;

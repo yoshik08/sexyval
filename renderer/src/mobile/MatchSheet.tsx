@@ -3,13 +3,14 @@ import type { MatchDetailView, ScoreboardRow } from '../../../shared/features';
 import type { MmrState } from '../../../shared/types';
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
-import { CaretRight } from '../lib/icons';
+import { CaretRight, ShareNetwork } from '../lib/icons';
 import { act } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { ErrorNote } from '../components/kit';
 import { Sheet } from '../components/mobile/Sheet';
 import { RoundBreakdown } from '../components/RoundBreakdown';
-import { Tabs } from './kit';
+import { IconBtn, Tabs, shortDate } from './kit';
+import { shareStatCard } from './share';
 
 /**
  * A match on a phone: the score, both teams as rows that fit 360 dp (agent, name, rank, K/D/A, ACS; ADR, HS% and
@@ -38,6 +39,33 @@ export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchI
   const teams = d ? [...d.teams].sort((a, b) => (a.teamId === mine ? -1 : b.teamId === mine ? 1 : 0)) : [];
   const score = teams.map((t) => t.roundsWon).join(' – ');
   const won = teams[0]?.won;
+  const me = d?.rows.find((r) => r.puuid === myPuuid);
+  // Your own line in this match as a picture (only your row: nobody else's name goes on it).
+  const share = async () => {
+    if (!d || !me) return;
+    try {
+      await shareStatCard(
+        {
+          kind: 'Match',
+          account: `${me.name ?? 'Me'}${me.tag ? `#${me.tag}` : ''}`,
+          date: shortDate(d.startTime),
+          title: `${d.mapName ?? 'Match'} ${score}`,
+          sub: [won ? 'Won' : 'Lost', d.queueTag, me.agentName].filter(Boolean).join(' · '),
+          icon: me.agentIcon ? img(me.agentIcon) : undefined,
+          accent: won ? '#32d74b' : '#ff453a',
+          facts: [
+            { k: 'K / D / A', v: `${me.kills}/${me.deaths}/${me.assists}` },
+            { k: 'ACS', v: String(Math.round(me.acs)) },
+            { k: 'HS%', v: me.hsPct != null ? `${Math.round(me.hsPct)}%` : '—' },
+          ],
+          foot: d.lengthMs ? `${Math.round(d.lengthMs / 60000)} minutes` : undefined,
+        },
+        'match.png',
+      );
+    } catch {
+      /* closed or failed: nothing to undo */
+    }
+  };
 
   return (
     <Sheet label="Match" onClose={onClose} half>
@@ -48,6 +76,13 @@ export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchI
         <div className="mt-0.5 flex items-baseline gap-3">
           <h2 className="t-title text-[30px] text-ink">{d?.mapName ?? '…'}</h2>
           {d && <span className={cx('t-num text-[26px]', mine ? (won ? 'text-win' : 'text-loss') : 'text-muted')}>{score}</span>}
+          {d && me && (
+            <span className="ml-auto self-center">
+              <IconBtn label="Share this match" onClick={() => void share()}>
+                <ShareNetwork size={17} weight="bold" />
+              </IconBtn>
+            </span>
+          )}
         </div>
         {err && (
           <div className="mt-4">

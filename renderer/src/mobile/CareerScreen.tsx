@@ -5,7 +5,7 @@ import { queueName } from '../../../shared/queues';
 import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
 import { img } from '../lib/media';
-import { ArrowClockwise, CaretLeft, MagnifyingGlass, UsersThree, X } from '../lib/icons';
+import { ArrowClockwise, CaretLeft, MagnifyingGlass, ShareNetwork, UsersThree, X } from '../lib/icons';
 import { act, ErrorNote, useRpc } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
@@ -14,7 +14,8 @@ import { FormPanel } from '../components/RoundBreakdown';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
 import { TrackerButton } from '../components/players';
-import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen } from './kit';
+import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen, rankName, shortDate } from './kit';
+import { shareStatCard } from './share';
 import { RankCard } from './HomeScreen';
 import { MatchSheet } from './MatchSheet';
 
@@ -98,6 +99,35 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
   const isMe = profile?.isMe ?? true;
   const screen = useRef<HTMLDivElement>(null);
+  // Your rank as a picture for the share sheet (your own card only).
+  const shareRank = async (p: ProfileView) => {
+    const ranked = (p.rank?.tier ?? 0) >= 3;
+    const wins = rows.filter((m) => m.result === 'W').length;
+    const deaths = rows.reduce((a, m) => a + m.deaths, 0);
+    const kd = rows.length ? rows.reduce((a, m) => a + m.kills, 0) / Math.max(1, deaths) : null;
+    try {
+      await shareStatCard(
+        {
+          kind: 'Rank',
+          account: `${p.name ?? 'Me'}${p.tag ? `#${p.tag}` : ''}`,
+          date: shortDate(),
+          title: ranked ? rankName(p.rank?.name) : 'Unranked',
+          sub: [ranked ? `${p.rr ?? 0} RR` : null, p.peak && p.peak.tier > (p.rank?.tier ?? 0) ? `peak ${rankName(p.peak.name)}` : null].filter(Boolean).join(' · ') || 'This act',
+          icon: p.rank?.icon ? img(p.rank.icon) : undefined,
+          accent: p.rank?.color,
+          facts: [
+            { k: 'Matches', v: String(rows.length) },
+            { k: 'Win rate', v: rows.length ? `${Math.round((wins / rows.length) * 100)}%` : '—' },
+            { k: 'K/D', v: kd != null ? kd.toFixed(2) : '—' },
+          ],
+          foot: 'Recent matches on this account',
+        },
+        'rank.png',
+      );
+    } catch {
+      /* the share sheet was closed or the picture failed: nothing to undo */
+    }
+  };
   useSwipeTabs(screen, (isMe ? ['matches', 'analysis', 'rounds', 'lifetime', 'people'] : ['matches', 'analysis', 'rounds', 'lifetime']) as Tab[], tab, setTab);
 
   if (!connected)
@@ -122,6 +152,11 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
         sub={profile ? `${profile.name ?? (profile.hidden ? 'Hidden' : '')}${profile.tag ? `#${profile.tag}` : ''} · Level ${profile.level ?? '–'}${profile.title ? ` · ${profile.title}` : ''}` : undefined}
         actions={
           <>
+            {isMe && profile?.rank && (
+              <IconBtn label="Share your rank" onClick={() => void shareRank(profile)}>
+                <ShareNetwork size={17} weight="bold" />
+              </IconBtn>
+            )}
             <IconBtn label="Look up a player" onClick={() => setQuery(query == null ? '' : null)}>
               {query == null ? <MagnifyingGlass size={17} weight="bold" /> : <X size={16} weight="bold" />}
             </IconBtn>

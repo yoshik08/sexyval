@@ -64,7 +64,9 @@ class SvNotifyPlugin : Plugin() {
         if (!Notify.channelKnown(channel) || title.isNullOrBlank()) return call.reject("Unknown notification", "bad_request")
         val accent = Notify.accent(call.getString("accent"))
         val countdown = call.getLong("countdownTo")
-        val live = Notify.Live(ongoing = call.getBoolean("ongoing", false) == true, countdownTo = countdown, color = accent)
+        // The watchlist picture may need a download: never on the caller's thread for long (8 s cap in SvMedia).
+        val picture = call.getString("image")?.let { try { Notify.skinPicture(context, it, call.getString("color")) } catch (_: Exception) { null } }
+        val live = Notify.Live(ongoing = call.getBoolean("ongoing", false) == true, countdownTo = countdown, color = accent, picture = picture)
         val posted = Notify.post(context, channel!!, title, call.getString("body") ?: "", call.getString("nav"), call.getString("tag"), live)
         call.resolve(JSObject().put("posted", posted))
     }

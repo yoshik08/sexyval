@@ -25,6 +25,8 @@ export interface WidgetStore {
   endsAt: number | null;
   fetchedAt: number;
   items: WidgetItem[];
+  /** The Night Market while it runs (the Night Market widget). */
+  night?: { endsAt: number | null; items: WidgetItem[] };
 }
 
 export interface WidgetConfig {
@@ -55,19 +57,21 @@ export interface WidgetConfig {
 /** The daily four of the active account's store, or null when there is nothing to show yet. */
 export function widgetStore(view: ShopView | null | undefined, label: string): WidgetStore | null {
   if (!view?.puuid || !view.daily?.length) return null;
+  const item = (i: ShopView['daily'][number]): WidgetItem => ({
+    levelId: (i.levelId ?? i.offerId).toLowerCase(),
+    ...(i.skinId ? { skinId: i.skinId } : {}),
+    name: i.name,
+    ...(i.tier?.color ? { color: i.tier.color } : {}),
+    cost: i.cost,
+    images: [i.icon, ...(i.iconAlts ?? [])].filter((u): u is string => !!u),
+  });
   return {
     puuid: view.puuid,
     label,
     endsAt: view.dailyEndsAt ?? null,
     fetchedAt: view.fetchedAt ?? Date.now(),
-    items: view.daily.slice(0, 4).map((i) => ({
-      levelId: (i.levelId ?? i.offerId).toLowerCase(),
-      ...(i.skinId ? { skinId: i.skinId } : {}),
-      name: i.name,
-      ...(i.tier?.color ? { color: i.tier.color } : {}),
-      cost: i.cost,
-      images: [i.icon, ...(i.iconAlts ?? [])].filter((u): u is string => !!u),
-    })),
+    items: view.daily.slice(0, 4).map(item),
+    ...(view.night?.items.length ? { night: { endsAt: view.night.endsAt ?? null, items: view.night.items.slice(0, 6).map(item) } } : {}),
   };
 }
 

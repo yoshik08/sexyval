@@ -91,6 +91,19 @@
                 android:value="Watches the user's own Valorant session on their PC (party, queue, agent select) to notify the phone when a match is found. Opt-in; stops itself when the game is closed." />
         </service>
 
+        <!-- The Night Market widget (StoreWidget.kt, night = true): drawn from the app's last copy, no refresh of its own. -->
+        <receiver
+            android:name=".NightWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_night_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_night_info" />
+        </receiver>
+
         <!-- The in-app updater's PackageInstaller answers (SvUpdatePlugin). Only our own PendingIntent reaches it. -->
         <receiver
             android:name=".UpdateInstallReceiver"

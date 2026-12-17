@@ -7,4 +7,6 @@
     <string name="widget_name">Store</string>
     <string name="widget_description">Today\'s four skins, refreshed after the daily reset</string>
     <string name="widget_refresh">Refresh the store</string>
+    <string name="widget_night_name">Night Market</string>
+    <string name="widget_night_description">Your six Night Market offers while it runs</string>
 </resources>

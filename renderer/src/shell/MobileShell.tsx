@@ -8,7 +8,8 @@ import { clearRpcCache } from '../components/kit';
 import { StoreScreen, type StoreTab } from '../mobile/StoreScreen';
 import { HomeScreen } from '../mobile/HomeScreen';
 import { CareerScreen } from '../mobile/CareerScreen';
-import { MoreScreen } from '../mobile/MoreScreen';
+import { DESTS, MoreScreen } from '../mobile/MoreScreen';
+import { GearSix } from '../lib/icons';
 import { LiveScreen } from '../screens/Live';
 import { CollectionScreen } from '../screens/Collection';
 import { LoadoutScreen } from '../screens/Loadout';
@@ -16,8 +17,9 @@ import { ProgressScreen } from '../screens/Progress';
 import { PartyScreen } from '../screens/Party';
 import { HubScreen } from '../screens/Hub';
 import { SettingsScreen } from '../screens/Settings';
-import { closeSkin, SkinDetail } from '../components/SkinDetail';
+import { closeSkin, openSkin, SkinDetail } from '../components/SkinDetail';
 import { NavBar, type NavItem } from '../components/mobile/NavBar';
+import { NavRail, useSizeClass, type RailItem } from '../components/mobile/NavRail';
 import { AppBar, BarButton } from '../components/mobile/AppBar';
 import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
@@ -182,6 +184,13 @@ export function MobileShell() {
   const navTo = useRef<(v: string) => void>(() => undefined);
   navTo.current = (v: string) => {
     const [main, sub] = v.split(':') as [string, string | undefined];
+    // A watchlist notification or a widget skin: that skin's sheet, over the Store.
+    if (main === 'skin' && sub) {
+      setShopTab('daily');
+      go('store');
+      setTimeout(() => openSkin(sub), 60);
+      return;
+    }
     if (main === 'shop' || main === 'store') setShopTab(sub === 'night' || sub === 'bundles' || sub === 'history' || sub === 'spending' ? sub : 'daily');
     const t = TAB_OF[main];
     if (t) go(t);
@@ -223,6 +232,14 @@ export function MobileShell() {
       ),
     [tab, pushed, go],
   );
+
+  // Foldables and tablets (C3, C4): a rail with every destination instead of the bottom bar.
+  const size = useSizeClass();
+  const wide = size !== 'compact';
+  useEffect(() => {
+    document.documentElement.classList.toggle('m-wide', wide);
+    document.documentElement.classList.toggle('m-expanded', size === 'expanded');
+  }, [wide, size]);
 
   // Data saver keeps lightweight mode on (a low-end phone has it on regardless; mobile/main.tsx).
   const saver = settings?.dataSaver ?? false;
@@ -350,7 +367,20 @@ export function MobileShell() {
         ))}
       </div>
       {!pushed && (tab === 'store' || tab === 'home') && state.conn.status === 'error' && <AccountBar state={state} />}
-      <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
+      {wide ? (
+        <NavRail
+          expanded={size === 'expanded'}
+          items={[
+            ...TABS.filter((t) => t.id !== 'more').map(
+              (t): RailItem => ({ key: t.id, label: t.label, Icon: t.Icon, badge: t.id === 'live' && state.phase !== 'idle' ? 'live' : undefined, on: !pushed && tab === t.id, onClick: () => go(t.id) }),
+            ),
+            ...DESTS.map((d): RailItem => ({ key: `${d.view}:${d.sub ?? ''}`, label: d.label, Icon: d.Icon, on: pushed?.view === d.view && (pushed.sub ?? '') === (d.sub ?? ''), onClick: () => push(d.view, d.sub) })),
+            { key: 'settings', label: 'Settings', Icon: GearSix, badge: state.conn.status === 'error' ? 'warn' : undefined, on: pushed?.view === 'settings', onClick: () => push('settings') },
+          ]}
+        />
+      ) : (
+        <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />
+      )}
       <NotifyPrompt enabled={settings?.notifications ?? false} />
       <SkinDetail />
       <Toasts className={TOASTS} />
