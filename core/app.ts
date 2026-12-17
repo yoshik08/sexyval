@@ -76,7 +76,7 @@ export interface OpenRequest {
 }
 
 /** Android's notification channels (android/.../Notify.kt; tests/androidParity.test.ts keeps them equal). */
-export const NOTIFY_CHANNELS = ['store', 'friends', 'updates'] as const;
+export const NOTIFY_CHANNELS = ['store', 'friends', 'updates', 'account', 'match', 'live'] as const;
 
 /** What a notification is about (Android: its channel) and the screen a tap opens (a desktop nav string). */
 export interface NotifyOptions {
