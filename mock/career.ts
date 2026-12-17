@@ -84,11 +84,75 @@ function countFor(puuid: string, persona: Persona): number {
 export function career(puuid: string, acts: [string, string], bootAt: number, mePersona: Persona, mode: SquadMode = squadMode()): CareerMatch[] {
   if (mode !== 'off') {
     const w = squadWorld(acts, bootAt, mePersona, mode);
-    if (puuid === ME) return w.me;
+    if (puuid === ME) return withOlder(w.me, acts);
     const m = w.members.get(puuid);
     if (m) return m;
   }
-  return baseCareer(puuid, acts, bootAt, mePersona);
+  const list = baseCareer(puuid, acts, bootAt, mePersona);
+  return puuid === ME ? withOlder(list, acts) : list;
+}
+
+/** Matches added behind your own 52 (Android 2.3), so Career's endless list has 130 to page through. */
+export const ME_OLDER_MATCHES = 78;
+
+/**
+ * Your history beyond the 1.3 career: older matches only, appended after the oldest one, so the newest 52 (and the
+ * squad, MMR estimate and lifetime numbers built on them) stay exactly as before. RR runs backwards from the
+ * oldest existing match, so tiers and RR still chain.
+ */
+function withOlder(list: CareerMatch[], acts: [string, string]): CareerMatch[] {
+  const oldest = list[list.length - 1];
+  if (!oldest) return list;
+  const r = rng(`career-older:${ME}`);
+  const out: CareerMatch[] = [];
+  let tier = oldest.tierBefore >= 3 ? oldest.tierBefore : oldest.tierAfter;
+  let rr = oldest.rrBefore;
+  for (let k = 0; k < ME_OLDER_MATCHES; k++) {
+    const roll = r();
+    const queue: CareerMatch['queue'] = roll < 0.72 ? 'competitive' : roll < 0.86 ? 'unrated' : roll < 0.94 ? 'swiftplay' : 'deathmatch';
+    const win = r() < 0.52;
+    const draw = queue === 'competitive' && r() < 0.02;
+    const loserRounds = Math.floor(r() * 11);
+    const myRounds = draw ? 12 : win ? 13 : loserRounds;
+    const theirRounds = draw ? 12 : win ? loserRounds : 13;
+    const earned = queue === 'competitive' && !draw ? Math.round((win ? 19 : -17) + 0.4 * (myRounds - theirRounds) + (r() - 0.5) * 3) : 0;
+    const tierAfter = tier;
+    const rrAfter = rr;
+    if (queue === 'competitive') {
+      rr -= earned;
+      while (rr < 0 && tier > 3) {
+        tier--;
+        rr += 100;
+      }
+      while (rr >= 100 && tier < 24) {
+        tier++;
+        rr -= 100;
+      }
+      rr = Math.max(0, Math.min(99, rr));
+    }
+    out.push({
+      id: uuid(`${ME}-career-older-${k}`),
+      start: oldest.start - (k + 1) * 47 * 60_000,
+      queue,
+      actId: acts[0],
+      map: MAPS[Math.floor(r() * MAPS.length)],
+      win: win && !draw,
+      draw,
+      myRounds,
+      theirRounds,
+      rrEarned: earned,
+      perfBonus: 0,
+      tierBefore: tier,
+      tierAfter,
+      rrBefore: rr,
+      rrAfter,
+      afk: 0,
+      partySize: r() < 0.65 ? 1 : 2 + Math.floor(r() * 2),
+      lobbyTier: Math.max(3, Math.min(25, Math.round(tier + (r() - 0.5) * 1.4))),
+      acs: Math.round(150 + r() * 160),
+    });
+  }
+  return [...list, ...out];
 }
 
 /** The 1.3 career generator (unchanged; MOCK_SQUAD=off is exactly this for everyone). */

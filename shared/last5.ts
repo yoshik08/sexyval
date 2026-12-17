@@ -1,5 +1,6 @@
 import { analyzeMatch, trimRounds, type MatchExtras, type RoundRecord } from './rounds';
 import type { MatchResult, PlayerSummary } from './types';
+import type { MatchRow } from './features';
 import { queueTag } from './queues';
 
 /** Trimmed match-details we persist forever (no round-by-round economy etc). */
@@ -271,4 +272,74 @@ export function pickHistoryIds(history: any, n = 5): string[] {
     .map((h) => h.MatchID as string)
     .filter((id) => (seen.has(id) ? false : (seen.add(id), true)))
     .slice(0, n);
+}
+
+// ---------------- Career paging (Android 2.3) ----------------
+
+/** Matches `profile:get` asks Riot for (core/app.ts); Career's first `profile:more` page starts here. */
+export const HISTORY_FIRST_PAGE = 15;
+/** One `profile:more` page. Riot's match-history answers at most 20 entries per request. */
+export const HISTORY_PAGE = 20;
+
+/** One page of a player's match history, decided from Riot's answer alone. */
+export interface HistoryPage {
+  /** Unique match ids on this page, newest first. */
+  ids: string[];
+  /** Where the next page starts (Riot's index, counted over the raw list). */
+  nextIndex: number;
+  /** True when Riot has nothing older: a short or empty page, or the reported Total reached. */
+  done: boolean;
+}
+
+/**
+ * Decides the next page from a match-history answer. Riot only serves a player's history so far back; it says so
+ * by answering a short page (or nothing), and usually also sends `Total`. Missing fields count as "nothing more".
+ */
+export function historyPage(history: any, startIndex: number, size = HISTORY_PAGE): HistoryPage {
+  const list: any[] = Array.isArray(history?.History) ? history.History : [];
+  const nextIndex = startIndex + list.length;
+  const total = Number(history?.Total);
+  const done = list.length < size || (Number.isFinite(total) && total >= 0 && nextIndex >= total);
+  return { ids: pickHistoryIds(history, size), nextIndex, done };
+}
+
+/** `profile:more`'s answer: one page of rows, where the next one starts, and whether history ended. */
+export interface ProfilePage {
+  puuid: string;
+  matches: MatchRow[];
+  nextIndex: number;
+  done: boolean;
+}
+
+/** True for Riot's competitive (ranked) queue. */
+export const isCompetitive = (m: { queueId?: string | null }): boolean => String(m.queueId ?? '').toLowerCase() === 'competitive';
+
+/** Only the competitive matches, order kept. */
+export function competitiveOnly<T extends { queueId?: string | null }>(rows: readonly T[]): T[] {
+  return rows.filter(isCompetitive);
+}
+
+/**
+ * Appends a later page to what's already listed: drops matches already shown (a match played meanwhile shifts
+ * Riot's indexes by one, so a page can repeat the last row) and keeps newest first.
+ */
+export function mergeMatchPages<T extends { matchId: string; startTime: number }>(shown: readonly T[], page: readonly T[]): T[] {
+  const seen = new Set(shown.map((m) => m.matchId));
+  const out = [...shown];
+  for (const m of page) {
+    if (seen.has(m.matchId)) continue;
+    seen.add(m.matchId);
+    out.push(m);
+  }
+  return out.sort((a, b) => b.startTime - a.startTime);
+}
+
+/** Whether Career should ask for the next page now: near the end of the list, nothing in flight, and more exists. */
+export function shouldLoadMore(s: { nearEnd: boolean; inFlight: boolean; done: boolean; waitingForFirstPage: boolean; retryAt?: number | null }, now = Date.now()): boolean {
+  return s.nearEnd && !s.inFlight && !s.done && !s.waitingForFirstPage && (s.retryAt == null || now >= s.retryAt);
+}
+
+/** Back-off before retrying a failed page (Riot's 429s): 4 s, 8 s, 16 s, then capped at 30 s. */
+export function pageRetryDelay(failures: number): number {
+  return Math.min(30_000, 4000 * 2 ** Math.max(0, failures - 1));
 }
