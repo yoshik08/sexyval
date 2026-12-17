@@ -3,7 +3,9 @@ package xyz.yoshik.sexyval
 import android.util.Log
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -13,12 +15,11 @@ import java.net.URISyntaxException
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.Semaphore
 
 /**
  * The /_sv/img/<base64url> and /_sv/video/<base64url> paths: Android's side of desktop's svasset:// and svvideo://
  * (main/protocol.ts), with the same host allow-lists and Riot's grey X refused (CLAUDE.md rule 10).
- * Prototype scope (docs/android-port.md B3 "Media"): images get a disk cache; videos stream with Range passed
- * through. The "Keep watched videos" cache and the two-preview limit arrive with the Media plugin.
  * Runs on WebView's request threads, never the UI thread, so blocking I/O is fine here.
  */
 class SvMedia(cacheRoot: File) {
@@ -28,7 +29,7 @@ class SvMedia(cacheRoot: File) {
         if (segments.size < 3 || segments[0] != "_sv") return status(400)
         return when (segments[1]) {
             "img" -> remote(segments[2], ::imgHostOk)?.let(::image) ?: status(403)
-            "video" -> remote(segments[2], ::videoHostOk)?.let { video(it, headers.entries.firstOrNull { e -> e.key.equals("Range", ignoreCase = true) }?.value) } ?: status(403)
+            "video" -> remote(segments[2], ::videoHostOk)?.let { video(it, headers.entries.firstOrNull { e -> e.key.equals("Range", ignoreCase = true) }?.value, segments.getOrNull(3)) } ?: status(403)
             else -> status(404)
         }
     }
@@ -97,63 +98,114 @@ class SvMedia(cacheRoot: File) {
         null
     }
 
-    /**
-     * WebView seeks into the stream it is handed itself (InputStream.skip to the Range start, then reads to the range
-     * end, sized by available()), so the stream must stand for the whole file from byte 0, as Capacitor's own local
-     * server does. RemoteVideoStream turns that skip into a fresh Range request, so nothing before the offset is
-     * downloaded, and closing it drops the upstream request the moment the player stops reading.
-     */
-    private fun video(remote: String, range: String?): WebResourceResponse {
-        val total = lengthOf(remote) ?: return status(502)
-        val out = mutableMapOf("Accept-Ranges" to "bytes", "Cache-Control" to "no-store")
-        if (range == null) return WebResourceResponse("video/mp4", null, 200, "OK", out, RemoteVideoStream(remote, total))
-        val (start, end) = parseRange(range, total) ?: return status(416)
-        out["Content-Range"] = "bytes $start-$end/$total"
-        // WebView honours the range start (skip) but reads to the stream's end: the stream ends where the range does.
-        return WebResourceResponse("video/mp4", null, 206, "Partial Content", out, RemoteVideoStream(remote, end + 1))
+    private val videoDir = File(cacheRoot, "sv-video").also { dir ->
+        // Interrupted by process death before the atomic rename.
+        dir.listFiles { f -> f.extension == "tmp" }?.forEach { it.delete() }
+    }
+    private val downloads = Semaphore(2, true)
+    private val probes = Array(16) { Any() }
+    private val prefixes = object : LinkedHashMap<String, Prefix>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Prefix>) = size > 4
     }
 
-    private val lengths = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private data class Prefix(val total: Long, val bytes: ByteArray)
 
-    /** The file's size from a one-byte Range request (remembered: the player asks for many ranges of one file). */
-    private fun lengthOf(url: String): Long? = lengths[url] ?: try {
-        val c = open(url, "bytes=0-0")
-        try {
-            val total = when (c.responseCode) {
-                206 -> c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                200 -> c.getHeaderField("Content-Length")?.toLongOrNull()
-                else -> null
+    // A touch and the following player request share one size probe and the first 64 KiB.
+    // Keep these in memory only. A scroll never populates the disk cache.
+    private fun prefix(url: String, policy: String?): Prefix? {
+        // Serialize probes for the same URL without holding the cache lock across network I/O.
+        synchronized(probes[url.hashCode() and 15]) {
+            synchronized(prefixes) { prefixes[url]?.let { return it } }
+            if (policy == "warm") {
+                if (!downloads.tryAcquire()) return null
+            } else downloads.acquireUninterruptibly()
+            try {
+                val c = open(url, "bytes=0-65535")
+                try {
+                    val total = when (c.responseCode) {
+                        206 -> c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                        200 -> c.contentLengthLong
+                        else -> null
+                    } ?: return null
+                    if (total <= 0) return null
+                    val bytes = ByteArray(minOf(total, 65536L).toInt())
+                    DataInputStream(c.inputStream).use { it.readFully(bytes) }
+                    val head = Prefix(total, bytes)
+                    if (policy != "0") synchronized(prefixes) { prefixes[url] = head }
+                    return head
+                } finally {
+                    c.disconnect()
+                }
+            } catch (_: IOException) {
+                return null
+            } finally {
+                downloads.release()
             }
-            if (total == null) Log.w(TAG, "video: no length (HTTP ${c.responseCode}) from ${hostOf(url)}")
-            total?.also { lengths[url] = it }
-        } finally {
-            c.disconnect()
         }
-    } catch (e: IOException) {
-        Log.w(TAG, "video: ${e.javaClass.simpleName} from ${hostOf(url)}")
-        null
     }
 
-    /**
-     * The remote file from byte 0 up to (not including) `limit`, fetched lazily: the first read after a skip asks the
-     * CDN for exactly `pos..limit-1`, so a seek or a short range never downloads more than the player asked for.
-     */
-    private class RemoteVideoStream(private val url: String, private val limit: Long) : InputStream() {
+    private fun video(remote: String, range: String?, policy: String?): WebResourceResponse {
+        val file = File(videoDir, sha1Hex(remote.toByteArray()) + ".mp4")
+        val cap = cacheBytes(policy)
+        val warm = policy == "warm"
+        val cached = synchronized(videoDir) {
+            if (!warm && file.isFile) file.setLastModified(System.currentTimeMillis())
+            if (cap > 0) trimVideos(videoDir, cap)
+            if (file.length() > 0) {
+                try { file.inputStream() } catch (_: IOException) { null }
+            } else null
+        }
+        val head = if (cached == null) prefix(remote, policy) ?: return status(502) else null
+        if (warm) {
+            cached?.close()
+            return ok(ByteArray(0), "application/octet-stream")
+        }
+        val total = try {
+            cached?.channel?.size() ?: head!!.total
+        } catch (_: IOException) {
+            cached?.close()
+            return status(502)
+        }
+        val (start, end) = if (range == null) 0L to total - 1 else parseRange(range, total) ?: run {
+            cached?.close()
+            return status(416)
+        }
+        // WebView skips to the requested start itself. Both local and remote streams begin at zero.
+        val limit = end + 1
+        val target = if (start == 0L && limit == total && total <= cap) file else null
+        val stream = VideoStream(remote, limit, cached, head, target, cap)
+        val out = mutableMapOf("Accept-Ranges" to "bytes", "Cache-Control" to "no-store")
+        if (range == null) return WebResourceResponse("video/mp4", null, 200, "OK", out, stream)
+        out["Content-Range"] = "bytes $start-$end/$total"
+        return WebResourceResponse("video/mp4", null, 206, "Partial Content", out, stream)
+    }
+
+    private inner class VideoStream(
+        private val url: String, private val limit: Long, private val cached: FileInputStream?,
+        private val head: Prefix?, private val target: File?, private val cap: Long,
+    ) : InputStream() {
         private var pos = 0L
         private var conn: HttpURLConnection? = null
         private var input: InputStream? = null
-        private val total get() = limit
+        private var tmp: File? = null
+        private var sink: FileOutputStream? = null
 
         private fun connect(): InputStream {
             input?.let { return it }
-            val c = open(url, "bytes=$pos-${limit - 1}")
-            val code = c.responseCode
-            if (code != 206 && !(code == 200 && pos == 0L)) {
-                c.disconnect()
-                throw IOException("HTTP $code for a range at $pos")
+            downloads.acquireUninterruptibly()
+            try {
+                val c = open(url, "bytes=$pos-${limit - 1}")
+                conn = c
+                if (c.responseCode != 206 && !(c.responseCode == 200 && pos == 0L)) {
+                    throw IOException("HTTP ${c.responseCode} for a range at $pos")
+                }
+                return c.inputStream.also { input = it }
+            } catch (e: IOException) {
+                conn?.disconnect()
+                conn = null
+                downloads.release()
+                throw e
             }
-            conn = c
-            return c.inputStream.also { input = it }
         }
 
         override fun read(): Int {
@@ -162,31 +214,85 @@ class SvMedia(cacheRoot: File) {
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (pos >= total) return -1
-            val n = connect().read(b, off, len)
-            if (n > 0) pos += n
+            if (len == 0) return 0
+            if (pos >= limit) return -1
+            val count = minOf(len, available())
+            val n = try {
+                when {
+                    cached != null -> cached.read(b, off, count)
+                    head != null && pos < head.bytes.size -> {
+                        val take = minOf(count, head.bytes.size - pos.toInt())
+                        System.arraycopy(head.bytes, pos.toInt(), b, off, take)
+                        take
+                    }
+                    else -> connect().read(b, off, count)
+                }
+            } catch (e: IOException) {
+                close()
+                throw e
+            }
+            if (n <= 0) {
+                close()
+                return -1
+            }
+            if (cached == null && target != null) save(b, off, n, target)
+            pos += n
+            if (pos == limit) close()
             return n
+        }
+
+        // Tee only continuous playback. A seek, short response or full disk discards the partial file.
+        private fun save(b: ByteArray, off: Int, n: Int, file: File) {
+            try {
+                if (pos == 0L) {
+                    videoDir.mkdirs()
+                    tmp = File.createTempFile("clip", ".tmp", videoDir)
+                    sink = FileOutputStream(tmp!!)
+                }
+                val out = sink ?: return
+                out.write(b, off, n)
+                if (pos + n == limit) {
+                    out.fd.sync()
+                    out.close()
+                    sink = null
+                    synchronized(videoDir) {
+                        if (tmp!!.renameTo(file)) trimVideos(videoDir, cap)
+                    }
+                }
+            } catch (_: IOException) {
+                discardPartial()
+            }
+        }
+
+        private fun discardPartial() {
+            try { sink?.close() } catch (_: IOException) { }
+            sink = null
+            tmp?.delete()
+            tmp = null
         }
 
         override fun skip(n: Long): Long {
             if (n <= 0) return 0
-            val k = minOf(n, total - pos)
+            val k = minOf(n, limit - pos)
             pos += k
-            close() // the next read starts a new request at the new position
+            cached?.channel?.position(pos)
+            disconnect()
             return k
         }
 
-        override fun available(): Int = (total - pos).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        override fun available(): Int = (limit - pos).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+
+        private fun disconnect() {
+            discardPartial()
+            val c = conn ?: return
+            conn = null
+            input = null
+            try { c.disconnect() } finally { downloads.release() }
+        }
 
         override fun close() {
-            try {
-                input?.close()
-            } catch (e: IOException) {
-                // already gone
-            }
-            conn?.disconnect()
-            input = null
-            conn = null
+            disconnect()
+            cached?.close()
         }
     }
 
@@ -207,6 +313,20 @@ class SvMedia(cacheRoot: File) {
     }
 
     companion object {
+        internal fun cacheBytes(policy: String?): Long =
+            (policy?.toIntOrNull()?.takeIf { it in 256..51200 } ?: 0) * 1024L * 1024L
+
+        internal fun trimVideos(dir: File, cap: Long) {
+            val clips = dir.listFiles { file -> file.extension == "mp4" } ?: return
+            var bytes = clips.sumOf { it.length() }
+            if (bytes <= cap) return
+            for (file in clips.sortedBy { it.lastModified() }) {
+                val size = file.length()
+                if (file.delete()) bytes -= size
+                if (bytes <= cap) break
+            }
+        }
+
         /** Riot's placeholder art by exact size and SHA-256: the same list as shared/skinArt.ts PLACEHOLDER_ART (tests/androidParity.test.ts keeps them equal). */
         val PLACEHOLDERS: List<Pair<Int, String>> = listOf(
             14515 to "6e236924d463ed12aba89c6b5c3dec87f35aeb57aac8b9068fe96377d113de8f", // grey X on dark grey, 512x512
