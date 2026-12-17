@@ -28,6 +28,34 @@ export function AccountSection({ state }: { state: AppState | null }) {
     void api.rpc<AccountInfo[]>('accounts:list').then(setList);
   }, [state]);
 
+  // Another Riot account on this phone: Riot's own sign-in page, like the first one (2.2.1: the phone had no button).
+  const add = async () => {
+    setBusy('add');
+    setError(null);
+    try {
+      const a = await api.rpc<AccountInfo | null>('accounts:add');
+      if (a) showToast(`Signed in as ${a.name ?? 'your Riot account'}${a.tag ? `#${a.tag}` : ''}`, 'ok');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+      setList(await api.rpc<AccountInfo[]>('accounts:list'));
+    }
+  };
+  const use = async (id: string) => {
+    setBusy(id);
+    setError(null);
+    try {
+      await api.rpc('accounts:switch', id);
+      showToast('Switched account', 'ok');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+      setList(await api.rpc<AccountInfo[]>('accounts:list'));
+    }
+  };
+
   const run = async (id: string, what: 'again' | 'remove') => {
     setBusy(id);
     setError(null);
@@ -48,7 +76,7 @@ export function AccountSection({ state }: { state: AppState | null }) {
 
   return (
     <div>
-      <h2 className="t-head mb-3 mt-7 text-lg">Account</h2>
+      <h2 className="t-head mb-3 mt-7 text-lg">{list.length > 1 ? 'Accounts' : 'Account'}</h2>
       <div className="flex flex-col gap-2">
         {list.map((a) => (
           <section key={a.id} className="rounded-[20px] bg-surface p-4 ring-1 ring-inset ring-white/[0.07]">
@@ -59,8 +87,16 @@ export function AccountSection({ state }: { state: AppState | null }) {
               </div>
               <span className="shrink-0 text-xs uppercase tracking-wide text-faint">{a.region}</span>
             </div>
-            <div className={a.status === 'ok' ? 'mt-0.5 text-sm text-muted' : 'mt-0.5 text-sm text-warn'}>{STATUS[a.status]}</div>
-            <div className="mt-3 flex gap-2">
+            <div className={a.status === 'ok' ? 'mt-0.5 text-sm text-muted' : 'mt-0.5 text-sm text-warn'}>
+              {a.active && list.length > 1 ? 'In use · ' : ''}
+              {STATUS[a.status]}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!a.active && (
+                <Btn size="sm" tone="primary" className="tap" disabled={busy != null} onClick={() => void use(a.id)}>
+                  Use this account
+                </Btn>
+              )}
               <Btn size="sm" tone={a.status === 'error' || a.status === 'expired' ? 'primary' : 'default'} className="tap" disabled={busy != null} onClick={() => void run(a.id, 'again')}>
                 Sign in again
               </Btn>
@@ -77,6 +113,10 @@ export function AccountSection({ state }: { state: AppState | null }) {
           </section>
         ))}
       </div>
+      <Btn className="tap mt-3 w-full justify-center" disabled={busy != null} onClick={() => void add()}>
+        {busy === 'add' ? 'Waiting for Riot’s sign-in…' : 'Add another Riot account'}
+      </Btn>
+      <p className="mt-2 text-xs text-faint">Each account signs in on Riot’s own page and keeps its own store history, matches and widget.</p>
       {error && (
         <div className="mt-3">
           <ErrorNote>{error}</ErrorNote>

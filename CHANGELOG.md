@@ -4,6 +4,12 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.5 (SexyVal for Android 2.2.1)
+
+- **Add more Riot accounts on your phone.** Settings › Accounts now has **Add another Riot account** (Riot's own sign-in page, like the first one) and **Use this account** to switch between them.
+- **Career no longer gets stuck on "Loading matches…".** A short drop in the connection (Riot asking SexyVal to slow down, a sign-in refresh) used to restart the match history from scratch, so on a busy account it never finished. Now it carries on. If Riot is slow, Career shows the matches that arrived after 25 seconds and a **Load the rest** button, and keeps the rank it already showed.
+- **Windows:** no changes in 2.9.5.
+
 ## What's new in 2.9.4 (SexyVal for Android 2.2)
 
 **SexyVal for Android 2.2: Match found with the app closed, a faster app, and the rest of the phone design.**

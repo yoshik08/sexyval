@@ -191,6 +191,8 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       toast,
       notify,
       quiet: () => false,
+      // Career never waits on Riot forever: after 25 s it shows what arrived and offers the rest (2.2.1).
+      profileDeadlineMs: 25_000,
       deferWhileLite: (_name, fn) => fn(),
       openExternal: (url) => SvSystem.open({ url }),
       clipboard: (text) => host.clipboard(text),

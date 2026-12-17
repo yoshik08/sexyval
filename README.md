@@ -37,8 +37,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.4</a> and SexyVal for Android 2.2.0, see <a href="#whats-new-in-294-sexyval-for-android-22">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.5</a> and SexyVal for Android 2.2.1, see <a href="#whats-new-in-295-sexyval-for-android-221">what's new</a></td></tr>
 </table>
+
+## What's new in 2.9.5 (SexyVal for Android 2.2.1)
+
+- **Add more Riot accounts on your phone.** Settings › Accounts now has **Add another Riot account** (Riot's own sign-in page, like the first one) and **Use this account** to switch between them.
+- **Career no longer gets stuck on "Loading matches…".** A short drop in the connection (Riot asking SexyVal to slow down, a sign-in refresh) used to restart the match history from scratch, so on a busy account it never finished. Now it carries on. If Riot is slow, Career shows the matches that arrived after 25 seconds and a **Load the rest** button, and keeps the rank it already showed.
+- **Windows:** no changes in 2.9.5.
 
 ## What's new in 2.9.4 (SexyVal for Android 2.2)
 
