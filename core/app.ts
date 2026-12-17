@@ -707,6 +707,14 @@ export async function createApp(shell: AppShell) {
       return mmr.get(p);
     }),
     'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue, deadlineMs: shell.profileDeadlineMs }),
+    // Career's endless match list (Android 2.3): one older page per call, from Riot's index `startIndex`.
+    'profile:more': (q: unknown, startIndex: unknown, queue: unknown, count: unknown) => {
+      if (typeof startIndex !== 'number' || !Number.isInteger(startIndex) || startIndex < 0 || startIndex > 100_000) throw new Error('bad argument');
+      if (count != null && (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 20)) throw new Error('bad argument');
+      const qu = queue == null ? getSettings().historyQueue : str(queue, 32);
+      if (!/^[a-z0-9_]*$/i.test(qu)) throw new Error('bad argument');
+      return profiles.more(str(q, 64), { startIndex, queue: qu, count: typeof count === 'number' ? count : undefined });
+    },
     'profile:match': (id: unknown) => profiles.matchDetail(str(id, 64)),
     // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache, shared with Live).
     'profile:peaks': async (ids: unknown) => {

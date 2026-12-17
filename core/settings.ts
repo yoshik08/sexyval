@@ -1,7 +1,7 @@
 // App settings, shared by desktop and Android: defaults, validation (the renderer is not trusted to send sane
 // values) and the debounced save. Desktop-only fields (stretch, boost, overlay, tray) are kept and ignored on a phone.
 import type { Settings } from '../shared/types';
-import { dataDir, readJson, writeJson } from './io';
+import { dataDir, platform, readJson, writeJson } from './io';
 import { CURRENT_SETTINGS_VERSION, loginItemOutOfSync, migrateStartupDefault } from '../shared/settingsMigration';
 import { TWEAKS } from '../shared/boost';
 
@@ -77,7 +77,14 @@ export async function loadSettings(item: LoginItem | null = null): Promise<Setti
   const migration = migrateStartupDefault(s);
   // Discord Rich Presence was removed in 1.9: drop its old keys so they are never written back.
   for (const k of ['discordEnabled', 'discordClientId', 'discordPrivacy']) delete (s as Record<string, unknown>)[k];
-  current = { ...DEFAULTS, ...s, settingsVersion: migration.settingsVersion, launchAtStartup: migration.launchAtStartup, window: { ...DEFAULTS.window, ...(s.window ?? {}) } };
+  const defaults = platform().kind === 'android' ? { ...DEFAULTS, cacheVideos: true, videoCacheMaxMb: 1024 } : DEFAULTS;
+  current = { ...defaults, ...s, settingsVersion: migration.settingsVersion, launchAtStartup: migration.launchAtStartup, window: { ...DEFAULTS.window, ...(s.window ?? {}) } };
+  // The phone has no "Keep watched videos" switch (Data saver is its off switch), so a cacheVideos: false saved by
+  // an older build is the old default, not a choice: watched clips are kept from 2.3 on.
+  if (platform().kind === 'android') {
+    current.cacheVideos = true;
+    if (!s.videoCacheMaxMb || s.videoCacheMaxMb === DEFAULTS.videoCacheMaxMb) current.videoCacheMaxMb = 1024;
+  }
   if (loginItem) {
     if (migration.shouldRegister) loginItem.set(current.launchAtStartup);
     // A moved install folder or an auto-update path change can leave the login item disabled without telling us; resync it every start.

@@ -141,7 +141,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
   };
 
   const tabs: [StoreTab, string][] = [['daily', 'Daily']];
-  if (night) tabs.push(['night', bestDeal ? `Night Market −${bestDeal}%` : 'Night Market']);
+  if (night) tabs.push(['night', 'Night Market']);
   tabs.push(['bundles', bundles.length > 1 ? `Bundles ${bundles.length}` : 'Bundle'], ['history', 'History'], ['spending', 'Spending']);
   const canShare = (shown === 'daily' && hasItems) || (shown === 'night' && !!night);
   const screen = useRef<HTMLDivElement>(null);

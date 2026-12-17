@@ -1,3 +1,5 @@
+import type { Settings } from '../../../shared/types';
+
 // Remote art/video URLs -> the platform's media paths (CSP allows only these). Desktop: the main-process
 // protocols. Android: the native shell's intercepted /_sv/ paths, set once by mobile/ before the first render.
 function b64url(s: string): string {
@@ -19,8 +21,23 @@ export function img(url?: string | null): string | undefined {
  * `preview: true` marks a hover preview: the main process never caches it and runs at most two at once,
  * so skimming a grid cannot flood the connection. Deliberate plays (detail view) stream and may cache.
  */
-export function video(url?: string | null, opts: { preview?: boolean } = {}): string | undefined {
-  return url ? `${base.video}${b64url(url)}${opts.preview ? '?p=1' : ''}` : undefined;
+export function video(url?: string | null, opts: { preview?: boolean; settings?: Pick<Settings, 'cacheVideos' | 'videoCacheMaxMb' | 'dataSaver'> | null } = {}): string | undefined {
+  if (!url) return undefined;
+  const path = `${base.video}${b64url(url)}`;
+  // MainActivity forwards path segments only. Only a deliberate play may populate the native cache.
+  const s = opts.settings;
+  if (base.video === '/_sv/video/' && s && !opts.preview) {
+    return `${path}/${s.dataSaver || !s.cacheVideos ? 0 : s.videoCacheMaxMb}`;
+  }
+  return opts.preview ? `${path}?p=1` : path;
+}
+
+export function warmVideo(src: string, settings: Pick<Settings, 'dataSaver'> | null): void {
+  if (!settings || settings.dataSaver || base.video !== '/_sv/video/') return;
+  // The native handler shares this small initial range with the hold preview and the sheet.
+  void fetch(`${video(src)}/warm`, { headers: { Range: 'bytes=0-65535' } })
+    .then((r) => r.body?.cancel())
+    .catch(() => undefined);
 }
 
 /** Only one video plays at a time across the app. */

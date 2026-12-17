@@ -4,6 +4,18 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.6 (SexyVal for Android 2.3)
+
+- **Career has every match.** Scroll down and older matches keep loading, one page at a time, slowing down when Riot asks it to. Matches you've already seen are kept on the phone, so they don't load twice. At the end it says so: Riot only keeps each player's recent history.
+- **Competitive first.** Career opens on Competitive, Home's "Last matches" and Live's "Last five matches" show competitive matches only. All your other modes are one tap away in Career.
+- **Home is simpler.** The Missions card is gone (Missions is still in More), and the Night Market shows without a percentage, in the Store too.
+- **Switch accounts with a double tap on More.** SexyVal shows you how the first time you add a second account.
+- **Skin videos start sooner.** They start loading the moment you touch a skin, the picture shows straight away, and videos you've watched are kept on the phone (up to 1 GB), so they play instantly next time. Data saver turns all of this off.
+- **Watching a skin with notifications off** now says so ("Watching · notifications are off"); tap it to turn them on.
+- **Store history fills in on its own.** The daily background save is set up every time the app opens, and up to a year of days waits for you even if you don't open SexyVal.
+- **Fixes:** screens that fit no longer scroll, no scroll bars anywhere, and the widgets lost the "Resets in" timer that sat on top of a skin.
+- **Windows:** no changes in 2.9.6.
+
 ## What's new in 2.9.5 (SexyVal for Android 2.2.1)
 
 - **Add more Riot accounts on your phone.** Settings › Accounts now has **Add another Riot account** (Riot's own sign-in page, like the first one) and **Use this account** to switch between them.

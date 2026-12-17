@@ -47,6 +47,9 @@ class MainActivity : BridgeActivity() {
         web.setBackgroundColor(Color.BLACK)
         // Pull-to-refresh is the app's own; the stretch/glow edge effect would fight it.
         web.overScrollMode = View.OVER_SCROLL_NEVER
+        // No scrollbars anywhere (owner, 2.3): the WebView's own and, via CSS scrollbar-width, every inner scroller's.
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
         // Android's font size setting, clamped so layouts made for 360 dp still hold (design spec C1).
         web.settings.textZoom = (resources.configuration.fontScale * 100).roundToInt().coerceIn(85, 130)
         bridge.setWebViewClient(SvWebViewClient(bridge, SvMedia(cacheDir)))
@@ -56,6 +59,9 @@ class MainActivity : BridgeActivity() {
         // re-creation: a sign-in may be finishing right then and still needs its cookies.
         if (savedInstanceState == null) CookieManager.getInstance().removeAllCookies(null)
         if (savedInstanceState == null) publishShortcuts()
+        // The daily store capture for History runs with the app closed (StoreWorker). Re-arm it on every start too,
+        // not only when the app's settings change, so an update or a cleared job list never leaves days unsaved.
+        if (savedInstanceState == null) StoreScheduler.sync(applicationContext)
     }
 
     /**

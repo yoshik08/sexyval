@@ -184,7 +184,8 @@ object WidgetData {
         write(context, "store.json", o.toString())
     }
 
-    private const val MAX_CAPTURES = 40
+    /** About a year of daily stores (one capture per rotation, ~20 KB each), kept until the app takes them in. */
+    private const val MAX_CAPTURES = 400
 
     /** One fetched storefront for the app's store history (the raw answer: bundles and Night Market included). */
     fun addCapture(context: Context, puuid: String, label: String, at: Long, storefront: JSONObject) {
@@ -197,7 +198,7 @@ object WidgetData {
                 it.fd.sync()
             }
             if (!tmp.renameTo(File(d, "$at.json"))) tmp.delete()
-            // A phone that never opens the app keeps the newest few weeks, not an unbounded folder.
+            // A phone that never opens the app still keeps every day for a year, not an unbounded folder.
             d.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }?.dropLast(MAX_CAPTURES)?.forEach { it.delete() }
         }
     }

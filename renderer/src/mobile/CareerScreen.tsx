@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Encounter, MatchRow, MmrChip, ProfileView } from '../../../shared/features';
 import { analyzeMatches } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
+import { HISTORY_FIRST_PAGE, isCompetitive, mergeMatchPages, pageRetryDelay, shouldLoadMore, type ProfilePage } from '../../../shared/last5';
 import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
 import { img } from '../lib/media';
@@ -13,6 +14,7 @@ import { LifetimeSection } from '../components/lifetime';
 import { FormPanel } from '../components/RoundBreakdown';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
+import { ScrollContext } from '../shell/scroll';
 import { TrackerButton } from '../components/players';
 import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen, rankName, shortDate } from './kit';
 import { shareStatCard } from './share';
@@ -20,6 +22,17 @@ import { RankCard } from './HomeScreen';
 import { MatchSheet } from './MatchSheet';
 
 type Tab = 'matches' | 'analysis' | 'rounds' | 'lifetime' | 'people';
+/** Older-page state for the endless Matches list. `next` is Riot's index after what profile:get already asked for. */
+interface Paging {
+  next: number;
+  done: boolean;
+  inFlight: boolean;
+  failures: number;
+  retryAt: number | null;
+}
+const FIRST_PAGING: Paging = { next: HISTORY_FIRST_PAGE, done: false, inFlight: false, failures: 0, retryAt: null };
+/** Failed pages in a row before Career stops retrying by itself and offers a button. */
+const MAX_PAGE_FAILURES = 4;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const RECENT_KEY = 'sv:recentLookups';
 
@@ -47,6 +60,9 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
   const [tab, setTab] = useState<Tab>('matches');
   const [queue, setQueue] = useState('all');
   const [openMatch, setOpenMatch] = useState<string | null>(null);
+  const [older, setOlder] = useState<MatchRow[]>([]);
+  const [paging, setPaging] = useState<Paging>(FIRST_PAGING);
+  const pageGen = useRef(0);
   const [recent, setRecent] = useState<string[]>(recentLookups);
   const now = useNow(30_000);
   const chip = useRpc<MmrChip>('mmr:chip', [profile?.puuid ?? ''], !!profile?.puuid);
@@ -64,6 +80,9 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
 
   const load = async (q: string) => {
     const id = ++request.current;
+    pageGen.current++;
+    setOlder([]);
+    setPaging(FIRST_PAGING);
     setLoading(true);
     setErr(null);
     void act<ProfileView>('profile:header', q).then((r) => {
@@ -76,7 +95,8 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     if (r.ok) {
       // A late answer (Riot was slow, matchesLoading) may lack the rank the quick header already showed: keep it.
       setProfile((prev) => (r.data.rank || !prev || prev.puuid !== r.data.puuid ? r.data : { ...r.data, rank: prev.rank, rr: prev.rr, peak: prev.peak, rrHistory: r.data.rrHistory.length ? r.data.rrHistory : prev.rrHistory }));
-      setQueue('all');
+      // Competitive first (2.3): that's what moves your rank. All stays one chip away.
+      setQueue(r.data.matches.some(isCompetitive) ? 'competitive' : 'all');
       if (!r.data.isMe && r.data.name) {
         const label = `${r.data.name}#${r.data.tag}`;
         const next = [label, ...recentLookups().filter((x) => x.toLowerCase() !== label.toLowerCase())].slice(0, 6);
@@ -99,7 +119,46 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
     if (v === target) void load(v);
   };
 
-  const matches = useMemo(() => profile?.matches ?? [], [profile]);
+  const matches = useMemo(() => (older.length ? mergeMatchPages(profile?.matches ?? [], older) : (profile?.matches ?? [])), [profile, older]);
+
+  // Endless list (2.3): near the bottom of Matches, ask for the next older page. One page in flight at a time; a
+  // failed page (Riot's 429s) waits 4, 8, 16 s before asking again, then waits for a tap.
+  const scroller = useContext(ScrollContext);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [nearEnd, setNearEnd] = useState(false);
+  const [tick, setTick] = useState(0);
+  const waitingForFirstPage = !profile || loading || profile.matchesLoading;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setNearEnd(!!e?.isIntersecting), { root: scroller?.current ?? null, rootMargin: '0px 0px 900px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [scroller, tab, profile?.puuid]);
+  const loadMore = useCallback(async () => {
+    if (!profile) return;
+    const gen = pageGen.current;
+    const puuid = profile.puuid;
+    const start = paging.next;
+    setPaging((p) => ({ ...p, inFlight: true }));
+    const r = await act<ProfilePage>('profile:more', puuid, start, historyQueue);
+    if (pageGen.current !== gen) return;
+    if (r.ok && r.data.puuid === puuid) {
+      setOlder((o) => mergeMatchPages(o, r.data.matches));
+      setPaging({ next: Math.max(start, r.data.nextIndex), done: r.data.done, inFlight: false, failures: 0, retryAt: null });
+    } else {
+      setPaging((p) => ({ ...p, inFlight: false, failures: p.failures + 1, retryAt: Date.now() + pageRetryDelay(p.failures + 1) }));
+    }
+  }, [profile, paging.next, historyQueue]);
+  useEffect(() => {
+    if (!paging.retryAt) return;
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, paging.retryAt - Date.now()) + 50);
+    return () => clearTimeout(t);
+  }, [paging.retryAt]);
+  const gaveUp = paging.failures >= MAX_PAGE_FAILURES;
+  useEffect(() => {
+    if (tab === 'matches' && !gaveUp && shouldLoadMore({ nearEnd, inFlight: paging.inFlight, done: paging.done, waitingForFirstPage, retryAt: paging.retryAt })) void loadMore();
+  }, [tab, nearEnd, paging, waitingForFirstPage, gaveUp, loadMore, tick]);
   const queues = useMemo(() => [...new Set(matches.map((m) => m.queueId).filter(Boolean))], [matches]);
   const rows = useMemo(() => (queue === 'all' ? matches : matches.filter((m) => m.queueId === queue)), [matches, queue]);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
@@ -238,6 +297,18 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
                   <MatchItem key={m.matchId} m={m} first={i === 0} onOpen={() => setOpenMatch(m.matchId)} />
                 ))}
                 {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : profile.matchesLoading ? 'Riot is answering slowly.' : 'No matches in this queue.'}</p>}
+                {!waitingForFirstPage && rows.length > 0 && (paging.inFlight || (!paging.done && !gaveUp)) && <p className="border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">Loading older matches…</p>}
+                {!waitingForFirstPage && paging.done && matches.length > 0 && (
+                  <p className="border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">That’s every match Riot has. Riot only keeps a player’s recent history, so older matches can’t be shown.</p>
+                )}
+                {!waitingForFirstPage && gaveUp && !paging.inFlight && (
+                  <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
+                    <span>Riot is busy, so older matches didn’t load.</span>
+                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => setPaging((p) => ({ ...p, failures: 0, retryAt: null }))}>
+                      Try again
+                    </button>
+                  </div>
+                )}
                 {profile.matchesLoading && !loading && (
                   <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
                     <span>Some matches are still loading.</span>
@@ -247,6 +318,7 @@ export function CareerScreen({ connected, myPuuid, initialQuery, historyQueue, o
                   </div>
                 )}
               </div>
+              <div ref={sentinel} aria-hidden className="h-px" />
             </>
           )}
           {tab === 'analysis' && (

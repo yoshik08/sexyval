@@ -3,6 +3,7 @@ import { claimPlayback, img, releasePlayback, unloadVideo, video } from '../lib/
 import { clock, cx } from '../lib/format';
 import { ArrowClockwise, ArrowsIn, ArrowsOut, Pause, Play, SpeakerHigh, SpeakerSlash, WarningCircle } from '../lib/icons';
 import { Img } from './ui';
+import { onPhone } from '../lib/platform';
 import { useSettings } from '../lib/store';
 
 type State = 'loading' | 'playing' | 'paused' | 'ended' | 'error';
@@ -32,7 +33,9 @@ export function VideoPlayer({
   className?: string;
 }) {
   // Data saver (phone): videos start only when you press play.
-  const saver = useSettings()?.dataSaver ?? false;
+  const settings = useSettings();
+  const saver = settings?.dataSaver ?? onPhone;
+  const manual = onPhone && saver;
   const autoPlay = autoPlayWanted && !saver;
   const box = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
@@ -46,7 +49,7 @@ export function VideoPlayer({
   const [uiVisible, setUiVisible] = useState(true);
   const [full, setFull] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const url = video(src);
+  const url = video(src, { settings });
 
   useEffect(() => {
     const el = vid.current;
@@ -106,12 +109,13 @@ export function VideoPlayer({
   const toggle = useCallback(() => {
     const el = vid.current;
     if (!el) return;
+    if (manual && url && !el.hasAttribute('src')) el.src = url;
     if (el.ended) el.currentTime = 0;
     if (el.paused) {
       claimPlayback(el);
       void el.play().catch(() => undefined);
     } else el.pause();
-  }, []);
+  }, [manual, url]);
   const seekBy = (d: number) => {
     const el = vid.current;
     if (el && Number.isFinite(el.duration)) el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + d));
@@ -150,11 +154,11 @@ export function VideoPlayer({
 
       {state !== 'error' && (
         <video
-          key={`${url}-${nonce}`}
+          key={`${url}-${nonce}-${manual}`}
           ref={vid}
-          src={url}
+          src={manual ? undefined : url}
           playsInline
-          preload="auto"
+          preload={manual ? 'none' : 'auto'}
           autoPlay={autoPlay}
           muted={!sound}
           onClick={toggle}
@@ -189,7 +193,7 @@ export function VideoPlayer({
       )}
 
       {/* waiting for the first frame / rebuffering: a quick ring, not a blocking overlay */}
-      {state !== 'error' && (!started || buffering) && state !== 'paused' && state !== 'ended' && (
+      {!onPhone && state !== 'error' && (!started || buffering) && state !== 'paused' && state !== 'ended' && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <svg viewBox="0 0 24 24" className="h-8 w-8 animate-[spin_0.8s_linear_infinite] text-white/80" fill="none" aria-label="Loading video">
             <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
@@ -216,6 +220,11 @@ export function VideoPlayer({
       )}
 
       {/* centre affordance only before the first play / after the end */}
+      {manual && !started && state === 'loading' && (
+        <button onClick={toggle} className="press absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-black" aria-label="Play video">
+          <Play size={22} weight="fill" />
+        </button>
+      )}
       {state === 'ended' && (
         <button onClick={toggle} className="press absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-black" aria-label="Replay">
           <ArrowClockwise size={22} weight="bold" />

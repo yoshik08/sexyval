@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.Base64
 
 /** The pure parts of the /_sv/ media paths: URL decoding, host allow-lists, the placeholder fingerprint. */
@@ -62,5 +63,36 @@ class SvMediaTest {
         assertEquals(".bin", SvMedia.extensionOf("https://media.valorant-api.com/a/noext"))
         assertEquals("image/jpeg", SvMedia.mimeOf("https://x.valorant-api.com/a.jpg", null))
         assertEquals("image/webp", SvMedia.mimeOf("https://x.valorant-api.com/a.png", "image/webp; charset=binary"))
+    }
+
+    @Test
+    fun onlyExplicitPlaybackCapsAllowCacheWrites() {
+        for (policy in listOf(null, "warm", "0", "-1", "255", "51201", "bad")) {
+            assertEquals(0L, SvMedia.cacheBytes(policy))
+        }
+        assertEquals(1073741824L, SvMedia.cacheBytes("1024"))
+        assertEquals(51200L * 1024 * 1024, SvMedia.cacheBytes("51200"))
+    }
+
+    @Test
+    fun evictsLeastRecentlyWatchedClipsAndLeavesActiveWritesAlone() {
+        val dir = Files.createTempDirectory("video-cache").toFile()
+        try {
+            val clips = (1..3).map { index ->
+                dir.resolve("$index.mp4").apply {
+                    writeBytes(ByteArray(10))
+                    assertTrue(setLastModified(index * 10000L))
+                }
+            }
+            val active = dir.resolve("clip.tmp").apply { writeBytes(ByteArray(50)) }
+            assertTrue(clips.first().setLastModified(40000L))
+            SvMedia.trimVideos(dir, 20L)
+            assertEquals(listOf(true, false, true), clips.map { it.exists() })
+            SvMedia.trimVideos(dir, 9L)
+            assertTrue(clips.none { it.exists() })
+            assertTrue(active.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
