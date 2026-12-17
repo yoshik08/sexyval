@@ -1,7 +1,13 @@
 // The SvSystem Capacitor plugin (android/.../SvSystemPlugin.kt): the system actions core/app.ts asks its shell for.
 import { registerPlugin } from '@capacitor/core';
 
+export type HapticKind = 'tick' | 'confirm' | 'reject' | 'match';
+
 export interface SvSystemPlugin {
+  /** A haptic through Android's own feedback (the system haptics setting decides). */
+  haptic(o: { kind: HapticKind }): Promise<void>;
+  /** Tells the native shell whether the web side has a layer for Back to close (predictive Back). */
+  setBack(o: { enabled: boolean }): Promise<void>;
   /** https links only, in the user's browser. */
   open(o: { url: string }): Promise<void>;
   /** A PNG to Android's share sheet (the store card). */

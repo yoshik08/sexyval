@@ -1,5 +1,6 @@
 package xyz.yoshik.sexyval
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -7,9 +8,13 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.Bridge
 import com.getcapacitor.BridgeActivity
@@ -47,10 +52,58 @@ class MainActivity : BridgeActivity() {
         // short by a killed process could leave some in the WebView jar, so a fresh start empties it. Not on a
         // re-creation: a sign-in may be finishing right then and still needs its cookies.
         if (savedInstanceState == null) CookieManager.getInstance().removeAllCookies(null)
+        if (savedInstanceState == null) publishShortcuts()
     }
 
-    /** Back closes the newest web layer (sheet, then tab: renderer/src/shell/back.ts); with none left, Android's default runs. */
+    /**
+     * Long-press the launcher icon (design spec C3): Store, Night Market, Live, Career. Each opens the app with the
+     * same nav string a tapped notification carries (SvNotifyPlugin.opened). Dynamic, so the debug build's own
+     * package id works too.
+     */
+    private fun publishShortcuts() {
+        val icon = IconCompat.createWithResource(this, R.mipmap.ic_launcher)
+        fun shortcut(id: String, label: String, nav: String) = ShortcutInfoCompat.Builder(this, id)
+            .setShortLabel(label)
+            .setIcon(icon)
+            .setIntent(
+                Intent(this, MainActivity::class.java)
+                    .setAction(Intent.ACTION_VIEW)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(Notify.EXTRA_NAV, nav),
+            )
+            .build()
+        try {
+            ShortcutManagerCompat.setDynamicShortcuts(
+                this,
+                listOf(shortcut("store", "Store", "shop"), shortcut("night", "Night Market", "shop:night"), shortcut("live", "Live", "live"), shortcut("career", "Career", "career")),
+            )
+        } catch (_: Exception) {
+            // A launcher that refuses shortcuts (rate limit, none supported) changes nothing else.
+        }
+    }
+
+    /**
+     * The web side says whether it has a layer to close (renderer/src/shell/back.ts, through SvSystem.setBack). With
+     * none, the callback is off and Android plays its own predictive back-to-home animation (design spec C7).
+     */
+    fun setBackEnabled(enabled: Boolean) {
+        runOnUiThread { back.isEnabled = enabled }
+    }
+
+    private fun js(code: String) = bridge.webView.evaluateJavascript(code, null)
+
+    /**
+     * Back closes the newest web layer (sheet, then screen, then tab: renderer/src/shell/back.ts); with none left,
+     * Android's default runs. On Android 14+ the gesture's progress goes to the web layer so it follows the finger.
+     * Enabled until the web side first reports, so Back works the old way if it never does.
+     */
     private val back = object : OnBackPressedCallback(true) {
+        override fun handleOnBackStarted(backEvent: BackEventCompat) = js("window.__svBackProgress && window.__svBackProgress(0)")
+
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) = js("window.__svBackProgress && window.__svBackProgress(${backEvent.progress})")
+
+        override fun handleOnBackCancelled() = js("window.__svBackProgress && window.__svBackProgress(-1)")
+
         override fun handleOnBackPressed() {
             bridge.webView.evaluateJavascript("(window.__svBack && window.__svBack()) === true") { handled ->
                 if (handled != "true") {

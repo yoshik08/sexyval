@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, View } from '../../../shared/types';
 import type { AccountInfo } from '../../../shared/features';
 import { api } from '../lib/api';
@@ -13,12 +13,8 @@ import { LiveScreen } from '../screens/Live';
 import { CollectionScreen } from '../screens/Collection';
 import { LoadoutScreen } from '../screens/Loadout';
 import { ProgressScreen } from '../screens/Progress';
-import { MasteryScreen } from '../screens/Mastery';
-import { MmrScreen } from '../screens/Mmr';
 import { PartyScreen } from '../screens/Party';
 import { HubScreen } from '../screens/Hub';
-import { LineupsScreen } from '../screens/Lineups';
-import { ReplaysScreen } from '../screens/Replays';
 import { SettingsScreen } from '../screens/Settings';
 import { closeSkin, SkinDetail } from '../components/SkinDetail';
 import { NavBar, type NavItem } from '../components/mobile/NavBar';
@@ -27,7 +23,23 @@ import { Toasts } from '../components/ui';
 import { SignInScreen } from '../screens/mobile/SignIn';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
+import { reducedMotion } from '../lib/motion';
 import { ScrollContext } from './scroll';
+
+// The heaviest More screens load on first use (2.1: a smaller first bundle) and are fetched once the app is idle,
+// so opening one is still instant.
+const loadMastery = () => import('../screens/Mastery').then((m) => ({ default: m.MasteryScreen }));
+const loadMmr = () => import('../screens/Mmr').then((m) => ({ default: m.MmrScreen }));
+const loadLineups = () => import('../screens/Lineups').then((m) => ({ default: m.LineupsScreen }));
+const loadReplays = () => import('../screens/Replays').then((m) => ({ default: m.ReplaysScreen }));
+const MasteryScreen = lazy(loadMastery);
+const MmrScreen = lazy(loadMmr);
+const LineupsScreen = lazy(loadLineups);
+const ReplaysScreen = lazy(loadReplays);
+function preloadScreens(): void {
+  const idle = (cb: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 4000 }) : setTimeout(cb, 2500));
+  idle(() => [loadMastery, loadMmr, loadLineups, loadReplays].forEach((l) => void l().catch(() => undefined)));
+}
 
 type Tab = 'home' | 'store' | 'live' | 'career' | 'more';
 type ShopTab = StoreTab;
@@ -79,7 +91,17 @@ export function MobileShell() {
   const [pushed, setPushed] = useState<Pushed | null>(null);
   const [profileQuery, setProfileQuery] = useState<string | undefined>(undefined);
   const [mmrQuery, setMmrQuery] = useState<string | undefined>(undefined);
-  const [shopTab, setShopTab] = useState<ShopTab>('daily');
+  const [shopTab, setShopTabState] = useState<ShopTab>('daily');
+  // Asking for a Store sub-tab (a notification, a Home card) starts the Store fresh on it, even if it's the same one.
+  const [shopNav, setShopNav] = useState(0);
+  const setShopTab = (t: ShopTab) => {
+    setShopTabState(t);
+    setShopNav((n) => n + 1);
+  };
+  // Tabs stay mounted once opened (2.1): switching back is instant and keeps each tab's state and data.
+  const [visited, setVisited] = useState<Tab[]>([START]);
+  const tabEls = useRef<Partial<Record<Tab, HTMLDivElement | null>>>({});
+  const pushedEl = useRef<HTMLDivElement>(null);
   const settings = useSettings();
   const playerNav = useStore(playerNavStore);
   const scroller = useRef<HTMLDivElement>(null);
@@ -87,6 +109,7 @@ export function MobileShell() {
   const key = pushed ? `push:${pushed.view}` : tab;
 
   useEffect(() => {
+    preloadScreens();
     startStores();
     void api.getState().then((s) => s && setState(s));
     return api.onState(setState);
@@ -105,6 +128,7 @@ export function MobileShell() {
       remember();
       closeSkin();
       setPushed(null);
+      setVisited((v) => (v.includes(next) ? v : [...v, next]));
       setTab(next);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,6 +146,10 @@ export function MobileShell() {
   );
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = positions.current[key] ?? 0;
+    // A kept tab coming back gets the same 170 ms screen-in a fresh one gets (pushed screens mount with it).
+    const el = !pushed ? tabEls.current[tab] : null;
+    if (el && !reducedMotion()) el.animate([{ opacity: 0.001, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   // A Live row's "Full profile" / "Estimated MMR" opens that player (desktop App.tsx does the same): a profile is
@@ -147,17 +175,37 @@ export function MobileShell() {
   useEffect(() => api.onNav((v) => navTo.current(v)), []);
 
   // Back order (C3): open layers (the sheet) first, then a pushed screen, then the start tab, then out of the app.
+  // At the start tab with nothing pushed it doesn't want Back, so Android's own back-to-home animation plays. A
+  // pushed screen follows the predictive Back gesture (C7: up to 15 % across, scale .96) and springs back if cancelled.
   useEffect(
     () =>
-      onBack(() => {
-        if (pushed) {
-          setPushed(null);
+      onBack(
+        () => {
+          if (pushed) {
+            const el = pushedEl.current;
+            if (el) el.style.transform = '';
+            setPushed(null);
+            return true;
+          }
+          if (tab === START) return false;
+          go(START);
           return true;
-        }
-        if (tab === START) return false;
-        go(START);
-        return true;
-      }),
+        },
+        {
+          wants: () => !!pushed || tab !== START,
+          progress: (p) => {
+            const el = pushedEl.current;
+            if (!el || reducedMotion()) return;
+            if (p < 0) {
+              el.style.transition = 'transform var(--dur-fast) var(--ease-out)';
+              el.style.transform = '';
+              return;
+            }
+            el.style.transition = 'none';
+            el.style.transform = `translateX(${(p * 15).toFixed(2)}%) scale(${(1 - 0.04 * p).toFixed(4)})`;
+          },
+        },
+      ),
     [tab, pushed, go],
   );
 
@@ -235,7 +283,7 @@ export function MobileShell() {
       case 'home':
         return <HomeScreen state={state} nav={{ tab: tabTo, push }} />;
       case 'store':
-        return <StoreScreen initialTab={shopTab} connected={connected} account={state.conn.account} />;
+        return <StoreScreen key={shopNav} initialTab={shopTab} connected={connected} account={state.conn.account} />;
       case 'career':
         return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} />;
       case 'more':
@@ -248,17 +296,22 @@ export function MobileShell() {
   return (
     <ScrollContext.Provider value={scroller}>
       <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab)+16px)] pl-[var(--sal)] pr-[var(--sar)]">
-        <div key={key} className="screen-in min-h-full">
-          {pushed?.view === 'profiles' ? (
-            <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
-          ) : pushed ? (
-            <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
-              {screen(pushed.view, pushed.sub)}
-            </PushedScreen>
-          ) : (
-            tabScreen(tab)
-          )}
-        </div>
+        {pushed && (
+          <div key={key} ref={pushedEl} className="screen-in min-h-full origin-left">
+            {pushed.view === 'profiles' ? (
+              <CareerScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
+            ) : (
+              <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
+                <Suspense fallback={null}>{screen(pushed.view, pushed.sub)}</Suspense>
+              </PushedScreen>
+            )}
+          </div>
+        )}
+        {visited.map((t) => (
+          <div key={t} ref={(el) => void (tabEls.current[t] = el)} hidden={!!pushed || t !== tab} className="min-h-full">
+            {tabScreen(t)}
+          </div>
+        ))}
       </div>
       {!pushed && (tab === 'store' || tab === 'home') && state.conn.status === 'error' && <AccountBar state={state} />}
       <NavBar items={TABS.map((t) => (t.id === 'live' && state.phase !== 'idle' ? { ...t, badge: 'live' as const } : t.id === 'more' && state.conn.status === 'error' ? { ...t, badge: 'warn' as const } : t))} value={tab} onChange={go} />

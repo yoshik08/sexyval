@@ -101,6 +101,18 @@ object WidgetData {
         )
     }
 
+    /** The background refresh's login-page streak for one account (ReauthRules), in streak.json. */
+    fun streak(context: Context, puuid: String): ReauthRules.Streak? {
+        val o = read(context, "streak.json") ?: return null
+        if (o.optString("puuid") != puuid) return null
+        return ReauthRules.Streak(o.optInt("strikes"), o.optInt("attempts"), o.optLong("firstAt"), o.optLong("lastStrikeAt"))
+    }
+
+    fun saveStreak(context: Context, puuid: String, s: ReauthRules.Streak?) {
+        if (s == null) return delete(context, "streak.json")
+        write(context, "streak.json", JSONObject().put("puuid", puuid).put("strikes", s.strikes).put("attempts", s.attempts).put("firstAt", s.firstAt).put("lastStrikeAt", s.lastStrikeAt).toString())
+    }
+
     fun store(context: Context): Store? = parseStore(read(context, "store.json"))
 
     fun parseStore(o: JSONObject?): Store? {

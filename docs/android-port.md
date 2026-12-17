@@ -17,8 +17,33 @@ Implement Android inside this repository: `mobile/` for the Capacitor web entry 
 | P1 | Extract the smallest `core/` seam the first slice needs; grow it behind `Platform` | ✅ 2026-12-01: every portable service, the Riot session/API, the game loop, settings and the RPC registry run from `core/app.ts` on both shells (B13) |
 | P2 | Android shell, Riot sign-in (after S1/S2), Store and the other read-only features; S6 on the first representative Store build | 🟡 every screen reachable on Android (tabs + More), phone layouts via the `m:` variant; every screen's data verified live on the Nord 4. Open: medium/expanded layouts, long-press previews, S6 |
 | P3 | Live, Party, Spending, Friends (each after its spike) | ⬜ |
-| P4 | Background store sync, notifications, widget, Live watch | 🟡 2026-12-14: native notifications (store, friends, updates channels; permission card after sign-in; a tap opens its screen); the Store widget with `StoreWorker` (refresh and watchlist alert with the app closed). Open: `ValWebWorker`, the store-inbox ingest into the archive, Live watch and the match notifications |
+| P4 | Background store sync, notifications, widget, Live watch | 🟡 2026-12-17: Account, Match found and Agent select channels, app shortcuts (2.1 tracker above). 2026-12-14: native notifications (store, friends, updates channels; permission card after sign-in; a tap opens its screen); the Store widget with `StoreWorker` (refresh and watchlist alert with the app closed). Open: `ValWebWorker`, the store-inbox ingest into the archive, Live watch and the match notifications |
 | P5 | Parity polish, updater, vault, release | 🟡 2026-12-14: Android 1.0.0 released with v2.7.1 (signed, minified APK; `latest-android.json`), in-app updater, Android CI with emulator smoke and update tests. Open: the signing key in repository secrets (signed outside CI until then), vault folder, icon picker, store proxy, tablet layouts |
+
+### Android 2.1 plan and tracker (2026-12-17)
+
+Goal: instant, smooth at 120 Hz, alive while a match is on the PC, complete against the design spec. Each row is one reviewable slice on `android/2.1`. "CI" = `.github/workflows/android.yml` (lint, typecheck, vitest, Kotlin JUnit, debug + release APK, emulator smoke, in-app update and widget tests). This session had no Android SDK, emulator or phone: every device check is CI-only or pending on the Nord 4 (commands in B13, 2026-12-17).
+
+| Item | What shipped in 2.1.0 | Status |
+| --- | --- | --- |
+| P0 backend off the UI thread | Not moved. Decision (below): the move needs on-device traces to prove it and to catch breakage in 112 RPCs; with no device in this session it would ship blind. 2.1 instead takes work off the UI thread's critical path: hidden-tab work stops remounting, the loop rests in the background, the first bundle is 11 % smaller. | ⬜ next slice: move `createApp` into `mobile/worker.ts` behind a postMessage bridge, heaviest services first (MMR/Squad, catalog build, history ingest) |
+| P1 pause/resume | `shared/foreground.ts`: in the menus the game loop stops while the app is hidden; back on screen, the saved data is already painted, one tick runs at once and the store is fetched only if it rotated. While queueing, in agent select or in a match the loop keeps polling so Match found still arrives. | ✅ vitest; device timing pending |
+| P1 stale-while-revalidate | Tabs stay mounted (below), so every tab repaints its last result instantly and updates in place. | ✅ |
+| P1 RiotNative HTTP | Not changed: no per-request numbers could be taken without a device. | ⬜ measure first (B13 commands) |
+| P1 idle prefetch | The four heavy More screens are fetched on idle (`requestIdleCallback`). Riot data prefetch not added. | 🟡 |
+| P2 haptics | `SvSystem.haptic` (`View.performHapticFeedback`, so Android's own haptics setting decides; no permission): confirm/reject on loadout, presets, party, contract activation and friend requests; a double pulse on Match found. Long-press preview tick waits for the long-press preview. | 🟡 |
+| P2 predictive Back | The native callback is on only while a web layer wants Back (`renderer/src/shell/back.ts` `onBackChange` → `SvSystem.setBack`), so the root gets Android's back-to-home animation. `handleOnBackStarted/Progressed/Cancelled` (androidx.activity 1.8+, API 34+) drive the sheet and pushed screens: up to 15 % translate, scale .96, spring back on cancel. | ✅ vitest; gesture feel pending on the Nord 4 |
+| P2 kept tabs | `MobileShell`: a visited tab stays mounted (hidden), keeps its state and scroll, and replays the 170 ms screen-in when shown. A Store sub-tab request (notification, Home card, shortcut) restarts the Store on it. | ✅ |
+| P2 sheets | Drag from anywhere on the sheet once the content under the finger is scrolled to its top (sideways swipes stay the carousel's), rubber-band past the top, velocity flick (existing). Detents not added: every current sheet is full-height content. | 🟡 |
+| P2 lite mode | `shared/lowEnd.ts`: `html.lite` from the first frame when `navigator.deviceMemory` ≤ 4 or ≤ 4 cores. The Data saver setting is not added (needs a settings migration). | 🟡 |
+| P2 code split | Mastery, MMR, Lineups and Replays are `React.lazy` on the phone and preloaded on idle. Main chunk 1,334 → 1,178 kB (gzip 403 → 365 kB). | ✅ |
+| P2 push/pop motion, long-press preview, sub-tab swipe, pull-to-refresh everywhere, list virtualization | Not in 2.1.0. | ⬜ |
+| P3 sign-in health | `shared/reauthPolicy.ts` (moved from `main/auth/`, desktop re-exports it): Android's cookie re-auth now needs Riot's login page 3 times, ≥ 2 h apart, before "Sign in again" (status `expired`, like desktop); in between it reads as "can't reach Riot" and retries on desktop's schedule. `StoreWorker` follows the same rule (`ReauthRules.kt`, JUnit). Account channel notification when it happens. | ✅ vitest + JUnit |
+| P4 Match found / agent select | `shared/liveNotify.ts`: a heads-up on the new high-importance Match found channel with its own haptic, then one ongoing notice ("Pearl · agent select", "Attack first · Competitive", agent-select countdown chronometer, atk/def accent) that becomes "Pearl · in match" and disappears in the menus. It asks Android 16+ for a Live Update (`setRequestPromotedOngoing`, `POST_PROMOTED_NOTIFICATIONS`); the plain ongoing notice is the fallback. Runs while the app process is alive. | ✅ vitest; on-device pending |
+| P4 Live watch foreground service | Not in 2.1.0: it needs the native party probe and a device to check battery and the specialUse review text. | ⬜ |
+| P4 app shortcuts | Store, Night Market, Live, Career (dynamic shortcuts, so the debug package works too), through the notification nav strings. | ✅ CI build |
+| P4 watchlist big picture, widget per-skin taps and Night Market variant, more share cards, "since you last looked", tablet layouts | Not in 2.1.0. | ⬜ |
+| P5 bug hunt at 360×804 / 130 % | Not run: needs the emulator with the mock server or the phone. | ⬜ |
 
 ### First implementation session
 
@@ -288,6 +313,28 @@ Each spike gates its own feature; record dated results in B13. S1 and S2 come fi
 ## B13. Spike log and decisions
 
 Add dated entries: what was tried, on which device (emulator, Nord 4, mock), the result, and the decision it led to.
+
+**2026-12-17 · Android 2.1 (this container: Linux, Node 22, no Android SDK, no emulator, no phone).** Baseline before any change: `npm run check` lint and typecheck clean, 57 test files passed, 578 tests passed, 6 skipped, 2 failed (the known Windows-only `warp` and `stretchService` tests). After 2.1: 61 files, 585 passed, the same 2 Windows-only failures. Mobile bundle (`npm run mobile:build`): main chunk 1,334.13 kB / gzip 402.90 kB before, 1,177.87 kB / gzip 364.93 kB after, plus Mastery 58.9, Mmr 54.8, Replays 35.4 and Lineups 14.6 kB chunks. The B13 performance baseline (cold start 678–694 ms, Store at 440 ms / fresh 1.08 s, Night Market scroll median 12 ms, p95 18 ms, 15.9 % janky, CI cold start 3.8 s) could not be re-measured here and stands as the last measured value; Android CI (emulator smoke, update and widget tests) is the only device-side check this session ran.
+
+Desktop regression check (mock, headless `xvfb-run`, Electron with `--no-sandbox` as root): `main` and `android/2.1` each captured all 55 desktop screens. 40 are pixel-identical; the rest differ only by mock timing (the match phase each run caught on its clock: in-game vs menus on the Live/Settings sequence, the overlay's timer, store countdowns). No layout or copy change on desktop.
+
+Decision, P0: the Web Worker move stays the plan (B2) but is not in 2.1.0. Without a device there is no trace to prove it helps and no way to see a broken screen among 112 RPCs and 23 events; shipping it blind risks the release for an unmeasured gain. 2.1 removes the measurable UI-thread waste that needs no device to verify (tab remounts, background polling, bundle size).
+
+Decision, P3: the app and `StoreWorker` keep separate streaks (accounts.json and `files/widget/streak.json`). Each needs three spaced login pages before it shows "Sign in again"; a success in either clears its own. Simpler than sharing a file across the WebView and WorkManager, and both stay within Hard rule 6.
+
+Decision, P4: the match notices come from the app's own game loop, so they arrive while the app process runs (foreground, or recently backgrounded with the loop kept polling during a queue). Reliable delivery with the app closed needs Live watch, which is the next P4 slice.
+
+Measure on the Nord 4 (owner, pending): install the 2.1.0 APK over 2.0.2, then
+
+```
+adb shell am force-stop xyz.yoshik.sexyval
+adb shell am start -W -n xyz.yoshik.sexyval/.MainActivity
+adb shell dumpsys gfxinfo xyz.yoshik.sexyval reset
+# scroll Night Market, Store › History, Career and Collection for ~10 s each
+adb shell dumpsys gfxinfo xyz.yoshik.sexyval framestats
+```
+
+and a Chrome DevTools Performance trace over `chrome://inspect` while scrolling (look for tasks over 50 ms). For resume: background the app for 5+ minutes, reopen, and note when the saved store shows and when the refresh lands (`adb logcat -s Capacitor/Console`). For Match found: queue on the PC with the app open on the phone; the heads-up should arrive within a second or two of the pop.
 
 **2026-12-01 · Owner defaults.** Package id `xyz.yoshik.sexyval`, name "SexyVal"; the debug build installs beside it as `xyz.yoshik.sexyval.debug`, "SexyVal debug". GitHub sideload only, no Play Store. minSdk 26 (Android 8). D1–D7: the recommended column of the design spec's C12. B12 Q2: the `store.apk` source is `C:\vibecoded\sexyval-store` on the owner's PC (local git only, separate app `xyz.yoshik.store`); whether this app replaces it is still open.
 

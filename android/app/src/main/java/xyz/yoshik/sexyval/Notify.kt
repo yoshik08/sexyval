@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +28,9 @@ object Notify {
         Channel("store", "Store & watchlist", "A skin on your watchlist is in your store, or a new bundle is out", NotificationManager.IMPORTANCE_DEFAULT),
         Channel("friends", "Friends", "A friend you watch comes online or starts a match", NotificationManager.IMPORTANCE_DEFAULT),
         Channel("updates", "Updates", "A new version of SexyVal is ready to install", NotificationManager.IMPORTANCE_LOW),
+        Channel("account", "Account", "Riot asked an account to sign in again", NotificationManager.IMPORTANCE_DEFAULT),
+        Channel("match", "Match found", "Your match was found on the PC", NotificationManager.IMPORTANCE_HIGH),
+        Channel("live", "Agent select and match", "What's happening in your current match", NotificationManager.IMPORTANCE_LOW),
     )
 
     fun channelKnown(id: String?): Boolean = CHANNELS.any { it.id == id }
@@ -49,7 +53,10 @@ object Notify {
      * one of the app's own destinations (NotifyRules.navAllowed); anything else just opens the app.
      */
     @SuppressLint("MissingPermission") // allowed() checks POST_NOTIFICATIONS first; a late revoke is caught below
-    fun post(context: Context, channel: String, title: String, body: String, nav: String?, tag: String?): Boolean {
+    /** Extras for the match notices (shared/liveNotify.ts): ongoing, a countdown to `countdownTo`, an accent colour. */
+    data class Live(val ongoing: Boolean = false, val countdownTo: Long? = null, val color: Int? = null)
+
+    fun post(context: Context, channel: String, title: String, body: String, nav: String?, tag: String?, live: Live = Live()): Boolean {
         if (!allowed(context) || !channelKnown(channel)) return false
         createChannels(context)
         val key = tag ?: "$channel:$title"
@@ -60,16 +67,28 @@ object Notify {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (nav != null && NotifyRules.navAllowed(nav)) open.putExtra(EXTRA_NAV, nav)
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(context, channel)
+        val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_sexyval)
-            .setColor(0xFFF5F5F7.toInt())
+            .setColor(live.color ?: 0xFFF5F5F7.toInt())
             .setContentTitle(title.take(120))
             .setContentText(body.take(400))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(1000)))
             .setContentIntent(tap)
-            .setAutoCancel(true)
+            .setAutoCancel(!live.ongoing)
             .setOnlyAlertOnce(true)
-            .build()
+        if (channel == "match") b.setCategory(NotificationCompat.CATEGORY_EVENT).setPriority(NotificationCompat.PRIORITY_HIGH)
+        if (live.ongoing) {
+            // Android 16+ may show it as a Live Update (status-bar chip, top of the shade): it asks, the system
+            // decides (POST_PROMOTED_NOTIFICATIONS in the manifest). Everywhere else it's a plain ongoing notification.
+            // The request is Notification.EXTRA_REQUEST_PROMOTED_ONGOING (API 36.1); set as its string key because the
+            // androidx.core this app resolves predates NotificationCompat.Builder.setRequestPromotedOngoing.
+            b.setOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            val end = live.countdownTo
+            if (end != null && end > System.currentTimeMillis()) {
+                b.setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+            }
+        }
+        val n = b.build()
         return try {
             NotificationManagerCompat.from(context).notify(key, 1, n)
             true
@@ -77,6 +96,11 @@ object Notify {
             false // the permission was revoked between the check and the post
         }
     }
+}
+
+/** Removes a notification posted with this tag (the match notice once the game is back in the menus). */
+fun Notify.cancel(context: Context, tag: String) {
+    NotificationManagerCompat.from(context).cancel(tag, 1)
 }
 
 /** Pure rules for notifications, free of Android types (JVM unit tests). */

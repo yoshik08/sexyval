@@ -1,7 +1,7 @@
 // The Android shell around the shared app (docs/android-port.md B2): installs the platform, signs in through the
 // RiotNative plugin, runs core/app.ts createApp — the same services and RPC registry as desktop — and exposes it to
 // the renderer as window.sexyval, which is what desktop's preload does over IPC. Runs on the UI thread for now
-// (the plan's fallback); the Web Worker split keeps this API.
+// (the plan's fallback; docs/android-port.md B0 2.1 P0 says why the Web Worker split waits); that split keeps this API.
 import type { AppState, Phase, SexyValApi, Settings, ShopView, Toast } from '../shared/types';
 import { createApp, type App, type AppShell, type NotifyOptions, type OpenRequest, type SaveRequest } from '../core/app';
 import { dataDir, fromBase64, httpBinary, httpRequest, installPlatform, log, platform, toBase64, utf8, writeListeners } from '../core/io';
@@ -20,6 +20,9 @@ import { WidgetFeed } from './live/widget';
 import { BROWSER_HEADERS } from '../core/auth/signIn';
 import { riotHeaders } from '../core/riot/headers';
 import type { ChatConnect } from '../core/services/riotChat';
+import { liveNotices } from '../shared/liveNotify';
+import { onResume, pollWhileHidden } from '../shared/foreground';
+import type { HapticKind } from './plugins/svSystem';
 
 /** One TLS connection to Riot chat; the plugin's events are filtered to this socket's id. */
 const chatSocket: ChatConnect = async (host, port) => {
@@ -111,6 +114,29 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.nav, tag: o?.tag }).catch((e) => log.warn('notification failed', e));
   };
 
+  // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a heads-up "Match found" with its own
+  // double-pulse haptic, then one ongoing notice through agent select and the match, gone back in the menus.
+  let lastPhase: AppState['phase'] = 'idle';
+  let liveKey: string | null = null;
+  const haptic = (kind: HapticKind) => void SvSystem.haptic({ kind }).catch(() => undefined);
+  const matchNotices = (s: AppState) => {
+    const prev = lastPhase;
+    lastPhase = s.phase;
+    for (const n of liveNotices(prev, s, liveKey)) {
+      if (n.kind === 'match-found') {
+        haptic('match');
+        notify(n.title, n.body, { channel: 'match', nav: 'live', tag: 'match' });
+      } else if (n.kind === 'ongoing') {
+        liveKey = n.key;
+        if (getSettings().notifications) void SvNotify.show({ channel: 'live', title: n.title, body: n.body, nav: 'live', tag: 'live', ongoing: true, countdownTo: n.endsAt, accent: n.accent }).catch(() => undefined);
+      } else {
+        liveKey = null;
+        void SvNotify.cancel({ tag: 'live' }).catch(() => undefined);
+        void SvNotify.cancel({ tag: 'match' }).catch(() => undefined);
+      }
+    }
+  };
+
   let app: App | null = null;
   const ready: Promise<App> = (async () => {
     await loadSettings(null);
@@ -123,6 +149,8 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         app?.loop.pollNow();
       },
       o.signInUa,
+      // Only after Riot's login page three times, hours apart (shared/reauthPolicy.ts): the Account channel (C8).
+      { onSignInNeeded: (label) => notify('Sign in again', `Riot asked ${label} to sign in again. Your account and its data are kept.`, { channel: 'account', nav: 'settings:accounts', tag: 'account' }) },
     );
     await accounts.load();
 
@@ -153,7 +181,10 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       chatConnect: mock ? undefined : chatSocket,
       beforeQuit: [],
       emit,
-      emitState: (s: AppState) => emit('state', s),
+      emitState: (s: AppState) => {
+        matchNotices(s);
+        emit('state', s);
+      },
       toast,
       notify,
       quiet: () => false,
@@ -204,6 +235,10 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       'notify:permission': async () => (await SvNotify.state()).permission,
       'notify:request': async () => (await SvNotify.request()).permission,
       'notify:openSettings': () => SvNotify.openSettings(),
+      // Haptics (renderer/src/lib/haptics.ts), through Android's own feedback setting.
+      haptic: async (kind: unknown) => {
+        if (kind === 'tick' || kind === 'confirm' || kind === 'reject' || kind === 'match') haptic(kind);
+      },
       // The phone's Share buttons (renderer/src/mobile/share.ts): a picture to Android's share sheet.
       'share:image': async (o: unknown) => {
         const x = o as { name?: unknown; base64?: unknown; text?: unknown } | null;
@@ -250,7 +285,23 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       }
     };
     void takeCaptures();
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void takeCaptures());
+    // Background and back (shared/foreground.ts): in the menus the loop rests while hidden (no timers, no Riot calls);
+    // back on screen, the saved data is already painted, one tick runs at once and a rotated store is fetched.
+    let hiddenAt: number | null = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        if (!pollWhileHidden(core.loop.state.phase)) core.loop.stop();
+        return;
+      }
+      void takeCaptures();
+      const shop = core.channels['shop:get']() as ShopView;
+      const plan = onResume({ now: Date.now(), hiddenAt, dailyEndsAt: shop?.dailyEndsAt, nightEndsAt: shop?.night?.endsAt, fetchedAt: shop?.fetchedAt });
+      hiddenAt = null;
+      core.loop.start();
+      if (plan.tick) core.loop.pollNow();
+      if (plan.refreshShop) void Promise.resolve(core.channels['shop:refresh']()).catch(() => undefined);
+    });
     // Debug builds only: the core and its HTTP client on window for poking real endpoints over CDP.
     if (o.debugBuild) Object.assign(globalThis, { __svApp: app, __svHttp: httpRequest });
     return app;

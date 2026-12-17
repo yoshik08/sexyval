@@ -25,5 +25,7 @@ export class SvNotifyWeb extends WebPlugin implements SvNotifyPlugin {
     return { posted: true };
   }
 
+  async cancel(): Promise<void> {}
+
   async openSettings(): Promise<void> {}
 }

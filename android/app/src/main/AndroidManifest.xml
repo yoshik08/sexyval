@@ -89,4 +89,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The in-app updater installs new versions from SexyVal's GitHub releases; Android asks the user to allow it. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 16+: the agent-select / match notice may be shown as a Live Update; the system decides (Notify.kt). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 </manifest>
