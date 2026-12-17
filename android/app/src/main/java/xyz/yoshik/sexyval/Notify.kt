@@ -31,6 +31,7 @@ object Notify {
         Channel("account", "Account", "Riot asked an account to sign in again", NotificationManager.IMPORTANCE_DEFAULT),
         Channel("match", "Match found", "Your match was found on the PC", NotificationManager.IMPORTANCE_HIGH),
         Channel("live", "Agent select and match", "What's happening in your current match", NotificationManager.IMPORTANCE_LOW),
+        Channel("watch", "Live watch", "Shown while SexyVal watches for your match on the PC", NotificationManager.IMPORTANCE_MIN),
     )
 
     fun channelKnown(id: String?): Boolean = CHANNELS.any { it.id == id }
@@ -101,6 +102,23 @@ object Notify {
 /** Removes a notification posted with this tag (the match notice once the game is back in the menus). */
 fun Notify.cancel(context: Context, tag: String) {
     NotificationManagerCompat.from(context).cancel(tag, 1)
+}
+
+/** The atk/def accents (tailwind.config.cjs) for the match notice. */
+fun Notify.accent(side: String?): Int? = when (side) {
+    "atk" -> 0xFFFF6B61.toInt()
+    "def" -> 0xFF5AD8C6.toInt()
+    else -> null
+}
+
+/** A service's own ongoing notification, updated in place (no permission check: Android shows it or hides it). */
+@SuppressLint("MissingPermission")
+fun Notify.notifyRaw(context: Context, id: Int, n: android.app.Notification) {
+    try {
+        NotificationManagerCompat.from(context).notify(id, n)
+    } catch (_: SecurityException) {
+        // notifications off: the service keeps running, its line just isn't shown
+    }
 }
 
 /** Pure rules for notifications, free of Android types (JVM unit tests). */

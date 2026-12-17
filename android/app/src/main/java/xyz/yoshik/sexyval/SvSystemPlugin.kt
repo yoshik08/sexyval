@@ -52,6 +52,16 @@ class SvSystemPlugin : Plugin() {
         }
     }
 
+    /** Live watch on or off (LiveWatchService). Started only from the app on screen, as Android requires. */
+    @PluginMethod
+    fun liveWatch(call: PluginCall) {
+        if (call.getBoolean("on", false) == true) call.resolve(JSObject().put("running", LiveWatchService.start(context)))
+        else {
+            LiveWatchService.stop(context)
+            call.resolve(JSObject().put("running", false))
+        }
+    }
+
     /** Whether the web side has a layer for Back to close (MainActivity.setBackEnabled, predictive Back). */
     @PluginMethod
     fun setBack(call: PluginCall) {

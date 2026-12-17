@@ -137,6 +137,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     }
   };
 
+  let liveWatchChanged: (() => void) | null = null;
   let app: App | null = null;
   const ready: Promise<App> = (async () => {
     await loadSettings(null);
@@ -262,6 +263,10 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
         wishlist: async () => ((await core.rpc['wishlist:get']()) as string[]) ?? [],
         notifications: () => getSettings().notifications,
         backgroundStore: () => getSettings().backgroundStore,
+        // Only for the session's own account: its region and shard are what glz needs.
+        glz: (puuid) => (core.session.puuid === puuid ? core.session.base('glz') : ''),
+        liveWatch: () => getSettings().liveWatch,
+        mapNames: () => core.assets.mapNames(),
         skinIndex: () => core.assets.skinIndex(),
       },
       log,
@@ -285,15 +290,35 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
       }
     };
     void takeCaptures();
+    // Live watch (opt-in): Android only lets the app start the service while it's on screen, so it's (re)started at
+    // start, on every return to the foreground and when the setting is turned on; it stops itself after the game.
+    let watchOn: boolean | null = null;
+    const syncLiveWatch = () => {
+      const on = getSettings().liveWatch && accounts.active() != null;
+      if (!on && watchOn === false) return;
+      watchOn = on;
+      // The service reads its settings from the widget config: write them first. Until the session knows the
+      // account's shard and the client version there is nothing to write, so try again shortly.
+      if (on && (!core.session.puuid || !core.session.version)) {
+        watchOn = null;
+        setTimeout(syncLiveWatch, 10_000);
+        return;
+      }
+      void widget?.flush().then(() => SvSystem.liveWatch({ on })).catch((e) => log.warn('live watch', e));
+    };
+    syncLiveWatch();
+    liveWatchChanged = syncLiveWatch;
     // Background and back (shared/foreground.ts): in the menus the loop rests while hidden (no timers, no Riot calls);
     // back on screen, the saved data is already painted, one tick runs at once and a rotated store is fetched.
     let hiddenAt: number | null = null;
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now();
-        if (!pollWhileHidden(core.loop.state.phase)) core.loop.stop();
+        // With Live watch on, the native service takes over the match probe, so the app's loop always rests.
+        if (getSettings().liveWatch || !pollWhileHidden(core.loop.state.phase)) core.loop.stop();
         return;
       }
+      syncLiveWatch();
       void takeCaptures();
       const shop = core.channels['shop:get']() as ShopView;
       const plan = onResume({ now: Date.now(), hiddenAt, dailyEndsAt: shop?.dailyEndsAt, nightEndsAt: shop?.night?.endsAt, fetchedAt: shop?.fetchedAt });
@@ -331,6 +356,7 @@ export function createAndroidBridge(o: AndroidOptions): SexyValApi {
     setSettings: async (patch) => {
       const next = copy((await ready).channels['settings:set'](copy(patch)) as Settings);
       widget?.sync(); // the notifications switch reaches the widget's background refresh
+      if (typeof patch.liveWatch === 'boolean') liveWatchChanged?.();
       return next;
     },
     getDebug: async () => copy((await ready).channels['debug:get']()),

@@ -22,7 +22,10 @@ window.__svBackProgress = backProgress;
 onBackChange((enabled) => void SvSystem.setBack({ enabled }).catch(() => undefined));
 
 // Low-end phones get lightweight mode from the first frame (C7; renderer/src/lib/motion.ts reducedMotion reads it).
-if (isLowEndDevice({ deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency })) document.documentElement.classList.add('lite');
+if (isLowEndDevice({ deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency })) {
+  document.documentElement.classList.add('lite');
+  document.documentElement.dataset.lowEnd = '1';
+}
 
 /** The first paint is never a fallback face (design spec C1): wait briefly for the bundled Geist and Archivo. */
 async function fontsReady(): Promise<void> {

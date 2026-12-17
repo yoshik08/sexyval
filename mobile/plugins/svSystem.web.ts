@@ -10,6 +10,10 @@ export class SvSystemWeb extends WebPlugin implements SvSystemPlugin {
 
   async setBack(): Promise<void> {}
 
+  async liveWatch(): Promise<{ running: boolean }> {
+    return { running: false };
+  }
+
   async open(o: { url: string }): Promise<void> {
     window.open(o.url, '_blank', 'noopener');
   }

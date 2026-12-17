@@ -233,7 +233,16 @@ function General({ state }: { state: AppState | null }) {
           </>
         )}
         {onPhone ? (
-          <PhoneNotifications on={s.notifications} set={set} />
+          <>
+            <PhoneNotifications on={s.notifications} set={set} />
+            <Toggle
+              checked={s.liveWatch}
+              onChange={(v) => set({ liveWatch: v })}
+              label="Live watch"
+              hint="While Valorant is open on your PC, SexyVal checks your party every 10 seconds (every second in queue) and tells you when your match is found, even with the app closed. A quiet notification shows while it watches; it stops by itself 15 minutes after the game closes."
+            />
+            <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No skin videos and nothing loaded ahead of time. Animations are kept to a minimum." />
+          </>
         ) : (
           <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label="Windows notifications" hint="A skin on your watchlist shows up in your store, or a session expires." />
         )}

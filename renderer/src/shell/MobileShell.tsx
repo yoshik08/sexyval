@@ -209,6 +209,13 @@ export function MobileShell() {
     [tab, pushed, go],
   );
 
+  // Data saver keeps lightweight mode on (a low-end phone has it on regardless; mobile/main.tsx).
+  const saver = settings?.dataSaver ?? false;
+  useEffect(() => {
+    const html = document.documentElement;
+    html.classList.toggle('lite', saver || html.dataset.lowEnd === '1');
+  }, [saver]);
+
   // Cached screen data belongs to one account: drop it when the signed-in account changes.
   const puuid = state?.conn.puuid;
   const lastPuuid = useRef(puuid);

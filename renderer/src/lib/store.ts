@@ -60,7 +60,7 @@ export const useQuiet = () => useStore(quietStore);
 export function usePreviews(): boolean {
   const s = useSettings();
   const quiet = useQuiet();
-  return (s?.hoverPreviews ?? true) && !quiet;
+  return (s?.hoverPreviews ?? true) && !quiet && !s?.dataSaver;
 }
 
 export function useStore<T>(store: ReturnType<typeof createStore<T>>): T {

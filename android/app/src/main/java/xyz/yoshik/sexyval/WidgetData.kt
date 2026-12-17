@@ -29,6 +29,12 @@ object WidgetData {
         val notifications: Boolean,
         /** Keep fetching each new store in the background for the app's store history, even with no widget placed. */
         val history: Boolean = true,
+        /** glz for the account's region and shard: Live watch's party, agent-select and match probe. */
+        val glz: String = "",
+        /** Settings › Live watch (opt-in). */
+        val liveWatch: Boolean = false,
+        /** Map asset path → display name, so Live watch can say "Pearl" (from valorant-api.com via the app). */
+        val maps: Map<String, String> = emptyMap(),
     )
 
     data class Item(val levelId: String, val skinId: String?, val name: String, val color: String?, val cost: Int, val images: List<String>)
@@ -98,6 +104,9 @@ object WidgetData {
             wishlist = (0 until (o.optJSONArray("wishlist")?.length() ?: 0)).map { o.getJSONArray("wishlist").optString(it).lowercase() }.toSet(),
             notifications = o.optBoolean("notifications", true),
             history = o.optBoolean("history", true),
+            glz = o.optString("glz"),
+            liveWatch = o.optBoolean("liveWatch", false),
+            maps = map(o.optJSONObject("maps")),
         )
     }
 

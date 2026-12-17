@@ -13,6 +13,8 @@ const DEFAULTS: Settings = {
   historyQueue: '',
   notifications: true,
   backgroundStore: true,
+  liveWatch: false,
+  dataSaver: false,
   cacheVideos: false,
   videoCacheMaxMb: 2048,
   hoverPreviews: true,
@@ -106,6 +108,8 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (typeof patch.closeToTray === 'boolean') next.closeToTray = patch.closeToTray;
   if (typeof patch.notifications === 'boolean') next.notifications = patch.notifications;
   if (typeof patch.backgroundStore === 'boolean') next.backgroundStore = patch.backgroundStore;
+  if (typeof patch.liveWatch === 'boolean') next.liveWatch = patch.liveWatch;
+  if (typeof patch.dataSaver === 'boolean') next.dataSaver = patch.dataSaver;
   if (typeof patch.cacheVideos === 'boolean') next.cacheVideos = patch.cacheVideos;
   if (typeof patch.hoverPreviews === 'boolean') next.hoverPreviews = patch.hoverPreviews;
   if (typeof patch.soundOn === 'boolean') next.soundOn = patch.soundOn;

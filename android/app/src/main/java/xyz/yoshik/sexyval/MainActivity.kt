@@ -82,6 +82,16 @@ class MainActivity : BridgeActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.foreground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.foreground = false
+        super.onStop()
+    }
+
     /**
      * The web side says whether it has a layer to close (renderer/src/shell/back.ts, through SvSystem.setBack). With
      * none, the callback is off and Android plays its own predictive back-to-home animation (design spec C7).

@@ -3,6 +3,7 @@ import { claimPlayback, img, releasePlayback, unloadVideo, video } from '../lib/
 import { clock, cx } from '../lib/format';
 import { ArrowClockwise, ArrowsIn, ArrowsOut, Pause, Play, SpeakerHigh, SpeakerSlash, WarningCircle } from '../lib/icons';
 import { Img } from './ui';
+import { useSettings } from '../lib/store';
 
 type State = 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
@@ -15,7 +16,7 @@ export function VideoPlayer({
   src,
   poster,
   alt,
-  autoPlay,
+  autoPlay: autoPlayWanted,
   sound,
   onSoundChange,
   onEnded,
@@ -30,6 +31,9 @@ export function VideoPlayer({
   onEnded?: () => void;
   className?: string;
 }) {
+  // Data saver (phone): videos start only when you press play.
+  const saver = useSettings()?.dataSaver ?? false;
+  const autoPlay = autoPlayWanted && !saver;
   const box = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
   const scrub = useRef<HTMLInputElement>(null);

@@ -245,6 +245,13 @@ export interface Settings {
    * even when the app isn't opened (the Store widget's refresh, StoreWorker.kt). Desktop ignores it.
    */
   backgroundStore: boolean;
+  /**
+   * Android, opt-in: Live watch (LiveWatchService.kt), a foreground service that checks the party while Valorant is
+   * open on the PC and says Match found with the app closed. Desktop ignores it.
+   */
+  liveWatch: boolean;
+  /** Android: Data saver: no skin videos, no prefetch, lightweight mode (design spec C7). Desktop ignores it. */
+  dataSaver: boolean;
   cacheVideos: boolean;
   /** Largest the on-disk video cache may grow, in MB (least recently used files are dropped first). */
   videoCacheMaxMb: number;

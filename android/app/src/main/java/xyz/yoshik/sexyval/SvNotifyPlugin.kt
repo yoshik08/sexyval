@@ -62,11 +62,7 @@ class SvNotifyPlugin : Plugin() {
         val channel = call.getString("channel")
         val title = call.getString("title")
         if (!Notify.channelKnown(channel) || title.isNullOrBlank()) return call.reject("Unknown notification", "bad_request")
-        val accent = when (call.getString("accent")) {
-            "atk" -> 0xFFFF6B61.toInt()
-            "def" -> 0xFF5AD8C6.toInt()
-            else -> null
-        }
+        val accent = Notify.accent(call.getString("accent"))
         val countdown = call.getLong("countdownTo")
         val live = Notify.Live(ongoing = call.getBoolean("ongoing", false) == true, countdownTo = countdown, color = accent)
         val posted = Notify.post(context, channel!!, title, call.getString("body") ?: "", call.getString("nav"), call.getString("tag"), live)

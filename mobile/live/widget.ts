@@ -45,6 +45,11 @@ export interface WidgetConfig {
   notifications: boolean;
   /** Keep the background refresh running for the store history even with no widget (Settings › Store history). */
   history: boolean;
+  /** glz for the account's region and shard (Live watch's probe); '' until the session knows it. */
+  glz: string;
+  liveWatch: boolean;
+  /** Map asset path → name, so a native notice can say "Pearl". */
+  maps: Record<string, string>;
 }
 
 /** The daily four of the active account's store, or null when there is nothing to show yet. */
@@ -84,6 +89,9 @@ export interface WidgetSources {
   wishlist(): Promise<string[]>;
   notifications(): boolean;
   backgroundStore(): boolean;
+  glz(puuid: string): string;
+  liveWatch(): boolean;
+  mapNames(): Record<string, string>;
   skinIndex(): { skinId: string; name: string; color?: string; images: string[]; levels: string[] }[];
 }
 
@@ -156,6 +164,9 @@ export class WidgetFeed {
       wishlist: await this.src.wishlist().catch(() => []),
       notifications: this.src.notifications(),
       history: this.src.backgroundStore(),
+      glz: this.src.glz(a.puuid),
+      liveWatch: this.src.liveWatch(),
+      maps: this.src.mapNames(),
     };
     const json = JSON.stringify(cfg);
     if (json === this.sent.config) return;
