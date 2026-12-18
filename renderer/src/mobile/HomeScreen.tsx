@@ -15,6 +15,7 @@ import { useCatalog } from '../lib/store';
 import { useRpc } from '../components/kit';
 import { Img, Skeleton, tint } from '../components/ui';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
+import { useMmrChip } from '../lib/mmrChip';
 import { Card, CardHead, Header, IconBtn, Meter, rankName, shortDate } from './kit';
 
 export interface HomeNav {
@@ -35,7 +36,7 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const profile = useRpc<ProfileView>('profile:get', [puuid ?? ''], connected && !!puuid);
   const header = useRpc<ProfileView>('profile:header', [puuid ?? ''], connected && !!puuid);
   const rankProfile = [profile.data, header.data].find((p) => p?.puuid === puuid) ?? null;
-  const chip = useRpc<MmrChip>('mmr:chip', [puuid ?? ''], connected && !!puuid);
+  const chip = useMmrChip(puuid, connected);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
   const [shop, setShop] = useState<ShopView | null>(null);

@@ -17,6 +17,7 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-011 | P2 | System Back skipped in-screen layers: Replays viewer, Mastery agent detail, Lineups sheet (full screen on phone), Spending import preview | Fixed | interact M14, M11b, M13b |
 | AND-012 | P3 | Store › History scrolls with ~8 % janky frames at 120 Hz (other lists 1–4 %) | Open: measured, cause not isolated (not blur, images, shadows or gradients; main thread idle) | gfxinfo A/B in android-performance.md |
 | AND-013 | P1 | Switching accounts left the home-screen widget with no store (native `configure` deleted the new account's store the app had just sent; the app never re-sent it) | Fixed | `androidWidget.test.ts`, `WidgetRulesTest`, stress widget checks |
+| AND-014 | P2 | Home and Career showed different Estimated MMR for the same player (solo answer kept on one, team on the other) | Fixed | emulator: Home follows the team estimate |
 | AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
@@ -112,3 +113,13 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
   (JUnit); `WidgetFeed.flush` hands over the active account's store again after the widget's account changes.
 - **Evidence (emulator):** config and store name the new account 1–10 s after a switch; stress suite with widget
   checks 13/13.
+
+## AND-014 · two Estimated MMR values at once
+
+- **Repro (emulator, mock, 130 % font walk):** Home "Estimated MMR ≈ Ascendant 3", Career "≈ Immortal 1", same
+  account, same minute. `mmr:chip` answers the solo estimate until the team estimate is computed, then the team one;
+  each screen asked once, so the one that loaded first kept the solo number.
+- **Fix:** `renderer/src/lib/mmrChip.ts` `useMmrChip` asks again when `mmr-team` arrives for that player (Home and
+  Career).
+- **Evidence (emulator):** cold start: chip Ascendant 3 at 2 s, then Immortal 1 on Home and from the RPC at 10 s and
+  25 s. Desktop doesn't use these screens.
