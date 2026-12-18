@@ -4,8 +4,10 @@
 // directly (it allows any origin). Media goes through the native shell, which intercepts /_sv/ (SvMedia.kt).
 import type { AppPlatform, DataFiles, HttpOptions, HttpResult, Logger, PlatformHttp, StrictRead } from '../../core/platform';
 import { fromBase64 } from '../../core/io';
-import { redactString } from '../../shared/redact';
+import { logLines, makeLog } from './logBuffer';
 import { RiotNative } from '../plugins/riotNative';
+
+export { logLines };
 
 /** URL prefixes the native shell serves: remote art and video, base64url-encoded like desktop's svasset://. */
 export const MEDIA = { img: '/_sv/img/', video: '/_sv/video/' } as const;
@@ -161,22 +163,7 @@ const files: DataFiles = {
 };
 
 // ---- log ----
-const fmt = (p: unknown[]) => redactString(p.map((x) => (x instanceof Error ? `${x.name}: ${x.message}` : typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-const LOG_MAX = 400;
-/** The last lines, for Settings › Debug (desktop: main/log.ts tail). Already redacted. */
-export const logLines: string[] = [];
-function line(level: string, p: unknown[], out: (s: string) => void) {
-  const s = `${new Date().toISOString().slice(11, 23)} ${level} ${fmt(p)}`;
-  logLines.push(s);
-  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
-  out(s);
-}
-const log: Logger = {
-  info: (...p) => line('INFO', p, console.info),
-  warn: (...p) => line('WARN', p, console.warn),
-  error: (...p) => line('ERR ', p, console.error),
-  debug: (...p) => line('DBG ', p, console.debug),
-};
+const log: Logger = makeLog();
 
 // ---- http ----
 function parse(t: string): any {

@@ -15,8 +15,8 @@ gesture nav), **Nord 4 + mock** (the debug app on the phone against `npm run moc
 | Phase 0 baseline | ✅ `npm ci`; `npm run check` green after `node node_modules/electron/install.js` (77 files, 647 passed, 1 live-only skip); debug APK built and installed over 2.0.2-debug on the Nord 4 (data kept: 1 real account, AP, `ok`) |
 | Real accounts available | 1 (the owner's, on the debug app). A second real account needs the owner to sign it in; multi-account runs use the mock's two bound accounts (`me`, `alt`) |
 | Production app on the phone | `xyz.yoshik.sexyval` 2.3.2 (owner's). Not touched: no force-stop (it cancels its WorkManager jobs), no install |
-| Phase 1 inventory | in progress |
-| Phase 3 multi-account | AND-001 found and fixed (vitest against the mock); device runs pending |
+| Phase 1 inventory | 383 handler sites in 42 phone-reachable files (source); 21 routes walked on the Nord 4 (`scripts/android-walk.mjs`) |
+| Phase 3 multi-account | AND-001 fixed (vitest). Emulator + mock, two accounts signed in through the real sign-in screen: `scripts/android-accounts-stress.mjs` all 13 checks pass (A→B→A, 20 instant switches, 10 random-interval switches, switches under 1.5 s latency, switch during a manual refresh, airplane mode, Riot unreachable, process death right after a switch, switch + background + resume); 0 NONSELF refusals at the mock. Real second account on the Nord 4: needs the owner |
 
 ## Next action
 

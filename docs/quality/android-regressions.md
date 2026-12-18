@@ -11,6 +11,8 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-004 | P4 | `renderer/src/components/kit.tsx` held a literal NUL byte, so git and grep treat it as binary (diffs hidden) | Fixed (`\u0000`) | — |
 | AND-005 | P2 | A store saved before the reset reads "Resets in 0:00" (Home and Store) and an ended Night Market stays offered | Fixed | `tests/storeClock.test.ts` |
 | AND-006 | P2 | Failed store refresh toasts Riot's raw answer with the player's PUUID and JSON, overflowing the phone screen, every minute | Fixed | `tests/storeErrors.test.ts`, `tests/plainError.test.ts`, `coreShop` |
+| AND-008 | P3 | After connectivity returns (airplane mode off, Wi-Fi ↔ data), a failed store waits for its 60 s retry | Fixed | `foreground.test.ts` "back online"; `android-accounts-stress.mjs airplane` |
+| AND-009 | P3 | Settings › Diagnostics log is always empty on Android (logger had no `tail`) | Fixed | `tests/androidLog.test.ts` |
 | AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
@@ -58,3 +60,21 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
   requests. Instant clicks already coalesced (2 refreshes); spaced taps did not.
 - **Fix:** `shop:refresh` (the button, both apps) passes `minAgeMs: 10_000`: a store fetched for this account under
   10 s ago is the answer. Automatic refreshes, account switches and saved/failed stores are unaffected.
+
+## AND-008 · no retry when the network comes back
+
+- **Repro (emulator, mock, `scripts/android-accounts-stress.mjs airplane`):** airplane mode on, switch account and
+  refresh (fails), airplane mode off: the store stays "error" for the rest of its 60 s retry (15 s check failed).
+- **Cause:** nothing listened for connectivity. The Web Worker that runs the backend doesn't receive `online`
+  events on Android WebView (the page does: `navigator.onLine` flips).
+- **Fix:** `Host.onOnline` (mobile/host.ts): the UI thread's `online` event is forwarded to the worker
+  (`workerBridge` → `worker.ts`); `shared/foreground.ts` `onOnline` decides: a failed or saved store is fetched at
+  once, Live polls once.
+- **Evidence (emulator, mock):** store back 1.6 s after airplane mode off, log "network back, fetching the store".
+  When only Riot was unreachable (device online) the 60 s retry still recovers it (57 s measured).
+
+## AND-009 · empty Diagnostics log on Android
+
+- **Cause:** `core/services/debug.ts` returns `log.tail(300)`; the Android logger never implemented `tail`.
+- **Fix:** `mobile/platform/logBuffer.ts` (the logger moved out of the IndexedDB module) with `tail`.
+- **Evidence (emulator):** `getDebug().logs` now has the app's lines (re-auth, store failures, network back).

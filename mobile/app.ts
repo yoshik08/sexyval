@@ -22,7 +22,7 @@ import { BROWSER_HEADERS } from '../core/auth/signIn';
 import { riotHeaders } from '../core/riot/headers';
 import type { ChatConnect } from '../core/services/riotChat';
 import { liveNotices } from '../shared/liveNotify';
-import { onResume, pollWhileHidden } from '../shared/foreground';
+import { onOnline, onResume, pollWhileHidden } from '../shared/foreground';
 import type { HapticKind } from './plugins/svSystem';
 import { domHost, type Host } from './host';
 
@@ -330,6 +330,14 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       const plan = onResume({ now: Date.now(), hiddenAt, dailyEndsAt: shop?.dailyEndsAt, nightEndsAt: shop?.night?.endsAt, fetchedAt: shop?.fetchedAt });
       hiddenAt = null;
       core.loop.start();
+      if (plan.tick) core.loop.pollNow();
+      if (plan.refreshShop) void Promise.resolve(core.channels['shop:refresh']()).catch(() => undefined);
+    });
+    // Back online (shared/foreground.ts onOnline), as the UI thread sees it (mobile/host.ts).
+    host.onOnline(() => {
+      if (!host.visible()) return;
+      const plan = onOnline(core.channels['shop:get']() as ShopView);
+      log.info(`network back${plan.refreshShop ? ', fetching the store' : ''}`);
       if (plan.tick) core.loop.pollNow();
       if (plan.refreshShop) void Promise.resolve(core.channels['shop:refresh']()).catch(() => undefined);
     });

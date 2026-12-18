@@ -133,6 +133,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
   /** Android multi-account tests: who the next interactive sign-in is, and injected faults (`/__mock/fault`). */
   let nextSignin = 'me';
   let latencyMs = 0;
+  /** Self-only requests refused with NONSELF_OPERATION (one account's puuid on another's token), for the audit. */
+  const nonself: string[] = [];
   interface Fault { match: string; status: number; kind: 'json' | 'malformed' | 'empty' | 'reset' | 'hang'; times: number; delayMs: number; body?: unknown }
   let faults: Fault[] = [];
   const mePersona = (opts.mmr ?? process.env.MOCK_MMR ?? 'above') as Persona;
@@ -807,7 +809,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       }
       if (p === '/__mock/requests') {
         const since = Number(url.searchParams.get('since') ?? 0);
-        return json(res, 200, { count: requests.length, recent: requests.slice(Math.max(since, requests.length - 400)) });
+        return json(res, 200, { count: requests.length, nonself, recent: requests.slice(Math.max(since, requests.length - 400)) });
       }
       if (p === '/__mock/phase') {
         const set = url.searchParams.get('set') as MockPhase | 'auto' | null;
@@ -882,7 +884,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       if (h.authorization !== `Bearer ${ACCESS}` && h.authorization !== `Bearer ${SIGNIN_ACCESS}` && !bound) return json(res, 401, { httpStatus: 401, errorCode: 'BAD_CLAIMS', message: 'bearer' });
       // Riot refuses another player's self-only data (store, wallet, entitlements, loadout, contracts, XP, mastery).
       const self = /^\/pd\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-f-]{36})/.exec(p);
-      if (bound && self && self[1] !== bound.puuid) return json(res, 403, { httpStatus: 403, errorCode: 'NONSELF_OPERATION', message: 'Attempted to perform an operation on behalf of another player' });
+      if (bound && self && self[1] !== bound.puuid) return nonself.push(`${method} ${p}`), json(res, 403, { httpStatus: 403, errorCode: 'NONSELF_OPERATION', message: 'Attempted to perform an operation on behalf of another player' });
       if (h['x-riot-entitlements-jwt'] !== ENTITLEMENT || !h['x-riot-clientversion'] || !h['x-riot-clientplatform']) {
         return json(res, 400, { httpStatus: 400, errorCode: 'BAD_PARAMETER', message: 'missing riot headers' });
       }

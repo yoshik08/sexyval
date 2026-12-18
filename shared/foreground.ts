@@ -17,3 +17,11 @@ export function onResume(o: { now: number; hiddenAt: number | null; dailyEndsAt?
   const never = o.fetchedAt == null;
   return { tick: true, refreshShop: rotated || (never && away > 0) };
 }
+
+/**
+ * The network came back (Wi-Fi ↔ mobile data, airplane mode off, AND-008): a store that failed or is still the saved
+ * copy is fetched now instead of on its one-minute retry, and Live polls once. A store that is fine is left alone.
+ */
+export function onOnline(shop: { status?: string; cached?: boolean } | null | undefined): { tick: boolean; refreshShop: boolean } {
+  return { tick: true, refreshShop: shop?.status === 'error' || !!shop?.cached };
+}

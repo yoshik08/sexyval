@@ -33,11 +33,14 @@ async function touch(x, y) {
 }
 
 const FIND = (label) => `(() => {
-  const want = ${JSON.stringify(label.toLowerCase())};
+  // "~text": the first control whose whole text contains it (cards whose first line is something else).
+  const contains = ${JSON.stringify(label.startsWith('~'))};
+  const want = ${JSON.stringify(label.replace(/^~/, '').toLowerCase())};
   const els = [...document.querySelectorAll('nav button, [role=tab], button, a, [role=button], [role=link], input, select')];
   const ok = (el) => { if (el.closest('[hidden],[aria-hidden="true"],[inert]')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const name = (el) => (el.getAttribute('aria-label') || el.innerText || el.placeholder || '').trim().split('\\n')[0].trim().toLowerCase();
-  const el = els.find((e) => ok(e) && name(e) === want) || els.find((e) => ok(e) && name(e).startsWith(want));
+  const full = (el) => (el.getAttribute('aria-label') || el.innerText || el.placeholder || '').toLowerCase();
+  const el = contains ? els.find((e) => ok(e) && full(e).includes(want)) : els.find((e) => ok(e) && name(e) === want) || els.find((e) => ok(e) && name(e).startsWith(want));
   if (!el) return null;
   const r0 = el.getBoundingClientRect();
   if (r0.top < 60 || r0.bottom > innerHeight - 90) el.scrollIntoView({ block: 'center' });

@@ -192,7 +192,9 @@ export function createExtra(ctx: ExtraCtx) {
       // The ssid names its account, so a cookie re-auth comes back as the account that signed in; a fresh jar (an
       // interactive sign-in) gets the account `/__mock/signin?as=` chose.
       const sent = /(?:^|;\s*)ssid=mock-ssid-([a-z]+)-/.exec(String(req.headers.cookie ?? ''))?.[1];
-      const key = sent && SIGNIN_ACCOUNTS[sent] ? sent : ctx.nextSignin();
+      // An ssid from before the mock had two accounts names none: it was always Vibe#0001.
+      const hasSsid = /(?:^|;\s*)ssid=/.test(String(req.headers.cookie ?? ''));
+      const key = sent && SIGNIN_ACCOUNTS[sent] ? sent : hasSsid ? 'me' : ctx.nextSignin();
       const acct = SIGNIN_ACCOUNTS[key] ?? SIGNIN_ACCOUNTS.me;
       res.writeHead(302, {
         Location: `https://playvalorant.com/opt_in#access_token=${acct.token}&scope=account+openid&iss=mock&id_token=mock-id-token&token_type=Bearer&session_state=x&expires_in=3600`,
