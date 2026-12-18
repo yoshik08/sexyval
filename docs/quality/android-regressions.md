@@ -13,6 +13,8 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-006 | P2 | Failed store refresh toasts Riot's raw answer with the player's PUUID and JSON, overflowing the phone screen, every minute | Fixed | `tests/storeErrors.test.ts`, `tests/plainError.test.ts`, `coreShop` |
 | AND-008 | P3 | After connectivity returns (airplane mode off, Wi-Fi ↔ data), a failed store waits for its 60 s retry | Fixed | `foreground.test.ts` "back online"; `android-accounts-stress.mjs airplane` |
 | AND-009 | P3 | Settings › Diagnostics log is always empty on Android (logger had no `tail`) | Fixed | `tests/androidLog.test.ts` |
+| AND-010 | P2 | Collection › Filters popover (and every Select dropdown) ran under the bottom navigation and off screen; system Back closed the whole screen instead of the popover | Fixed | `tests/popover.test.ts`; interact M4, M4b |
+| AND-011 | P2 | System Back skipped in-screen layers: Replays viewer, Mastery agent detail, Lineups sheet (full screen on phone), Spending import preview | Fixed | interact M14, M11b, M13b |
 | AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
@@ -78,3 +80,22 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 - **Cause:** `core/services/debug.ts` returns `log.tail(300)`; the Android logger never implemented `tail`.
 - **Fix:** `mobile/platform/logBuffer.ts` (the logger moved out of the IndexedDB module) with `tail`.
 - **Evidence (emulator):** `getDebug().logs` now has the app's lines (re-auth, store failures, network back).
+
+## AND-010 · popovers under the navigation, deaf to Back
+
+- **Repro (Nord 4, real account):** More › Collection › Filters: the popover is placed under its button with
+  `max-height: min(560px, 80vh)`, so it runs under the 64 px navigation and past the screen edge (with a filter set,
+  "Reset filters" is unreachable). System Back closes Collection and leaves the popover's state behind.
+- **Fix:** `shared/popover.ts` `placePopover` (below if it fits above the navigation, else above, height capped to
+  the room on that side) used by Filters and `Select` (`renderer/src/lib/popover.ts` reads the navigation's top);
+  `useBackWhile` registers the open popover with `shell/back.ts`.
+- **Evidence (Nord 4):** popover bottom ≤ navigation top; Back closes only the popover (M4) and the weapon select (M4b).
+
+## AND-011 · Back skips in-screen detail views
+
+- **Repro (Nord 4):** More › Replays › a match › system Back → More (the viewer and the Replays screen both gone).
+  Same for Mastery › an agent and Lineups › a lineup (a full-screen dialog on the phone).
+- **Cause:** those views are component state with Escape handlers (desktop); only `Sheet` registered with Back.
+- **Fix:** `useBackWhile` in ReplaysScreen, Mastery (agent detail), LineupSheet, Spending PreviewSheet, StoreArchive
+  DaySheet.
+- **Evidence (Nord 4):** M14, M11b, M13b: Back returns to the list, a second Back to More.

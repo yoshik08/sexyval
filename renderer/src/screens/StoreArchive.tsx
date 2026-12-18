@@ -9,6 +9,7 @@ import { ownedSets, useCatalog, useOwned, useWishlist } from '../lib/store';
 import { img } from '../lib/media';
 import { fmtDay, useArchivedBundles, useLevelIndex, useResolvedDays } from '../lib/shopHistory';
 import { Img, Panel, Segmented, tint } from '../components/ui';
+import { useBackWhile } from '../lib/popover';
 import { openSkin } from '../components/SkinDetail';
 
 // ---------------- Past bundles ----------------
@@ -133,6 +134,7 @@ function Thumb({ skin, tierColor, small }: { skin?: CatalogSkin; tierColor?: str
 
 function DaySheet({ day, onClose }: { day: ShopDay; onClose: () => void }) {
   const idx = useLevelIndex();
+  useBackWhile(true, onClose);
   const catalog = useCatalog();
   const owned = useOwned();
   const sets = owned.status === 'ready' ? ownedSets(owned) : null;

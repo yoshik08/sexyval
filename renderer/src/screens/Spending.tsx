@@ -7,6 +7,7 @@ import { ago, cx, fmtNum, useNow } from '../lib/format';
 import { ArrowSquareOut, ArrowsClockwise, CircleNotch, ClipboardText, Info, Plus, Receipt, Trash, X } from '../lib/icons';
 import { ownedSets, useCatalog, useOwned, usePrices } from '../lib/store';
 import { Panel, Segmented, Skeleton, showToast } from '../components/ui';
+import { useBackWhile } from '../lib/popover';
 import { act, Btn, ErrorNote, Note } from '../components/kit';
 
 /** Everything is shown in rupees; dollar payments (Riot Access codes, US cards) are converted at today's rate. */
@@ -28,6 +29,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
 }
 
 function PreviewSheet({ rows, onClose, onAdd }: { rows: VpPurchase[]; onClose: () => void; onAdd: (rows: VpPurchase[]) => void }) {
+  useBackWhile(true, onClose);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="sheet-in flex max-h-full w-full max-w-[640px] flex-col rounded-[24px] bg-[#101012] ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ACT_LEVEL_TOTAL,
   ACT_MAIN_LEVELS,
@@ -41,6 +41,7 @@ import {
   type IconProps,
 } from '../lib/icons';
 import { Btn, ErrorNote, Note, PageHeader } from '../components/kit';
+import { useBackWhile } from '../lib/popover';
 import { Img, Panel, Segmented, Skeleton, tint } from '../components/ui';
 
 const LAST_KEY = 'sv.mastery.lastPuuid';
@@ -835,6 +836,8 @@ export function MasteryScreen({ myPuuid }: { myPuuid?: string }) {
   const agents = useMemo(() => (view ? sortAgents(view.agents, sort) : []), [view, sort]);
   const sel = open ? view?.agents.find((a) => a.id === open) : undefined;
   const go = (id: string | null) => withViewTransition(() => setOpen(id));
+  const closeAgent = useCallback(() => withViewTransition(() => setOpen(null)), []);
+  useBackWhile(!!open, closeAgent);
   const played = view?.agents.filter((a) => a.state === 'progress').length ?? 0;
 
   return (

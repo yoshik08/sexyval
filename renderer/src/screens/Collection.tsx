@@ -1,5 +1,5 @@
 import { onPhone } from '../lib/platform';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TIER_REWARD, TIER_STANDARD, type CatalogExtra, type CatalogSkin, type CatalogTier, type ExtraKind, type OwnedFilter, type PriceMap, type SkinFilter, type SkinSort } from '../../../shared/features';
 import { countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, previewVideo } from '../../../shared/collection';
@@ -15,6 +15,7 @@ import { Btn } from '../components/kit';
 import { SkinTile, type TileData } from '../components/SkinTile';
 import { VirtualGrid } from '../components/VirtualGrid';
 import { openSkin } from '../components/SkinDetail';
+import { placeUnder, useBackWhile } from '../lib/popover';
 import { SkinCard } from '../mobile/SkinCard';
 
 type Tab = 'skins' | 'buddy' | 'spray' | 'card' | 'title';
@@ -117,6 +118,9 @@ function FiltersButton({ f, setF, tiers, tierCounts }: { f: SkinFilter; setF: (f
   };
   const active = (f.tierIds?.length ?? 0) + (f.sort === 'price-asc' || f.sort === 'price-desc' ? 1 : 0);
   const W = 300;
+  const closePop = useCallback(() => setRect(null), []);
+  useBackWhile(!!rect, closePop);
+  const place = rect ? placeUnder(rect, Math.min(560, window.innerHeight * 0.8)) : null;
   const sorted = [...tiers].sort((a, b) => a.rank - b.rank);
   return (
     <>
@@ -138,8 +142,8 @@ function FiltersButton({ f, setF, tiers, tierCounts }: { f: SkinFilter; setF: (f
             ref={pop}
             role="dialog"
             aria-label="Filters"
-            className="material-thick pop-in fixed z-[60] max-h-[min(560px,80vh)] overflow-y-auto rounded-2xl p-2 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
-            style={{ left: Math.min(rect.left, window.innerWidth - W - 8), top: rect.bottom + 8, width: W, ['--origin' as string]: '50% 0' }}
+            className="material-thick pop-in fixed z-[60] overflow-y-auto overscroll-contain rounded-2xl p-2 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
+            style={{ left: Math.max(8, Math.min(rect.left, window.innerWidth - W - 8)), width: Math.min(W, window.innerWidth - 16), top: place?.top, bottom: place?.bottom, maxHeight: place?.maxHeight, ['--origin' as string]: place?.up ? '50% 100%' : '50% 0' }}
           >
             <div className="px-2.5 pb-1.5 pt-1 text-xs font-medium text-faint">Price (VP)</div>
             <div className="grid grid-cols-2 gap-1.5 px-1">
