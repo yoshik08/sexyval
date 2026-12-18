@@ -47,3 +47,11 @@ gradients off 8.0/9.6 %: none of them is the cause (AND-012, open).
 
 Flat after the first walk (lazy screens and images loaded once): no growth from leaked listeners, timers or retained
 screens.
+
+## Start and resume after the audit fixes (Nord 4, c4196bf debug)
+
+| | Value |
+| --- | --- |
+| Hot resume (Home key, 5 s, `am start -W`) ×3 | 54 / 54 / 52 ms |
+| Cold start ×2 | 655 / 608 ms (baseline 697 / 597 / 611 ms) |
+| R8 release APK | 2,210,582 bytes (debug 6.2 MB); emulator cold start 2,376 ms in the smoke test |
