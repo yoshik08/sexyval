@@ -54,6 +54,22 @@ async function check(label, ms) {
   dailyOf[s.tag] ??= key;
   for (const [t, d] of Object.entries(dailyOf)) if (t !== s.tag && d === key) errs.push(`daily offers are ${t}'s`);
   if (s.header && !s.header.includes(s.tag)) errs.push(`header shows "${s.header.slice(0, 20)}"`);
+  // The home-screen widget and its background refresh follow the active account (files the app hands them).
+  if (!s.timedOut && process.env.SV_WIDGET !== '0') {
+    // The widget's settings follow 1.5 s after a change (mobile/live/widget.ts sync debounce), then the native write.
+    await sleep(3000);
+    for (const f of ['config.json', 'store.json']) {
+      let w = null;
+      try {
+        w = JSON.parse(adb('shell', 'run-as', pkg, 'cat', `files/widget/${f}`));
+      } catch {
+        /* not written yet */
+      }
+      if (w && w.puuid !== s.puuid) errs.push(`widget ${f} is for ${w.label ?? 'another account'}`);
+      // A settled store is the widget's too (AND-013: a switch used to leave it with none).
+      if (!w && s.status === 'done') errs.push(`widget ${f} missing`);
+    }
+  }
   const ns = (await mock('/__mock/requests')).nonself.length;
   if (ns > baseNonself) errs.push(`${ns - baseNonself} NONSELF_OPERATION refusals`);
   console.log(`${errs.length ? 'FAIL' : 'PASS'} ${label}: #${s.tag} ${s.vp} VP settled in ${s.ms} ms${errs.length ? ' · ' + errs.join('; ') : ''}`);

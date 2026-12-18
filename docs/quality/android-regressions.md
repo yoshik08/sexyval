@@ -15,6 +15,8 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-009 | P3 | Settings › Diagnostics log is always empty on Android (logger had no `tail`) | Fixed | `tests/androidLog.test.ts` |
 | AND-010 | P2 | Collection › Filters popover (and every Select dropdown) ran under the bottom navigation and off screen; system Back closed the whole screen instead of the popover | Fixed | `tests/popover.test.ts`; interact M4, M4b |
 | AND-011 | P2 | System Back skipped in-screen layers: Replays viewer, Mastery agent detail, Lineups sheet (full screen on phone), Spending import preview | Fixed | interact M14, M11b, M13b |
+| AND-012 | P3 | Store › History scrolls with ~8 % janky frames at 120 Hz (other lists 1–4 %) | Open: measured, cause not isolated (not blur, images, shadows or gradients; main thread idle) | gfxinfo A/B in android-performance.md |
+| AND-013 | P1 | Switching accounts left the home-screen widget with no store (native `configure` deleted the new account's store the app had just sent; the app never re-sent it) | Fixed | `androidWidget.test.ts`, `WidgetRulesTest`, stress widget checks |
 | AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
@@ -99,3 +101,14 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 - **Fix:** `useBackWhile` in ReplaysScreen, Mastery (agent detail), LineupSheet, Spending PreviewSheet, StoreArchive
   DaySheet.
 - **Evidence (Nord 4):** M14, M11b, M13b: Back returns to the list, a second Back to More.
+
+## AND-013 · widget empty after an account switch
+
+- **Repro (emulator, mock, two accounts):** switch ALT → 0001. Within 0.3 s the app sends 0001's store
+  (`setStore`), 1.5 s later its settings (`configure`). `configure` saw a new account and deleted `store.json`, which
+  was already 0001's. `WidgetFeed` had sent that store and never sent it again: the widget stayed empty until the next
+  store change, and a background refresh in that window ran with the previous account's settings.
+- **Fix:** `WidgetRules.dropStoreOnConfigure` deletes the saved store only if it belongs to another account
+  (JUnit); `WidgetFeed.flush` hands over the active account's store again after the widget's account changes.
+- **Evidence (emulator):** config and store name the new account 1–10 s after a switch; stress suite with widget
+  checks 13/13.

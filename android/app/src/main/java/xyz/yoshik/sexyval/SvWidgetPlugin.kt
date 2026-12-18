@@ -56,11 +56,10 @@ class SvWidgetPlugin : Plugin() {
         io.execute {
             try {
                 JSONObject(json) // must parse
-                val before = WidgetData.config(context)
                 WidgetData.write(context, "config.json", json)
                 val after = WidgetData.config(context) ?: return@execute call.reject("Unreadable settings", "bad_request")
-                // Another account now: its store is not the one on screen.
-                if (before != null && before.puuid != after.puuid) WidgetData.delete(context, "store.json")
+                // Another account's store is not the one to show; the new account's (often sent just before) stays.
+                if (WidgetRules.dropStoreOnConfigure(WidgetData.store(context)?.puuid, after.puuid)) WidgetData.delete(context, "store.json")
                 redraw()
                 call.resolve()
             } catch (e: Exception) {

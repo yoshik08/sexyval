@@ -158,6 +158,10 @@ export function foreground() {
  * stand in for the other's.
  */
 export function uninstallAll() {
+  // It deletes the apps and their data, including the release app and its signed-in accounts: never on a phone.
+  if (!process.env.CI && !/^emulator-/.test(process.env.ANDROID_SERIAL ?? '')) {
+    throw new Error('uninstallAll only runs in CI or with ANDROID_SERIAL=emulator-…: it would wipe the apps on a real phone');
+  }
   for (const p of ['xyz.yoshik.sexyval', 'xyz.yoshik.sexyval.debug']) {
     try {
       adb('uninstall', p);
