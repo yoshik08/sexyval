@@ -6,6 +6,7 @@ import { sessionSummary } from '../../../shared/session';
 import { queueName } from '../../../shared/queues';
 import { competitiveOnly } from '../../../shared/last5';
 import { catalogSkinArt } from '../../../shared/skinArt';
+import { RESET_COPY, resetState, stillOn } from '../../../shared/storeClock';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
 import { img } from '../lib/media';
@@ -215,12 +216,14 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
   const catalog = useCatalog();
   const byId = useMemo(() => new Map(catalog.skins.map((s) => [s.id, s])), [catalog.skins]);
   const daily = shop?.daily ?? [];
-  const night = shop?.night?.items.length ? shop.night : undefined;
+  // A Night Market that has ended isn't on sale: don't offer it until the refresh says what's on now.
+  const night = shop?.night?.items.length && stillOn(shop.night.endsAt, now) ? shop.night : undefined;
   const total = daily.reduce((a, i) => a + (i.cost || 0), 0);
+  const reset = resetState(shop?.dailyEndsAt, now, shop?.status === 'loading');
   return (
     <Card className="p-4">
       <button type="button" onClick={() => onOpen()} className="press block w-full text-left">
-        <CardHead title="Your store" right={shop?.dailyEndsAt ? <span className="num">Resets in {countdown(shop.dailyEndsAt - now)}</span> : undefined} chevron />
+        <CardHead title="Your store" right={reset.kind === 'counting' ? <span className="num">Resets in {countdown(reset.ms)}</span> : reset.kind === 'none' ? undefined : <span className="text-warn">{RESET_COPY[reset.kind]}</span>} chevron />
         <div className="mt-3 grid grid-cols-4 gap-2">
           {daily.length
             ? daily.slice(0, 4).map((i) => (

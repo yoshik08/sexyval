@@ -8,6 +8,7 @@ import { firstWorking } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { cx, kd } from '../lib/format';
 import { Check, CheckCircle, CaretDown, WarningCircle, Info, X } from '../lib/icons';
+import { plainError } from '../../../shared/plainError';
 import { reveal } from '../lib/motion';
 
 /**
@@ -432,7 +433,9 @@ const TOASTS_DESKTOP = 'pointer-events-none fixed bottom-5 right-5 z-[70] flex w
 export function Toasts({ className = TOASTS_DESKTOP }: { className?: string } = {}) {
   const [items, setItems] = useState<LocalToast[]>([]);
   useEffect(() => {
-    const push = (t: LocalToast & { ms?: number }) => {
+    const push = (raw: LocalToast & { ms?: number }) => {
+      // Error toasts never show Riot's paths, ids or network jargon (shared/plainError.ts, AND-006).
+      const t = raw.level === 'error' ? { ...raw, message: plainError(raw.message) } : raw;
       // A repeat of the newest message replaces it instead of stacking (copying names in a row).
       setItems((xs) => [...xs.filter((x) => !(x.message === t.message && x.level === t.level)).slice(-3), t]);
       setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== t.id)), t.ms ?? (t.level === 'error' ? 8000 : t.level === 'ok' ? 1800 : 4500));
@@ -451,7 +454,7 @@ export function Toasts({ className = TOASTS_DESKTOP }: { className?: string } = 
         return (
           <div key={t.id} role="status" className="toast-in material-thick pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3 text-sm shadow-[0_18px_50px_-10px_rgba(0,0,0,0.9)] ring-1 ring-white/10">
             <Icon size={18} weight="fill" className={cx('mt-0.5 shrink-0', t.level === 'error' ? 'text-loss' : t.level === 'warn' ? 'text-warn' : t.level === 'ok' ? 'text-win' : 'text-muted')} />
-            <span className="text-ink/90">{t.message}</span>
+            <span className="min-w-0 text-ink/90 [overflow-wrap:anywhere]">{t.message}</span>
             <button className="press ml-auto shrink-0 text-faint hover:text-ink" onClick={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} aria-label="Dismiss">
               <X size={14} weight="bold" />
             </button>

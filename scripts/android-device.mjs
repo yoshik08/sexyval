@@ -257,6 +257,8 @@ export async function webView(pkg, port = 9333) {
       ws.send(JSON.stringify({ id: n, method, params }));
     });
   return {
+    /** A raw DevTools call (e.g. Input.dispatchTouchEvent where screen taps can't be mapped). */
+    send,
     async evaluate(expression, timeoutMs = 60_000) {
       const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
       if (m.error) throw new Error(m.error.message);

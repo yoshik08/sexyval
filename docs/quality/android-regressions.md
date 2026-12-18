@@ -6,6 +6,12 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | ID | Sev | Title | Status | Test |
 | --- | --- | --- | --- | --- |
 | AND-001 | P1 | Self-only pd reads queued across an account switch go out with the other account's token (403 NONSELF_OPERATION) | Fixed | `tests/nonselfQueued.test.ts` |
+| AND-002 | P3 | Friend-row Watch star is a 26×26 touch target; `Btn` pills are 32–36 px tall | Fixed (`tap` hit area) | walker audit |
+| AND-003 | P4 | Hub screen titled "Hub" while More's tiles say Friends / Explore | Open (naming; desktop uses Hub) | — |
+| AND-004 | P4 | `renderer/src/components/kit.tsx` held a literal NUL byte, so git and grep treat it as binary (diffs hidden) | Fixed (`\u0000`) | — |
+| AND-005 | P2 | A store saved before the reset reads "Resets in 0:00" (Home and Store) and an ended Night Market stays offered | Fixed | `tests/storeClock.test.ts` |
+| AND-006 | P2 | Failed store refresh toasts Riot's raw answer with the player's PUUID and JSON, overflowing the phone screen, every minute | Fixed | `tests/storeErrors.test.ts`, `tests/plainError.test.ts`, `coreShop` |
+| AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
 
@@ -23,3 +29,32 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 - **Evidence:** test fails before (5 requests for A on B's token), passes after; `storeIdentity`, `storeResume`,
   `coreShop`, `storeSyncSafety` unchanged and green; full `npm run check` green. Desktop: same code path, the Riot Client
   token source switches the same way, so desktop gets the fix too.
+
+## AND-005 · outdated store labelled as a live countdown
+
+- **Repro (emulator + mock):** saved store with `dailyEndsAt` 1 h in the past and the Night Market ended; storefront
+  failing (`/__mock/fault?match=storefront&status=503&times=999`); cold start. Home: "Resets in 0:00" and
+  "Night Market 0:00"; Store: "Resets in 0:00" (only the Store tab said "Saved store").
+- **Fix:** `shared/storeClock.ts` `resetState` → "Updating…" while the refresh runs, "Out of date" after a failure;
+  an ended Night Market is no longer offered on Home; Store's Night Market line reads "Ended".
+- **Evidence (emulator, mock):** Home "Updating…" → "Out of date"; Store "Saved store, fetched 10 h ago" + "Out of
+  date"; fault cleared, one Refresh → "Resets in 7h 49m", label gone.
+
+## AND-006 · raw technical error in a toast
+
+- **Repro:** same as AND-005. Toast: "Shop failed: HTTP 503 on /pd/store/v3/storefront/<puuid>. {"httpStatus"…}",
+  cut off at the right edge, repeated by the 60 s retry.
+- **Cause:** `ShopService` built the message from `HttpError`; `Toasts` had no wrapping; RPC errors everywhere
+  (`useRpc`, `act`) showed `HttpError.message` ("HTTP n on /pd/…/<puuid>") as is.
+- **Fix:** plain copy (`shared/storeErrors.ts` for the store, `shared/plainError.ts` for every error note and error
+  toast: Riot status → sentence, network jargon → "couldn't be reached", ids replaced by "…"); the technical detail is
+  logged; one toast per kind of failure until a success; toast text wraps (`overflow-wrap:anywhere`).
+- **Evidence (emulator, mock):** "Riot's store is having trouble (error 503). SexyVal tries again in a minute.", two
+  lines, Dismiss visible. Desktop: same copy (shared code).
+
+## AND-007 · refresh taps each hit Riot
+
+- **Repro (emulator, mock request log):** 5 Refresh taps ~1 s apart + 10 instant clicks → 14 storefront/wallet
+  requests. Instant clicks already coalesced (2 refreshes); spaced taps did not.
+- **Fix:** `shop:refresh` (the button, both apps) passes `minAgeMs: 10_000`: a store fetched for this account under
+  10 s ago is the answer. Automatic refreshes, account switches and saved/failed stores are unaffected.

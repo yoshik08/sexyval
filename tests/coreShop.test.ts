@@ -54,6 +54,24 @@ function shop(platform: MemoryPlatform, api: StoreApi, owned = new Set<string>()
 }
 afterEach(() => live.splice(0).forEach((s) => s.stop()));
 
+describe('refresh button (AND-007)', () => {
+  it('answers taps within 10 s of a fetch from memory, then fetches again', async () => {
+    let calls = 0;
+    const { api } = fakeApi(async () => (calls++, storefront));
+    const { s } = shop(memoryPlatform(), api);
+    await s.refresh();
+    expect(calls).toBe(1);
+    for (let i = 0; i < 5; i++) expect((await s.refresh({ minAgeMs: 10_000 })).status).toBe('done');
+    expect(calls).toBe(1);
+    // Without the floor (automatic refresh) and once the store is older than it, Riot is asked again.
+    await s.refresh();
+    expect(calls).toBe(2);
+    s.view.fetchedAt = Date.now() - 11_000;
+    await s.refresh({ minAgeMs: 10_000 });
+    expect(calls).toBe(3);
+  });
+});
+
 describe('core ShopService on the in-memory platform', () => {
   const bundleRoute = { [`https://valorant-api.com/v1/bundles/${BUNDLE}`]: () => result(200, { data: { displayName: 'Altitude', displayIcon: 'https://media.valorant-api.com/bundles/x/displayicon.png' } }) };
 
@@ -85,7 +103,8 @@ describe('core ShopService on the in-memory platform', () => {
     await until(() => second.s.view.status === 'error');
     expect(second.s.view.cached).toBe(true);
     expect(second.s.view.daily[0].name).toBe('Reaver Vandal');
-    expect(second.s.view.error).toContain('HTTP 503');
+    expect(second.s.view.error).toContain('error 503');
+    expect(second.s.view.error).not.toContain('/pd/');
   });
 
   it('a store fetched for one account is dropped when the account changes mid-request', async () => {

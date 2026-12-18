@@ -42,7 +42,7 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
       {f.rank && <RankBadge rank={f.rank} compact />}
       {f.level && <span className="num w-12 text-right text-xs text-muted m:hidden">Lv {f.level}</span>}
       <button
-        className={cx('press shrink-0 rounded-full p-1.5 hover:bg-white/[0.08]', watched ? 'text-warn' : 'text-faint hover:text-ink')}
+        className={cx('press tap shrink-0 rounded-full p-1.5 hover:bg-white/[0.08]', watched ? 'text-warn' : 'text-faint hover:text-ink')}
         title={watched ? 'Watching: you get a notification when they come online or finish a match' : 'Watch: notify me when they come online or finish a match'}
         aria-pressed={watched}
         onClick={() => onWatch(!watched)}
