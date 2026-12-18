@@ -26,10 +26,26 @@ gesture nav), **Nord 4 + mock** (the debug app on the phone against `npm run moc
 | Phase 10 security | Manifest (no backup, exported surface = launcher + 2 widget receivers, nav extras validated), cleartext debug-only to loopback, native HTTP host allow-list, Keystore-sealed SSO store (code), logcat on the Nord 4: no token/cookie/bearer strings |
 | Phase 13 builds | `npm run check` green; debug APK; R8 release APK built and signed with a throwaway key: not debuggable, v2 signature, smoke 6/6 on the emulator; Kotlin unit tests green |
 
-## Next action
+## Final state (2026-12-18)
 
-Second audit pass over this branch's own changes (regressions), desktop mock screenshots against main, GitHub
-Actions on the branch, then the PR.
+- **Issues:** 16 found (AND-001 … AND-016): P1 2, P2 5, P3 7, P4 2. Fixed 14; open 2: AND-012 (P3, Store › History
+  scroll jank ~8 % at 120 Hz, measured, cause not isolated) and AND-003 (P4, "Hub" title vs Friends/Explore tiles,
+  kept because desktop uses Hub). The second audit pass (code review of this branch) found 3 regressions in the
+  AND-005/006 fixes; all fixed with tests.
+- **Two consecutive verification passes on the Nord 4** after the last fix: `android-interact.mjs` 41/41 twice,
+  `android-walk.mjs` 20/20 twice; emulator multi-account stress 13/13 on the final widget fix.
+- **Checks:** `npm run check` 83 files / 668 passed / 1 live-only skip; Kotlin JUnit green; Android lint no new issues;
+  debug and R8 release builds; release smoke 6/6, widget e2e 11/11, update e2e 9/9 (emulator); desktop mock
+  screenshots vs `main`: 30/52 identical, the rest clocks, animation frames and mock randomness only; GitHub Actions
+  Android workflow green on c4196bf (the last code commit).
+- **Left on the phone:** the debug app (2.3.3-debug with these fixes) still signed in to the owner's account, its
+  settings as found (`mmrView` auto); font scale 1.0; the production app 2.3.2 untouched.
+
+## Needs the owner
+
+- A second real Riot account on the Nord 4 (multi-account ran against the mock only).
+- A real overnight/daily-reset run, a widget placed on the Nord 4 launcher, Live agent select / in-match on a real
+  game after these changes, the GitHub (not local) update path.
 
 ## Tools added for this audit
 
