@@ -24,6 +24,9 @@ const enc = encodeURIComponent;
  */
 export const PRIORITY = { rank: 3, list: 2, detail: 0 } as const;
 
+/** pd paths Riot only answers for the token's own player (anything else is 403 NONSELF_OPERATION); group 1 = puuid. */
+const SELF_ONLY = /^\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-fA-F-]{36})(?:[/?]|$)/;
+
 /** Player reads shared by Live, Profiles, Lifetime and MMR: one request in flight, reused this long. */
 const SHARED_TTL = 45_000;
 
@@ -50,9 +53,12 @@ export class RiotApi {
 
   async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown, priority = 0, storeOwner?: string): Promise<HttpResult> {
     const limiter = kind === 'glz' ? this.glzLimiter : this.pdLimiter;
-    // The limiter, route fallback and token refresh can all outlive an account switch.
+    // The URL carries the puuid of the account active when the call was made, the headers that of the account active
+    // when the limiter lets it go. For self-only paths a switch in between is Riot's 403 NONSELF_OPERATION (and, for
+    // the loadout PUT, a write meant for the other account), so the owner is checked before every send.
+    const owner = storeOwner ?? (kind === 'pd' ? SELF_ONLY.exec(path)?.[1] : undefined);
     const checkOwner = () => {
-      if (storeOwner && this.session.puuid !== storeOwner) throw new WaitingError('Store account changed');
+      if (owner && this.session.puuid !== owner) throw new WaitingError(storeOwner ? 'Store account changed' : 'Account changed');
     };
     const send = async () => {
       // Tokens are being replaced: wait for the new ones instead of failing on the empty session meanwhile.
@@ -69,7 +75,7 @@ export class RiotApi {
     if (kind === 'pd') this.pdCalls++;
     const epoch = this.authEpoch;
     let res = await send();
-    const wrongPlayer = storeOwner && res.status === 403 && res.json?.errorCode === 'NONSELF_OPERATION';
+    const wrongPlayer = owner && res.status === 403 && res.json?.errorCode === 'NONSELF_OPERATION';
     if (res.status === 400 || res.status === 401 || wrongPlayer) {
       // Requests sent together with expired tokens (the store's storefront and wallet on resume) all get a 401;
       // one refreshes, the others wait for it and resend with the new tokens instead of failing.

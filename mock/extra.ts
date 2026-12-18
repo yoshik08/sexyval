@@ -10,6 +10,24 @@ import { masteryRoute } from './mastery';
 const fx: any = fixtures;
 
 export const SIGNIN_ACCESS = 'mock-signin-access';
+
+/**
+ * Accounts the mock's Riot sign-in can hand out (Android multi-account tests). Each has its own bearer token, and pd
+ * answers a self-only path for another player with Riot's 403 NONSELF_OPERATION, so a request that mixes one
+ * account's puuid with another's token fails here exactly as it does live. The legacy SIGNIN_ACCESS and the local
+ * client's token stay unbound (older tests use them for any subject).
+ */
+export const ALT = uuid('alt-account');
+export const SIGNIN_ACCOUNTS: Record<string, { puuid: string; token: string; name: string; tag: string; region: string }> = {
+  me: { puuid: ME, token: 'mock-signin-access-me', name: 'Vibe', tag: '0001', region: 'eu' },
+  alt: { puuid: ALT, token: 'mock-signin-access-alt', name: 'Vibe', tag: 'ALT', region: 'eu' },
+};
+/** The account a bearer token belongs to, or null for an unbound token. */
+export function signinAccountOf(authorization: string | undefined): (typeof SIGNIN_ACCOUNTS)[string] | null {
+  for (const a of Object.values(SIGNIN_ACCOUNTS)) if (authorization === `Bearer ${a.token}`) return a;
+  return null;
+}
+const isSigninToken = (authorization: string | undefined) => authorization === `Bearer ${SIGNIN_ACCESS}` || !!signinAccountOf(authorization);
 const TYPES: Record<string, string> = {
   'e7c63390-eda7-46e0-bb7a-a6abdacd2433': 'levels',
   '3ad1b2b2-acdb-4524-852f-954a76ddae0a': 'chromas',
@@ -39,6 +57,8 @@ export interface ExtraCtx {
   /** A player's matches, newest first (mock/career.ts). */
   career(puuid: string): CareerMatch[];
   bootAt: number;
+  /** Which account the next interactive sign-in returns (`/__mock/signin?as=alt`). */
+  nextSignin(): string;
   /** MOCK_SQUAD: with the squad on your party is your squad; 'penalty' is a 5-stack Riot docks RR for. */
   squad: SquadMode;
 }
@@ -169,20 +189,26 @@ export function createExtra(ctx: ExtraCtx) {
     if (p === '/__auth/authorize') {
       // Like Riot, the sign-in hop also (re)sets SSO cookies, ssid rotating on every visit, so the Android build's
       // encrypted cookie store and its Set-Cookie merge run against the mock too (desktop mock mode never reads them).
+      // The ssid names its account, so a cookie re-auth comes back as the account that signed in; a fresh jar (an
+      // interactive sign-in) gets the account `/__mock/signin?as=` chose.
+      const sent = /(?:^|;\s*)ssid=mock-ssid-([a-z]+)-/.exec(String(req.headers.cookie ?? ''))?.[1];
+      const key = sent && SIGNIN_ACCOUNTS[sent] ? sent : ctx.nextSignin();
+      const acct = SIGNIN_ACCOUNTS[key] ?? SIGNIN_ACCOUNTS.me;
       res.writeHead(302, {
-        Location: `https://playvalorant.com/opt_in#access_token=${SIGNIN_ACCESS}&scope=account+openid&iss=mock&id_token=mock-id-token&token_type=Bearer&session_state=x&expires_in=3600`,
-        'Set-Cookie': [`ssid=mock-ssid-${Date.now().toString(36)}; Path=/; HttpOnly`, 'tdid=mock-tdid; Path=/; HttpOnly'],
+        Location: `https://playvalorant.com/opt_in#access_token=${acct.token}&scope=account+openid&iss=mock&id_token=mock-id-token&token_type=Bearer&session_state=x&expires_in=3600`,
+        'Set-Cookie': [`ssid=mock-ssid-${key}-${Date.now().toString(36)}; Path=/; HttpOnly`, 'tdid=mock-tdid; Path=/; HttpOnly'],
       });
       res.end();
       return true;
     }
     if (p === '/__auth/entitlements' && method === 'POST') {
-      if (req.headers.authorization !== `Bearer ${SIGNIN_ACCESS}`) return json(res, 401, {}), true;
+      if (!isSigninToken(req.headers.authorization)) return json(res, 401, {}), true;
       return json(res, 200, { entitlements_token: ctx.ENTITLEMENT }), true;
     }
     if (p === '/__auth/userinfo') {
-      if (req.headers.authorization !== `Bearer ${SIGNIN_ACCESS}`) return json(res, 401, {}), true;
-      return json(res, 200, { country: 'deu', sub: ME, email_verified: true, acct: { type: 0, state: 'ENABLED', adm: false, game_name: 'Vibe', tag_line: '0001', created_at: 1600000000000 }, affinity: { pp: 'eu' } }), true;
+      if (!isSigninToken(req.headers.authorization)) return json(res, 401, {}), true;
+      const a = signinAccountOf(req.headers.authorization) ?? SIGNIN_ACCOUNTS.me;
+      return json(res, 200, { country: 'deu', sub: a.puuid, email_verified: true, acct: { type: 0, state: 'ENABLED', adm: false, game_name: a.name, tag_line: a.tag, created_at: 1600000000000 }, affinity: { pp: a.region } }), true;
     }
     if (p === '/__auth/geo' && method === 'PUT') {
       return json(res, 200, { token: 'mock-geo', affinities: { pbe: 'na', live: 'eu' } }), true;
