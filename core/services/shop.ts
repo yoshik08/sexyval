@@ -179,6 +179,8 @@ export class ShopService {
     if (this.puuid === puuid && this.view.status !== 'idle') return;
     const switched = this.puuid !== puuid;
     this.puuid = puuid;
+    // Another account's failures are news again.
+    if (switched) this.lastToast = null;
     // Another account: its own cached store (or nothing) right away, never the previous account's.
     if (switched) {
       const c = this.cache[puuid];
@@ -259,6 +261,8 @@ export class ShopService {
       this.hooks.onChange(this.view);
       return this.view;
     }
+    // A press of the refresh button always gets told how it went, even if the same failure was shown before.
+    if (opts.minAgeMs) this.lastToast = null;
     if (this.running) {
       this.queued = true;
       return this.view;

@@ -19,7 +19,7 @@ import { SpendingPanel } from '../screens/Spending';
 import { Header, IconBtn, Empty, Tabs, Vp, shortDate } from './kit';
 import { SkinCard, type SkinCardData } from './SkinCard';
 import { StoreHistory } from './StoreHistory';
-import { RESET_COPY, resetState } from '../../../shared/storeClock';
+import { RESET_COPY, resetState, stillOn } from '../../../shared/storeClock';
 import { shareStoreCard, type ShareSkin } from './share';
 
 export type StoreTab = 'daily' | 'night' | 'bundles' | 'history' | 'spending';
@@ -72,7 +72,8 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
     return api.onShop(setShop);
   }, []);
 
-  const night = shop?.night?.items.length ? shop.night : undefined;
+  // An ended Night Market isn't offered until the refresh says what's on now (AND-005, as on Home).
+  const night = shop?.night?.items.length && stillOn(shop.night.endsAt, now) ? shop.night : undefined;
   const bundles = shop?.bundles?.filter((b) => b.items.length) ?? [];
   const shown: StoreTab = tab === 'night' && !night ? 'daily' : tab;
   const hasItems = !!shop?.daily.length;

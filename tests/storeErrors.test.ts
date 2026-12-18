@@ -18,4 +18,11 @@ describe('store error copy (AND-006)', () => {
     expect(storeErrorText(undefined, 'fetch failed')).toMatch(/couldn’t be reached/);
     expect(storeErrorText(undefined, 'Not signed in: start the Riot Client')).toBe('Sign in with Riot to see your store.');
   });
+  it('keeps plain reasons that say what to do (review of AND-006)', () => {
+    expect(storeErrorText(undefined, 'Riot Client not running')).toBe('Riot Client not running');
+    expect(storeErrorText(undefined, 'Could not determine region (start Valorant once so it can be detected)')).toMatch(/start Valorant once/);
+    expect(storeErrorText(undefined, 'SOCKS5 proxy refused the connection')).toMatch(/SOCKS5 proxy/);
+    expect(storeErrorText(undefined, 'connect ECONNREFUSED 1.2.3.4:443')).toMatch(/couldn’t be reached/);
+    expect(storeErrorText(undefined, '')).toMatch(/couldn’t be reached/);
+  });
 });

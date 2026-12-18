@@ -18,5 +18,6 @@ describe('plainError (AND-006)', () => {
     expect(plainError('Party is full.')).toBe('Party is full.');
     expect(plainError(`Player ${id} not found`)).toBe('Player … not found');
     expect(plainError(undefined)).toBe('Something went wrong. Try again.');
+    expect(plainError('HTTP undefined on /pd/store/v3/storefront/x. {"errorCode":"X"}')).toMatch(/didn’t expect/);
   });
 });

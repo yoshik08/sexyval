@@ -2,6 +2,9 @@
 // network errors ("fetch failed", "ETIMEDOUT") whose text reached error notes and toasts unchanged: Riot's paths, the
 // player's id and Node/WebView jargon. Everything shown in the UI goes through this; plain copy passes unchanged.
 
+/** The copy for a request that never got an answer (no network, DNS, timeout, reset). */
+export const NETWORK = 'Riot couldn’t be reached. Check your connection and try again.';
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /** Plain copy for Riot's HTTP status. */
@@ -19,9 +22,11 @@ export function plainError(raw: unknown): string {
   const http = /\bHTTP (\d{3}) on \//.exec(text);
   if (http) return riotStatusText(Number(http[1]));
   if (/fetch failed|failed to fetch|network ?error|ECONN\w*|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|timed? ?out|aborted/i.test(text)) {
-    return 'Riot couldn’t be reached. Check your connection and try again.';
+    return NETWORK;
   }
   if (!text) return 'Something went wrong. Try again.';
+  // A Riot path or raw JSON in the text is a technical answer, never copy for a player.
+  if (/\/(?:pd|glz|shared|__auth|store|mmr|match-[a-z]+)\/|[{}]|\bHTTP\b/.test(text)) return 'Riot answered in a way SexyVal didn’t expect. Try again in a minute.';
   // Ids mean nothing to a player and are private: never show one.
   return text.replace(UUID, '…');
 }

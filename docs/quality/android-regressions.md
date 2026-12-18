@@ -123,3 +123,16 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
   Career).
 - **Evidence (emulator):** cold start: chip Ascendant 3 at 2 s, then Immortal 1 on Home and from the RPC at 10 s and
   25 s. Desktop doesn't use these screens.
+
+## Second audit pass (review of this branch's own changes)
+
+`/code-review high origin/main...audit/android-production` found three regressions in the fixes above, all fixed
+with tests:
+
+- **AND-006 follow-up:** `storeErrorText` turned every non-HTTP failure into "check your connection", hiding
+  desktop's "Riot Client not running" and the "start Valorant once" region hint. Plain reasons now pass through;
+  only network failures get the connection advice; raw paths/JSON never do (`storeErrors.test.ts`, `plainError.test.ts`).
+- **AND-006 follow-up:** after one failure toast, a press of Refresh or another account's failure showed nothing.
+  The toast memory now resets on a button press and on an account change (`coreShop` "failure toasts").
+- **AND-005 follow-up:** the Store tab still offered an ended Night Market ("0:00 left"); it now uses `stillOn`
+  like Home.
