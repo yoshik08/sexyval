@@ -4,6 +4,12 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.9 (SexyVal for Android 2.3.3)
+
+- **Store sync after switching accounts.** The store and wallet check which player is active before sending each request. If Riot reports an account mismatch, they share a sign-in refresh and retry.
+- **Safer sign-in on Android.** Signing in again with the wrong Riot account keeps your existing sign-in intact. A successful sign-in reloads the store. Automatic retries wait after a failure and you can still retry manually.
+- **Stale offers and balances.** Disconnecting clears the previous store view. Late responses from removed accounts no longer update the archive or trigger watchlist alerts.
+
 ## What's new in 2.9.8 (SexyVal for Android 2.3.2)
 
 - **The new store shows up after the daily reset.** When SexyVal had been in the background for hours, its Riot sign-in had run out. On reopening, the store and the wallet both asked Riot at once, and the sign-in refresh that followed made the store throw away its fresh answer and wait, so the Store tab kept showing yesterday's saved store ("Saved store, fetched 10 h ago") with the refresh button greyed out until the app was restarted. Now requests wait for one shared refresh, a refreshed sign-in for the same account no longer counts as switching accounts, and a store answer dropped after a real account switch tries again on its own.

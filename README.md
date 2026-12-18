@@ -37,14 +37,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.8</a> and SexyVal for Android 2.3.2, see <a href="#whats-new-in-298-sexyval-for-android-232">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.9</a> and SexyVal for Android 2.3.3, see <a href="#whats-new-in-299-sexyval-for-android-233">what's new</a></td></tr>
 </table>
 
-## What's new in 2.9.8 (SexyVal for Android 2.3.2)
+## What's new in 2.9.9 (SexyVal for Android 2.3.3)
 
-- **The new store shows up after the daily reset.** When SexyVal had been in the background for hours, its Riot sign-in had run out. On reopening, the store and the wallet both asked Riot at once, and the sign-in refresh that followed made the store throw away its fresh answer and wait, so the Store tab kept showing yesterday's saved store ("Saved store, fetched 10 h ago") with the refresh button greyed out until the app was restarted. Now requests wait for one shared refresh, a refreshed sign-in for the same account no longer counts as switching accounts, and a store answer dropped after a real account switch tries again on its own.
-- **Several accounts stay apart.** Each account gets its own new store after the reset, switching never shows another account's saved store, and the widget follows the account you're using.
-- **Windows:** the same fix is in the shared code, so the desktop app no longer drops a store or other request when Riot's sign-in refreshes.
+- **Store sync after switching accounts.** The store and wallet check which player is active before sending each request. If Riot reports an account mismatch, they share a sign-in refresh and retry.
+- **Safer sign-in on Android.** Signing in again with the wrong Riot account keeps your existing sign-in intact. A successful sign-in reloads the store. Automatic retries wait after a failure and you can still retry manually.
+- **Stale offers and balances.** Disconnecting clears the previous store view. Late responses from removed accounts no longer update the archive or trigger watchlist alerts.
 
 Older versions are in the [changelog](CHANGELOG.md).
 
