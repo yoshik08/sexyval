@@ -36,7 +36,7 @@ gradients off 8.0/9.6 %: none of them is the cause (AND-012, open).
 
 ## Memory across repeated navigation (Nord 4)
 
-`scripts/android-walk.mjs` (all 21 routes) three times in a row:
+`scripts/android-walk.mjs` (all 20 routes) three times in a row:
 
 | | PSS | UI-thread JS heap |
 | --- | --- | --- |

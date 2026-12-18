@@ -12,7 +12,7 @@ WebView: Store and Night Market widgets (tap zones, refresh), notifications (sto
 found, agent select; tap → `nav`), app shortcuts (Store, Night Market, Live, Career), the Riot sign-in screen, the
 update dialog, the share sheet, Live watch's Stop action.
 
-**Screens and destinations (21):** Home · Store (Daily, Night Market, Bundle(s), History, Spending) · Live · Career
+**Screens and destinations (20):** Home · Store (Daily, Night Market, Bundle(s), History, Spending) · Live · Career
 (Matches, Analysis, Rounds, Lifetime, player lookup, match sheet) · More (account card, 10 tiles, Settings) ·
 Collection · Loadout · Missions · Estimated MMR · Friends/Explore (Hub: Friends, Leaderboard, Agents, Maps, Weapons) ·
 Party · Mastery · Lineups · Replays · Settings (General, Accounts, Data & Recovery, Network, Diagnostics).
@@ -21,15 +21,15 @@ Party · Mastery · Lineups · Replays · Settings (General, Accounts, Data & Re
 
 | Run | Where | Scope | Result |
 | --- | --- | --- | --- |
-| `scripts/android-walk.mjs` | Nord 4, real account | all 21 routes: interactive count, overflow, touch targets, clipped/raw text, page errors | 21/21 reached; no page errors, overflow or raw text |
-| `scripts/android-walk.mjs` at 130 % font | emulator + mock | same 21 routes, Live caught in a match | 21/21 clean |
+| `scripts/android-walk.mjs` | Nord 4, real account | all 20 routes: interactive count, overflow, touch targets, clipped/raw text, page errors | 20/20 reached; no page errors, overflow or raw text |
+| `scripts/android-walk.mjs` at 130 % font | emulator + mock | same 20 routes, Live caught in a match | 20/20 clean |
 | `scripts/android-interact.mjs` | Nord 4, real account | 41 cases: 69 distinct labelled controls, 6 row controls (skin card, match row, replay, agent, lineup, video), 3 swipes, 2 text inputs, Back on every pushed layer | **41/41** (after AND-010, AND-011 fixes) |
 | `scripts/android-accounts-stress.mjs` | emulator + mock, 2 accounts | 13 multi-account scenarios incl. widget files | 13/13 (after AND-008, AND-013 fixes) |
 | `scripts/android-widget-e2e.mjs` | emulator + mock | widget refresh with the app closed, watchlist notification, 3 sizes, no token in logcat | 11/11 |
 | `scripts/android-smoke.mjs` | emulator, R8 release APK | launch, sign-in screen, native Riot screen, Back | 6/6 |
 | `scripts/android-update-e2e.mjs` | emulator | feed, download + checks, notification, install dialog, new version runs | 9/9 (first run's install timed out on the emulator; rerun passed) |
 
-**Coverage, honestly:** of the 383 static handler sites, the runs above drove the ones behind the 21 routes, the 69
+**Coverage, honestly:** of the 383 static handler sites, the runs above drove the ones behind the 20 routes, the 69
 labelled controls and 6 row types listed in the matrix; writes to Riot (Apply loadout, party/queue actions, contract
 activation, friend requests), purchases and sign-out were deliberately not pressed on the real account. Not exercised
 on a device: account removal, Sign in again on the real account, vault export/import, spending import from Riot's
