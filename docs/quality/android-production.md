@@ -18,10 +18,18 @@ gesture nav), **Nord 4 + mock** (the debug app on the phone against `npm run moc
 | Phase 1 inventory | 383 handler sites in 42 phone-reachable files (source); 21 routes walked on the Nord 4 (`scripts/android-walk.mjs`) |
 | Phase 3 multi-account | AND-001 fixed (vitest). Emulator + mock, two accounts signed in through the real sign-in screen: `scripts/android-accounts-stress.mjs` all 13 checks pass (A→B→A, 20 instant switches, 10 random-interval switches, switches under 1.5 s latency, switch during a manual refresh, airplane mode, Riot unreachable, process death right after a switch, switch + background + resume); 0 NONSELF refusals at the mock. Real second account on the Nord 4: needs the owner |
 
+| Phase 2 interactions | Nord 4, real account: `android-interact.mjs` 41/41 (69 labelled controls, 6 row types), `android-walk.mjs` 21/21 routes. Matrix in android-interactions.md |
+| Phase 4 store/sync | Emulator + mock faults: 503 storefront (plain error, saved store, "Out of date", recovery on one tap), rapid taps (floor), airplane mode, Riot unreachable, latency 1.5 s. Real account: refresh button, pull to refresh, resume (no rotation today) |
+| Phase 6 lifecycle | Process death after a switch, background/resume, airplane mode, 130 % font (emulator); upgrade 2.0.2-debug → 2.3.3-debug with data kept (Nord 4); upgrade over an older build in-app (update e2e, emulator) |
+| Phase 7 widget | widget e2e 11/11 (emulator); widget follows account switches (AND-013); not placed on the Nord 4 launcher |
+| Phase 9 performance | android-performance.md: cold start, scroll jank per screen, memory flat over 3 walks; History jank open (AND-012) |
+| Phase 10 security | Manifest (no backup, exported surface = launcher + 2 widget receivers, nav extras validated), cleartext debug-only to loopback, native HTTP host allow-list, Keystore-sealed SSO store (code), logcat on the Nord 4: no token/cookie/bearer strings |
+| Phase 13 builds | `npm run check` green; debug APK; R8 release APK built and signed with a throwaway key: not debuggable, v2 signature, smoke 6/6 on the emulator; Kotlin unit tests green |
+
 ## Next action
 
-Walk every screen on the Nord 4 (real account, read-only) and record each control in the coverage matrix; then the
-multi-account matrix against the mock on the phone (`sv:dev:mock`), then lifecycle.
+Second audit pass over this branch's own changes (regressions), desktop mock screenshots against main, GitHub
+Actions on the branch, then the PR.
 
 ## Tools added for this audit
 
