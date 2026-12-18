@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryPlatform, result } from './platform/memory';
 
-const native = vi.hoisted(() => ({ signIn: vi.fn(), http: vi.fn(), forget: vi.fn(async () => undefined) }));
+const native = vi.hoisted(() => ({ signIn: vi.fn(), finishSignIn: vi.fn(async () => undefined), http: vi.fn(), forget: vi.fn(async () => undefined) }));
 vi.mock('../mobile/plugins/riotNative', () => ({ RiotNative: native, nativeCode: (e: any) => (typeof e?.code === 'string' ? e.code : undefined) }));
 
 const { RiotAccounts, riotTargets, COPY } = await import('../mobile/live/accounts');
@@ -24,6 +24,7 @@ const reply = (status: number, location?: string) => ({ status, url: targets.aut
 
 beforeEach(() => {
   native.signIn.mockReset();
+  native.finishSignIn.mockClear();
   native.http.mockReset();
   native.forget.mockClear();
 });
@@ -157,6 +158,80 @@ describe('RiotAccounts re-auth after a restart', () => {
     expect(a.problem).toBeNull();
     expect(a.list()).toHaveLength(1);
     expect(native.forget).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late renewal after signing in again under the same saved id', async () => {
+    const { a, id } = await restarted();
+    let finish!: (res: ReturnType<typeof reply>) => void;
+    native.http.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const old = a.tokensFor(id);
+    await a.signInAgain(id);
+    expect(native.finishSignIn).toHaveBeenCalledWith({ account: id, commit: true });
+    finish(reply(303, OK_REDIRECT.replace('AT1', 'OLD')));
+    expect(await old).toBeNull();
+    expect((await a.getTokens())?.accessToken).toBe('AT1');
+  });
+
+  it('rejects saved cookies belonging to a different player without removing the account', async () => {
+    const { a, id, p } = await restarted();
+    const request = p.http.request;
+    p.http.request = async (url, opts) => url === targets.auth.userinfo ? result(200, { sub: 'other' }) : request(url, opts);
+    native.http.mockResolvedValue(reply(303, OK_REDIRECT));
+    expect(await a.tokensFor(id)).toBeNull();
+    expect(a.active()?.puuid).toBe('puuid-1');
+    expect(a.problem).toContain('Sign in again');
+    expect(native.forget).not.toHaveBeenCalled();
+  });
+
+  it('does not replace either saved account when the wrong player signs in again', async () => {
+    const { a, id, p } = await restarted();
+    const request = p.http.request;
+    p.http.request = async (url, opts) => url === targets.auth.userinfo ? result(200, { sub: 'other' }) : request(url, opts);
+    const other = await a.add();
+    await expect(a.signInAgain(id)).rejects.toThrow('different Riot account');
+    expect(a.list().map((x) => x.puuid)).toEqual(['puuid-1', 'other']);
+    expect(a.active()?.id).toBe(other!.id);
+    expect(native.finishSignIn).toHaveBeenCalledWith(expect.objectContaining({ account: id, commit: false }));
+    expect(native.forget).not.toHaveBeenCalled();
+  });
+
+  it('does not reopen a removed account from a stale settings button', async () => {
+    const { a, id } = await restarted();
+    await a.remove(id);
+    native.signIn.mockClear();
+    expect(await a.signInAgain(id)).toBe(false);
+    expect(native.signIn).not.toHaveBeenCalled();
+  });
+
+  it('discards the pending replacement when Riot userinfo fails', async () => {
+    const { a, id, p } = await restarted();
+    const request = p.http.request;
+    p.http.request = async (url, opts) => url === targets.auth.userinfo ? result(503, {}) : request(url, opts);
+    await expect(a.signInAgain(id)).rejects.toThrow('userinfo failed');
+    expect(native.finishSignIn).toHaveBeenCalledWith(expect.objectContaining({ account: id, commit: false }));
+    expect(a.active()?.puuid).toBe('puuid-1');
+  });
+
+  it('keeps automatic polling from retrying a failed renewal immediately but allows manual retry', async () => {
+    const { a, id } = await restarted();
+    native.http.mockResolvedValueOnce(reply(503)).mockResolvedValue(reply(303, OK_REDIRECT));
+    expect(await a.getTokens()).toBeNull();
+    expect(await a.getTokens()).toBeNull();
+    expect(native.http).toHaveBeenCalledTimes(1);
+    expect(await a.retry(id)).toBe(true);
+    expect((await a.getTokens())?.accessToken).toBe('AT1');
+  });
+
+  it('lets a manual retry recover during the login form backoff', async () => {
+    const { id, p } = await restarted();
+    const a = new RiotAccounts(p, targets, () => undefined, 'default', { later: () => undefined });
+    await a.load();
+    native.http.mockResolvedValueOnce(reply(303, 'https://authenticate.riotgames.com/login?client_id=x')).mockResolvedValue(reply(303, OK_REDIRECT));
+    expect(await a.getTokens()).toBeNull();
+    expect(await a.getTokens()).toBeNull();
+    expect(native.http).toHaveBeenCalledTimes(1);
+    expect(await a.retry(id)).toBe(true);
+    expect((await a.getTokens())?.subject).toBe('puuid-1');
   });
 
   it('only Remove deletes an account and its sign-in', async () => {

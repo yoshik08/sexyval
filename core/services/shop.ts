@@ -192,6 +192,12 @@ export class ShopService {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.puuid = null;
+    this.lifecycle++;
+    this.queued = false;
+    if (this.view.status !== 'idle') {
+      this.view = { status: 'idle', daily: [], wallet: null };
+      this.hooks.onChange(this.view);
+    }
   }
 
   /** Cached valorant-api bundle name/art, if known. */
@@ -235,6 +241,7 @@ export class ShopService {
     this.hooks.onChange(this.view);
   }
 
+  private lifecycle = 0;
   private running = false;
   private queued = false;
 
@@ -268,10 +275,15 @@ export class ShopService {
       this.hooks.onChange(this.view);
       return this.view;
     }
+    // A manual refresh can arrive before start() has installed the new account's view.
+    if (this.view.puuid && this.view.puuid !== puuid) {
+      this.view = { status: 'idle', daily: [], wallet: null };
+    }
+    const lifecycle = this.lifecycle;
     const prevVp = this.view.wallet?.vp;
     const gen = this.api.session.generation;
     // A result for another account than the one now shown is never committed (switch mid-request).
-    const stale = () => !this.api.session.isCurrent(gen) || (!!this.puuid && this.puuid !== puuid);
+    const stale = () => lifecycle !== this.lifecycle || !this.api.session.isCurrent(gen) || (!!this.puuid && this.puuid !== puuid);
     const before = this.view;
     const loading: ShopView = { ...before, status: 'loading', error: undefined };
     this.view = loading;
@@ -298,6 +310,7 @@ export class ShopService {
           return null;
         }),
       ]);
+      if (stale()) return discard();
       let parsed = parseStorefront(res.json, this.assets);
       // A skin the index doesn't know (a bundle that dropped after the cached copy): fetch the index again
       // right away instead of waiting out its 24 h cache. If valorant-api.com itself hasn't added the skin yet,

@@ -131,13 +131,19 @@ export class StoreSync {
     if (!others.length || !this.d.api.session.version) return;
     log.info(`store sync (${reason}): ${others.length} other account(s)`);
     for (const a of others) {
+      // The list is a snapshot. A saved account can disappear or become active during either await.
+      const current = () => !this.stopped && this.d.activePuuid() !== a.puuid &&
+        this.d.accounts?.signedIn().some((x) => x.id === a.id && x.puuid === a.puuid && x.status !== 'expired');
+      if (!current()) continue;
       try {
         const t = await this.d.accounts!.tokensFor(a.id);
+        if (!current()) continue;
         if (!t) {
           this.mark(a, { ok: false, error: 'Waiting for sign-in (network or session)' });
           continue;
         }
         const res = await this.d.api.storefrontFor({ ...t, puuid: a.puuid, region: a.region });
+        if (!current()) continue;
         const view = parseStorefront(res.json, this.d.assets);
         this.d.prices.record({ status: 'done', wallet: null, ...view });
         this.ingest(res.json, { id: a.puuid, label: a.label });
@@ -145,6 +151,7 @@ export class StoreSync {
         const hits = this.d.wish?.check(a.puuid, { status: 'done', wallet: null, ...view }, true) ?? [];
         if (hits.length) this.d.onWishlistHit?.(hits, a.puuid, a.label);
       } catch (e) {
+        if (!current()) continue;
         // Saved accounts are never touched on failure: the next rotation (or Reconnect) tries again.
         this.mark(a, { ok: false, error: (e as Error).message.slice(0, 200) });
         log.warn(`store sync for ${a.label} failed`, e);

@@ -680,8 +680,13 @@ export async function createApp(shell: AppShell) {
       void loop?.pollNow();
     },
     'accounts:signInAgain': (id: unknown) =>
-      accounts.signInAgain(str(id, 32)).then((ok) => {
-        loop?.pollNow();
+      accounts.signInAgain(str(id, 32)).then(async (ok) => {
+        if (ok && platform().kind === 'android') {
+          // A switch starts its own store load. Replacing credentials for the same player does not.
+          const before = session.puuid;
+          await loop?.tickNow();
+          if (before && before === session.puuid && before === accounts.activeSignIn()?.puuid) void shop.refresh();
+        } else loop?.pollNow();
         return ok;
       }),
     'progress:get': () => progression.refresh(),

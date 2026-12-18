@@ -35,6 +35,8 @@ export class RiotNativeWeb extends WebPlugin implements RiotNativePlugin {
     return { status, url: o.url, headers, body: await r.text(), sentCookies: 0 };
   }
 
+  async finishSignIn(): Promise<void> {}
+
   async forget(): Promise<void> {}
 
   async ssoCookies(): Promise<{ cookies: { name: string; value: string }[] }> {

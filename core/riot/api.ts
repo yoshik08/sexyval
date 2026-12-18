@@ -48,12 +48,19 @@ export class RiotApi {
     private readonly onRaw: (key: string, data: unknown) => void,
   ) {}
 
-  async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown, priority = 0): Promise<HttpResult> {
+  async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown, priority = 0, storeOwner?: string): Promise<HttpResult> {
     const limiter = kind === 'glz' ? this.glzLimiter : this.pdLimiter;
+    // The limiter, route fallback and token refresh can all outlive an account switch.
+    const checkOwner = () => {
+      if (storeOwner && this.session.puuid !== storeOwner) throw new WaitingError('Store account changed');
+    };
     const send = async () => {
       // Tokens are being replaced: wait for the new ones instead of failing on the empty session meanwhile.
       if (this.refreshing) await this.refreshing.catch(() => undefined);
-      return withRetry(() => httpRequest(this.session.base(kind) + path, { method, headers: this.session.headers(), body, via }), {
+      return withRetry(() => {
+        checkOwner();
+        return httpRequest(this.session.base(kind) + path, { method, headers: this.session.headers(), body, via });
+      }, {
         limiter,
         maxRetries: retries,
         priority,
@@ -62,7 +69,8 @@ export class RiotApi {
     if (kind === 'pd') this.pdCalls++;
     const epoch = this.authEpoch;
     let res = await send();
-    if (res.status === 400 || res.status === 401) {
+    const wrongPlayer = storeOwner && res.status === 403 && res.json?.errorCode === 'NONSELF_OPERATION';
+    if (res.status === 400 || res.status === 401 || wrongPlayer) {
       // Requests sent together with expired tokens (the store's storefront and wallet on resume) all get a 401;
       // one refreshes, the others wait for it and resend with the new tokens instead of failing.
       if (this.refreshing) await this.refreshing.catch(() => undefined);
@@ -70,6 +78,7 @@ export class RiotApi {
         if (kind === 'pd') this.pdCalls++;
         res = await send();
       } else if (Date.now() - this.lastForcedRefresh > 30_000) {
+        checkOwner();
         this.lastForcedRefresh = Date.now();
         log.warn(`${res.status} on ${safePath(res.url)}, refreshing tokens`);
         this.refreshing = (async () => {
@@ -225,10 +234,10 @@ export class RiotApi {
     return this.routed((via) => this.storefrontVia(puuid, via));
   }
   private async storefrontVia(puuid: string, via?: unknown): Promise<{ res: HttpResult; source: string; v2Status: number }> {
-    const v3 = await this.call('pd', 'POST', `/store/v3/storefront/${puuid}`, {}, 3, via);
+    const v3 = await this.call('pd', 'POST', `/store/v3/storefront/${puuid}`, {}, 3, via, 0, puuid);
     this.onRaw('storefrontV3', { status: v3.status, path: safePath(v3.url), body: v3.json ?? v3.text.slice(0, 4000) });
     if (v3.status === 200 && v3.json) return { res: v3, source: 'v3 POST', v2Status: 0 };
-    const v2 = await this.call('pd', 'GET', `/store/v2/storefront/${puuid}`, undefined, 3, via);
+    const v2 = await this.call('pd', 'GET', `/store/v2/storefront/${puuid}`, undefined, 3, via, 0, puuid);
     this.onRaw('storefrontV2', { status: v2.status, path: safePath(v2.url), body: v2.json ?? v2.text.slice(0, 4000) });
     if (v2.status === 200 && v2.json) return { res: v2, source: `v2 GET (v3 returned ${v3.status})`, v2Status: v2.status };
     throw new HttpError(v3.status, safePath(v3.url), v3.text.slice(0, 500));
@@ -252,7 +261,7 @@ export class RiotApi {
   }
   wallet(puuid: string) {
     return this.routed(async (via) => {
-      const res = await this.call('pd', 'GET', `/store/v1/wallet/${puuid}`, undefined, 3, via);
+      const res = await this.call('pd', 'GET', `/store/v1/wallet/${puuid}`, undefined, 3, via, 0, puuid);
       this.onRaw('wallet', { status: res.status, path: safePath(res.url), body: res.json ?? res.text.slice(0, 4000) });
       if (res.status < 200 || res.status > 299) throw new HttpError(res.status, safePath(res.url), res.text.slice(0, 500));
       return res;

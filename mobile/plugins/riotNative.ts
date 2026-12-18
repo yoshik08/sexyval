@@ -29,7 +29,9 @@ export interface NativeHttpResponse {
 
 export interface RiotNativePlugin {
   /** Opens Riot's page. Rejects with code 'cancelled' when the user closes it. */
-  signIn(o: { url: string; cookieUrl: string; account: string; userAgent?: 'default' | 'chrome' }): Promise<{ redirect: string; cookies: number }>;
+  signIn(o: { url: string; cookieUrl: string; account: string; replacement?: boolean; userAgent?: 'default' | 'chrome' }): Promise<{ redirect: string; cookies: number }>;
+  /** Keep replacement cookies native until Riot confirms the selected player. */
+  finishSignIn(o: { account: string; commit: boolean }): Promise<void>;
   http(o: NativeHttpRequest): Promise<NativeHttpResponse>;
   forget(o: { account: string }): Promise<void>;
   /** Only for the consent-gated yoshik.xyz/val upload (CLAUDE.md rule 4). */

@@ -30,6 +30,8 @@ import java.util.concurrent.Executors
 class RiotNativePlugin : Plugin() {
 
     private val io = Executors.newFixedThreadPool(4)
+    // Only the WebView sign-in currently being verified. Never overwrite a saved jar on a failed login.
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
     private val store by lazy { SsoStore(File(context.filesDir, "sso")) }
     private val debug by lazy { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 
@@ -71,7 +73,9 @@ class RiotNativePlugin : Plugin() {
             cookies.removeAllCookies { cookies.flush() }
             io.execute {
                 try {
-                    if (sso.isNotEmpty()) store.save(account, sso) else store.delete(account)
+                    if (call.getBoolean("replacement", false) == true) {
+                        pending[account] = sso
+                    } else if (sso.isNotEmpty()) store.save(account, sso) else store.delete(account)
                     call.resolve(JSObject().put("redirect", redirect).put("cookies", sso.size))
                 } catch (e: Exception) {
                     call.reject("Could not save the sign-in on this phone", "storage")
@@ -182,11 +186,34 @@ class RiotNativePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun finishSignIn(call: PluginCall) {
+        val account = call.getString("account") ?: return call.reject("Missing account", "bad_request")
+        if (!RiotWeb.validAccountId(account)) return call.reject("Invalid account", "bad_request")
+        io.execute {
+            try {
+                synchronized(RiotCookies.lockFor(account)) {
+                    val replacement = pending.remove(account)
+                    if (call.getBoolean("commit", false) == true) {
+                        check(!replacement.isNullOrEmpty())
+                        store.save(account, replacement)
+                    }
+                }
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject("Could not replace the saved sign-in. Try again.", "storage")
+            }
+        }
+    }
+
+    @PluginMethod
     fun forget(call: PluginCall) {
-        val account = call.getString("account")
+        val account = call.getString("account") ?: return call.reject("Missing account", "bad_request")
         if (!RiotWeb.validAccountId(account)) return call.reject("Missing account", "bad_request")
         io.execute {
-            store.delete(account!!)
+            synchronized(RiotCookies.lockFor(account)) {
+                pending.remove(account)
+                store.delete(account)
+            }
             call.resolve()
         }
     }

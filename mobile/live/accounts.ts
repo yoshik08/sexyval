@@ -82,6 +82,7 @@ function randomId(): string {
 
 export class RiotAccounts implements AccountsProvider {
   private accounts: StoredAccount[] = [];
+  private signingIn = false;
   private activeId: string | null = null;
   private tokens = new Map<string, Tokens>();
   private status = new Map<string, AccountInfo['status']>();
@@ -100,7 +101,8 @@ export class RiotAccounts implements AccountsProvider {
     private readonly opts: AccountsOptions = {},
   ) {}
 
-  private readonly retryTimers = new Set<string>();
+  // Failed renewal emits an account update, which wakes the loop. Only automatic polls wait.
+  private readonly retryAfter = new WeakMap<StoredAccount, number>();
 
   async load(): Promise<void> {
     const s = await this.platform.json.readJson<{ accounts?: StoredAccount[]; activeId?: string | null }>(FILE, {});
@@ -129,7 +131,9 @@ export class RiotAccounts implements AccountsProvider {
   async getTokens() {
     const a = this.active();
     if (!a) return null;
+    if ((this.retryAfter.get(a) ?? 0) > performance.now()) return null;
     const t = await this.tokensFor(a.id);
+    if (this.active() !== a) return null;
     return t ? { accessToken: t.accessToken, entitlement: t.entitlement, subject: a.puuid, region: a.region, label: this.label(a) ?? 'Riot account' } : null;
   }
 
@@ -205,40 +209,58 @@ export class RiotAccounts implements AccountsProvider {
    * account in again under the same id (its saved data stays).
    */
   async add(replace?: string): Promise<AccountInfo | null> {
+    if (this.signingIn) throw new Error('A Riot sign-in is already open.');
+    this.signingIn = true;
+    try {
+      return await this.interactiveSignIn(replace);
+    } finally {
+      this.signingIn = false;
+    }
+  }
+
+  private async interactiveSignIn(replace?: string): Promise<AccountInfo | null> {
+    const previous = this.accounts.find((a) => a.id === replace);
+    if (replace !== undefined && !previous) return null;
     const id = replace ?? randomId();
     let redirect: string;
     try {
-      ({ redirect } = await RiotNative.signIn({ url: this.targets.auth.authorize, cookieUrl: this.targets.cookieUrl, account: id, userAgent: this.signInUa }));
+      ({ redirect } = await RiotNative.signIn({ url: this.targets.auth.authorize, cookieUrl: this.targets.cookieUrl, account: id, replacement: !!previous, userAgent: this.signInUa }));
     } catch (e) {
       if (nativeCode(e) === 'cancelled') return null;
       throw e;
     }
-    const r = parseAuthRedirect(redirect);
-    if (!r) throw new Error('Riot did not finish the sign-in. Try again.');
-    let done;
+    let acct: StoredAccount;
+    let tokens: Tokens;
     try {
-      done = await completeSignIn(this.platform.http, this.targets.auth, r, this.platform.log);
+      const r = parseAuthRedirect(redirect);
+      if (!r) throw new Error('Riot did not finish the sign-in. Try again.');
+      const done = await completeSignIn(this.platform.http, this.targets.auth, r, this.platform.log);
+      if (previous && previous.puuid !== done.puuid) throw new Error('You signed in with a different Riot account. Use Add account instead.');
+      const region = done.region ?? previous?.region;
+      if (!region) throw new Error('Riot did not say which region the account plays on. Try again in a minute.');
+      if (previous) {
+        if (!this.accounts.includes(previous)) throw new Error('That account is no longer saved.');
+        await RiotNative.finishSignIn({ account: id, commit: true });
+        if (!this.accounts.includes(previous)) return null;
+      }
+      acct = { id, puuid: done.puuid, name: done.name, tag: done.tag, region, addedAt: previous?.addedAt ?? Date.now(), lastOkAt: Date.now() };
+      tokens = { accessToken: r.accessToken, entitlement: done.entitlement, expiresAt: Date.now() + r.expiresIn * 1000 };
     } catch (e) {
-      if (!replace) await RiotNative.forget({ account: id }).catch(() => undefined);
+      if (previous) await RiotNative.finishSignIn({ account: id, commit: false }).catch(() => undefined);
+      else await RiotNative.forget({ account: id }).catch(() => undefined);
       throw e;
     }
-    const previous = this.accounts.find((a) => a.id === id);
-    const region = done.region ?? previous?.region;
-    if (!region) {
-      if (!replace) await RiotNative.forget({ account: id }).catch(() => undefined);
-      throw new Error('Riot did not say which region the account plays on. Try again in a minute.');
-    }
-    const acct: StoredAccount = { id, puuid: done.puuid, name: done.name, tag: done.tag, region, addedAt: previous?.addedAt ?? Date.now(), lastOkAt: Date.now() };
     // The same Riot account signed in twice keeps only the newest sign-in (desktop does the same).
     for (const dupe of this.accounts.filter((a) => a.puuid === acct.puuid && a.id !== id)) await this.remove(dupe.id, false);
     this.accounts = [...this.accounts.filter((a) => a.id !== id), acct];
     this.activeId = id;
-    this.tokens.set(id, { accessToken: r.accessToken, entitlement: done.entitlement, expiresAt: Date.now() + r.expiresIn * 1000 });
+    this.minting.delete(id);
+    this.tokens.set(id, tokens);
     this.status.set(id, 'ok');
     this.problem = null;
     this.generation++;
     this.save();
-    this.platform.log.info(`signed in as ${this.label(acct) ?? '?'} (${region})`);
+    this.platform.log.info(`signed in as ${this.label(acct) ?? '?'} (${acct.region})`);
     this.onChange();
     return this.list().find((a) => a.id === id) ?? null;
   }
@@ -247,6 +269,7 @@ export class RiotAccounts implements AccountsProvider {
     await RiotNative.forget({ account: id }).catch(() => undefined);
     this.accounts = this.accounts.filter((a) => a.id !== id);
     this.tokens.delete(id);
+    this.minting.delete(id);
     this.status.delete(id);
     if (this.activeId === id) {
       this.activeId = this.accounts[0]?.id ?? null;
@@ -277,14 +300,24 @@ export class RiotAccounts implements AccountsProvider {
     if (t && t.expiresAt - REFRESH_BEFORE_MS > Date.now()) return Promise.resolve(t);
     let p = this.minting.get(id);
     if (!p) {
-      p = this.renew(id).finally(() => this.minting.delete(id));
+      p = this.renew(id).finally(() => {
+        if (this.minting.get(id) === p) this.minting.delete(id);
+      });
       this.minting.set(id, p);
     }
     return p;
   }
 
   private async renew(id: string): Promise<Tokens | null> {
+    // Sign in again reuses the id but replaces the account object. Never publish an older renewal.
+    const account = this.accounts.find((x) => x.id === id);
+    if (!account) return null;
+    const current = () => this.accounts.includes(account);
     const fail = (status: AccountInfo['status'], why: string): null => {
+      if (!current()) return null;
+      if ((this.retryAfter.get(account) ?? 0) <= performance.now()) {
+        this.retryAfter.set(account, performance.now() + 15_000);
+      }
       this.status.set(id, status);
       if (id === this.activeId) this.problem = why;
       this.onChange();
@@ -298,6 +331,7 @@ export class RiotAccounts implements AccountsProvider {
       this.platform.log.warn('re-auth: Riot unreachable', e);
       return fail('offline', COPY.network);
     }
+    if (!current()) return null;
     const v = classifyAuthorize(res.status, res.headers.location);
     this.platform.log.info(`re-auth ${v.kind}: ${v.kind === 'ok' ? redirectTarget(res.headers.location) : v.detail} (${res.sentCookies} cookies sent)`);
     if (v.kind === 'session') return this.loginPage(id, fail);
@@ -305,19 +339,23 @@ export class RiotAccounts implements AccountsProvider {
     if (v.kind === 'refused') return fail('error', COPY.refused);
     let entitlement: string;
     try {
+      // A cookie jar can outlive a failed interactive sign-in. Verify the player before caching tokens.
+      const info = await this.platform.http.request(this.targets.auth.userinfo, { headers: { Authorization: `Bearer ${v.accessToken}` } });
+      if (!current()) return null;
+      if (info.status !== 200 || !info.json?.sub) return fail('error', COPY.refused);
+      if (info.json.sub !== account.puuid) return fail('error', 'Saved sign-in belongs to another Riot account. Sign in again with the selected account.');
       entitlement = await entitlementFor(this.platform.http, this.targets.auth, v.accessToken);
     } catch (e) {
-      this.platform.log.warn('re-auth: entitlement failed', e);
+      this.platform.log.warn('re-auth: identity or entitlement failed', e);
       return fail('offline', COPY.network);
     }
+    if (!current()) return null;
     const t: Tokens = { accessToken: v.accessToken, entitlement, expiresAt: Date.now() + v.expiresIn * 1000 };
     this.tokens.set(id, t);
     this.status.set(id, 'ok');
-    const a = this.accounts.find((x) => x.id === id);
-    if (a) {
-      a.lastOkAt = Date.now();
-      delete a.streak; // a success ends the streak (shared/reauthPolicy.ts)
-    }
+    this.retryAfter.delete(account);
+    account.lastOkAt = Date.now();
+    delete account.streak; // a success ends the streak (shared/reauthPolicy.ts)
     if (id === this.activeId) this.problem = null;
     this.save();
     this.onChange();
@@ -337,20 +375,20 @@ export class RiotAccounts implements AccountsProvider {
     a.streak = r.streak;
     this.save();
     this.platform.log.info(`re-auth: login page (${r.streak.strikes} of 3 strikes, ${r.streak.attempts} in a row${r.counted ? '' : ', within 2 h of the last'})`);
-    this.retryLater(id, r.retryInMs);
+    this.retryLater(a, r.retryInMs);
     if (!r.expire) return fail('offline', COPY.retrying);
     if (!wasExpired) this.opts.onSignInNeeded?.(this.label(a) ?? 'Your Riot account');
     return fail('expired', COPY.session);
   }
 
   /** One pending quiet retry per account; it only runs if nothing minted tokens in the meantime. */
-  private retryLater(id: string, ms: number): void {
-    if (this.retryTimers.has(id)) return;
-    this.retryTimers.add(id);
+  private retryLater(account: StoredAccount, ms: number): void {
+    const deadline = performance.now() + ms;
+    this.retryAfter.set(account, deadline);
     (this.opts.later ?? ((fn, t) => void setTimeout(fn, t)))(() => {
-      this.retryTimers.delete(id);
-      if (!this.accounts.some((x) => x.id === id) || this.tokens.has(id)) return;
-      void this.tokensFor(id);
+      if (!this.accounts.includes(account) || this.retryAfter.get(account) !== deadline) return;
+      this.retryAfter.delete(account);
+      void this.tokensFor(account.id);
     }, ms);
   }
 }

@@ -8,6 +8,7 @@ Implement Android inside this repository: `mobile/` for the Capacitor web entry 
 
 | Phase | What | Status |
 | --- | --- | --- |
+| Store | Account changes during sync | 2026-12-18 · 29 focused tests passed · device check pending |
 | P0 | Audit (B1) | ✅ documented 2026-11-30 |
 | P0 | [Android design spec](android-design.md) | ✅ documented 2026-11-30; D1–D7 = the recommended choices (owner default, 2026-12-01) |
 | P0 | Desktop baseline | ✅ 2026-12-01: `npm run check` green (45 files, 490 passed, 1 live-only skip), 55 mock screenshots kept to compare |
@@ -327,6 +328,8 @@ Each spike gates its own feature; record dated results in B13. S1 and S2 come fi
 ## B13. Spike log and decisions
 
 Add dated entries: what was tried, on which device (emulator, Nord 4, mock), the result, and the decision it led to.
+
+**2026-12-18 · Store 403 after signing in again.** Mock tests reproduced a late renewal replacing fresh credentials and queued requests using another player’s headers. Android now checks renewed tokens against Riot userinfo and reloads the same player’s store after sign-in. Store requests check the player before each send and share one refresh for NONSELF_OPERATION. Replacement cookies stay in native memory until the player is verified. Automatic polls respect renewal backoff. Disconnect and account removal invalidate pending store work. All 29 tests across mobileAccounts, coreShop, storeIdentity and storeSyncSafety passed. Full check blocked by missing ESLint. Live Android verification pending.
 
 **2026-12-18 · Android 2.3.2 (owner's report from the Nord 4).** After a night in the background the Store tab and widget kept yesterday's store ("Saved store, fetched 10 h ago", "Resets in 0:00") and the refresh button stayed greyed out. Cause, in shared code: the tokens had expired, and on resume `shop:refresh` and the wallet poll both got 401. `RiotApi` forced one refresh and the other request failed against the half-refreshed session; worse, `RiotSession.pickTokens` compared the new tokens with `active`, which `invalidateAuth()` had just cleared, so a refresh for the same account bumped the account generation. `ShopService.doRefresh` then took its fresh answer as stale, returned without an answer, left the view at `loading` and set no timer. Fix: the generation follows `generationSubject` (only a real account change bumps it); `RiotApi` shares one in-flight refresh and resends any request that 401'd during it (`authEpoch`); a store answer dropped after a real switch restores the view and retries in 5 s. `tests/storeResume.test.ts` (4 tests, all fail without the fix): same-account 401 isn't a switch; yesterday's cache gives way to the new rotation; a dropped answer leaves the store idle with a retry; two accounts (overnight resume for each, switching, a switch mid-request) never show the other account's store and the widget only gets the active account's. Checked: `npm run check` (lint, typecheck, 609 passed; the 10 failures are the same as on unmodified main: the 2 Windows-only files and the mock integration tests that need valorant-api.com, which this sandbox can't reach), then the Android workflow's emulator smoke and widget e2e against the mock. Mock only; pending on the Nord 4: the store after a real overnight background.
 

@@ -167,3 +167,38 @@ describe('new bundles (Prime 3.0, 2026-12-01: skins newer than valorant-api.com)
     expect(s.view.bundles?.[0].items.some((i) => i.pending)).toBe(false);
   });
 });
+
+it('disconnect cancels queued refreshes and prevents a late write without a generation change', async () => {
+  const platform = memoryPlatform();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  const { api } = fakeApi(async () => {
+    calls++;
+    await gate;
+    return storefront;
+  });
+  const { s } = shop(platform, api);
+  s.start(ME);
+  await s.refresh();
+  s.stop();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(calls).toBe(1);
+  expect(platform.files.has('store-cache.json')).toBe(false);
+  expect(s.view.status).toBe('idle');
+});
+
+it('a failed refresh for a different player never carries over the previous wallet or daily offers', async () => {
+  const { api, session } = fakeApi(async () => storefront);
+  const { s } = shop(memoryPlatform(), api);
+  s.start(ME);
+  await until(() => s.view.status === 'done');
+  s.stop();
+  session.puuid = 'other';
+  session.generation++;
+  api.storefront = async () => { throw new Error('offline'); };
+  await s.refresh();
+  expect(s.view.daily).toEqual([]);
+  expect(s.view.wallet).toBeNull();
+});
