@@ -37,13 +37,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.7</a> and SexyVal for Android 2.3.1, see <a href="#whats-new-in-297-sexyval-for-android-231">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.8</a> and SexyVal for Android 2.3.2, see <a href="#whats-new-in-298-sexyval-for-android-232">what's new</a></td></tr>
 </table>
 
-## What's new in 2.9.7 (SexyVal for Android 2.3.1)
+## What's new in 2.9.8 (SexyVal for Android 2.3.2)
 
-- **Career is always you.** Looking up another player (search, a recent name, People, or a player in a match) now opens them on their own screen above your Career. Back, the Career button, Home's rank card and "Last matches" always bring you back to your own profile, where you left it. Before, the last player you looked up stayed in the Career tab.
-- **Windows:** no changes in 2.9.7.
+- **The new store shows up after the daily reset.** When SexyVal had been in the background for hours, its Riot sign-in had run out. On reopening, the store and the wallet both asked Riot at once, and the sign-in refresh that followed made the store throw away its fresh answer and wait, so the Store tab kept showing yesterday's saved store ("Saved store, fetched 10 h ago") with the refresh button greyed out until the app was restarted. Now requests wait for one shared refresh, a refreshed sign-in for the same account no longer counts as switching accounts, and a store answer dropped after a real account switch tries again on its own.
+- **Several accounts stay apart.** Each account gets its own new store after the reset, switching never shows another account's saved store, and the widget follows the account you're using.
+- **Windows:** the same fix is in the shared code, so the desktop app no longer drops a store or other request when Riot's sign-in refreshes.
 
 Older versions are in the [changelog](CHANGELOG.md).
 

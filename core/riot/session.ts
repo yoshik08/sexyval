@@ -257,11 +257,17 @@ export class RiotSession {
     return gen === this.generation;
   }
 
+  /** The account the current generation is for. Kept apart from `active`, which invalidateAuth() clears. */
+  private generationSubject: string | null = null;
+
   private async pickTokens(): Promise<void> {
-    const before = this.active?.subject ?? null;
     await this.pickTokensInner();
     const after = this.active?.subject ?? null;
-    if (before !== after) {
+    // Compare with the account of the current generation, not with `active`: after a 400/401, invalidateAuth()
+    // empties `active` before new tokens are picked, and new tokens for the same account are not a switch.
+    // Counting them as one made every request in flight (the store's on resume) throw its answer away.
+    if (after !== this.generationSubject) {
+      this.generationSubject = after;
       this.generation++;
       log.info(`account generation ${this.generation}${after ? '' : ' (signed out)'}`);
     }

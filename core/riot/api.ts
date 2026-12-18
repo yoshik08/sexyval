@@ -35,6 +35,9 @@ export class RiotApi {
   readonly glzLimiter = new RateLimiter({ concurrency: 2 });
   readonly pdLimiter = new RateLimiter({ concurrency: 4 });
   private lastForcedRefresh = 0;
+  /** The forced token refresh in flight, if any, and how many have finished (a 401 older than one is resent). */
+  private refreshing: Promise<void> | null = null;
+  private authEpoch = 0;
   /** pd requests started (each call, plus the resend after a token refresh). Debug counts only. */
   pdCalls = 0;
   /** Smart Store Sync route for storefront + wallet (Settings > Network). Null = direct. */
@@ -47,21 +50,39 @@ export class RiotApi {
 
   async call(kind: Kind, method: string, path: string, body?: unknown, retries = 3, via?: unknown, priority = 0): Promise<HttpResult> {
     const limiter = kind === 'glz' ? this.glzLimiter : this.pdLimiter;
-    const send = () =>
-      withRetry(() => httpRequest(this.session.base(kind) + path, { method, headers: this.session.headers(), body, via }), {
+    const send = async () => {
+      // Tokens are being replaced: wait for the new ones instead of failing on the empty session meanwhile.
+      if (this.refreshing) await this.refreshing.catch(() => undefined);
+      return withRetry(() => httpRequest(this.session.base(kind) + path, { method, headers: this.session.headers(), body, via }), {
         limiter,
         maxRetries: retries,
         priority,
       });
+    };
     if (kind === 'pd') this.pdCalls++;
+    const epoch = this.authEpoch;
     let res = await send();
-    if ((res.status === 400 || res.status === 401) && Date.now() - this.lastForcedRefresh > 30_000) {
-      this.lastForcedRefresh = Date.now();
-      log.warn(`${res.status} on ${safePath(res.url)}, refreshing tokens`);
-      this.session.invalidateAuth();
-      await this.session.refreshAuth();
-      if (kind === 'pd') this.pdCalls++;
-      res = await send();
+    if (res.status === 400 || res.status === 401) {
+      // Requests sent together with expired tokens (the store's storefront and wallet on resume) all get a 401;
+      // one refreshes, the others wait for it and resend with the new tokens instead of failing.
+      if (this.refreshing) await this.refreshing.catch(() => undefined);
+      if (this.authEpoch !== epoch) {
+        if (kind === 'pd') this.pdCalls++;
+        res = await send();
+      } else if (Date.now() - this.lastForcedRefresh > 30_000) {
+        this.lastForcedRefresh = Date.now();
+        log.warn(`${res.status} on ${safePath(res.url)}, refreshing tokens`);
+        this.refreshing = (async () => {
+          this.session.invalidateAuth();
+          await this.session.refreshAuth();
+        })().finally(() => {
+          this.authEpoch++;
+          this.refreshing = null;
+        });
+        await this.refreshing;
+        if (kind === 'pd') this.pdCalls++;
+        res = await send();
+      }
     }
     return res;
   }

@@ -272,8 +272,24 @@ export class ShopService {
     const gen = this.api.session.generation;
     // A result for another account than the one now shown is never committed (switch mid-request).
     const stale = () => !this.api.session.isCurrent(gen) || (!!this.puuid && this.puuid !== puuid);
-    this.view = { ...this.view, status: 'loading', error: undefined };
+    const before = this.view;
+    const loading: ShopView = { ...before, status: 'loading', error: undefined };
+    this.view = loading;
     this.hooks.onChange(this.view);
+    // A dropped answer must not leave the store on "loading" with nothing scheduled: the refresh button is
+    // disabled while loading, so the old store would stay up until the app restarts. If nothing else has
+    // replaced the view (start() for another account does), put it back and, for the same account, look again.
+    const discard = (): ShopView => {
+      this.platform.log.info('store: account changed during refresh, discarding');
+      if (this.view !== loading) return this.view;
+      this.view = before;
+      this.hooks.onChange(this.view);
+      if (this.puuid === puuid) {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.refresh(), 5_000);
+      }
+      return this.view;
+    };
     try {
       const [{ res, source, v2Status }, wallet] = await Promise.all([
         this.api.storefront(puuid),
@@ -294,10 +310,7 @@ export class ShopService {
         b.name = this.bundleNames.has(b.id) ? n.name : (sharedNamePrefix(known) ?? n.name);
         b.icon = n.icon;
       }
-      if (stale()) {
-        this.platform.log.info('store: account changed during refresh, discarding');
-        return this.view;
-      }
+      if (stale()) return discard();
       const bal = wallet?.json?.Balances ?? null;
       this.view = {
         status: 'done',
@@ -317,7 +330,7 @@ export class ShopService {
       this.schedule();
       this.hooks.afterRefresh(prevVp != null && this.view.wallet?.vp !== prevVp);
     } catch (e) {
-      if (stale()) return this.view;
+      if (stale()) return discard();
       const msg = e instanceof HttpError ? `Shop failed: HTTP ${e.status} on ${e.path}. ${e.body.slice(0, 160)}` : `Shop failed: ${(e as Error).message}`;
       // Keep the last good items on screen (this account's cache if nothing is showing); never a blank page.
       const base = this.view.daily.length || !this.cache[puuid] ? this.view : this.cache[puuid];
