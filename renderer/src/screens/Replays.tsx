@@ -82,7 +82,7 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
               <FolderOpen size={14} /> Replays folder
             </Btn>
           )}
-          <Btn size="sm" tone="ghost" onClick={() => void reload()} disabled={loading}>
+          <Btn size="sm" tone="ghost" onClick={() => void reload()} disabled={loading} title="Refresh">
             <ArrowClockwise size={14} weight="bold" />
           </Btn>
         </div>

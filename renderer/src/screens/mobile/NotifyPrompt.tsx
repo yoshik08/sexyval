@@ -16,12 +16,18 @@ export function NotifyPrompt({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled || localStorage.getItem(ASKED) === '1') return;
     let alive = true;
-    void api
-      .rpc<NotifyPermission>('notify:permission')
-      .then((p) => alive && setShow(p === 'prompt'))
-      .catch(() => undefined);
+    const check = () =>
+      void api
+        .rpc<NotifyPermission>('notify:permission')
+        .then((p) => alive && setShow(p === 'prompt'))
+        .catch(() => undefined);
+    check();
+    // Decided in Android's settings meanwhile (AND-016): back in the app, the card goes once nothing is left to ask.
+    const onVisible = () => document.visibilityState === 'visible' && check();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [enabled]);
   const done = () => {

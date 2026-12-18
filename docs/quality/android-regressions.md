@@ -18,6 +18,8 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-012 | P3 | Store › History scrolls with ~8 % janky frames at 120 Hz (other lists 1–4 %) | Open: measured, cause not isolated (not blur, images, shadows or gradients; main thread idle) | gfxinfo A/B in android-performance.md |
 | AND-013 | P1 | Switching accounts left the home-screen widget with no store (native `configure` deleted the new account's store the app had just sent; the app never re-sent it) | Fixed | `androidWidget.test.ts`, `WidgetRulesTest`, stress widget checks |
 | AND-014 | P2 | Home and Career showed different Estimated MMR for the same player (solo answer kept on one, team on the other) | Fixed | emulator: Home follows the team estimate |
+| AND-015 | P3 | Replays' icon-only Refresh button had no accessible name (TalkBack: "button") | Fixed (`title`) | source scan: no other icon-only button without a name |
+| AND-016 | P3 | "Turn on notifications?" card kept asking after the permission was granted in Android's settings | Fixed (re-check on resume) | emulator: revoke → card, grant in settings → card gone |
 | AND-007 | P3 | Each Refresh tap about a second apart sends a storefront + wallet call (15 taps → 14 Riot requests) | Fixed (10 s floor for the button) | `coreShop` "refresh button" |
 
 ## AND-001 · NONSELF_OPERATION after a switch, outside the store
