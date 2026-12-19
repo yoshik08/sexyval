@@ -253,6 +253,12 @@ Troubleshooting and every development switch: [docs/TECHNICAL.md](docs/TECHNICAL
 - Community lineups: [Blitz](https://blitz.gg). Currency rates: [Frankfurter](https://frankfurter.dev)
 - Icons: [Phosphor](https://phosphoricons.com). Fonts: [Archivo](https://fonts.google.com/specimen/Archivo) and [Geist](https://vercel.com/font)
 
+## Contributors
+
+- [Yoshik](https://github.com/yoshik08) maintains SexyVal
+- Claude and OpenAI Codex contributed code and tests
+- [Codex contributions](https://github.com/yoshik08/sexyval/commit/914eadd0eb74800bd96c2cae709ee34fcfc718dc) include desktop opponent profiles, competitive rank fixes and roster tests
+
 ## Legal
 
 SexyVal isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

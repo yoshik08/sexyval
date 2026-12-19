@@ -6,6 +6,7 @@ See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md
 
 ## What's new in 2.9.10 (SexyVal for Android 2.3.4)
 
+- **Windows rebuild.** Open an opponent’s profile from agent select and see the full Riot ID and peak when available. Rank rows retain the lobby rank while loading. Profiles ignore zero-win tiers and other queues when calculating competitive peaks. Download the installer or portable build manually if you already use 2.9.10.
 - **Same-version rebuild.** Show available Riot IDs in live play and match results. Long names wrap on Android. When a session expires, saved accounts stay available for switching and signing in again. Install this rebuild over the existing app to keep your data.
 
 - **Enemy ranks in agent select.** See available ranks above your team as soon as Riot shares opponents. When Riot withholds the roster, ranks wait until player IDs arrive.
