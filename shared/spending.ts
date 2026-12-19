@@ -4,7 +4,6 @@
 // collection is only shown when there are no purchases. Pure: no I/O, no clocks.
 
 export type Currency = 'USD' | 'INR';
-export const DISPLAY_CURRENCIES: Currency[] = ['USD', 'INR'];
 
 export interface VpPurchase {
   id: string;

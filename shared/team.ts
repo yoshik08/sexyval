@@ -68,12 +68,6 @@ export const RANK_WINDOWS: readonly { upTo: number; maxDiff: number }[] = [
   { upTo: 23, maxDiff: 3 }, // Platinum 1 … Ascendant 3: tighter, about 1 rank
   { upTo: RADIANT, maxDiff: 3 }, // Immortal+
 ];
-/**
- * Community-reported 5-stack RR rules (unofficial): inside the window with everyone Ascendant 3 or below,
- * no reduction; outside the window ~25% less; any Immortal ~25% less; any Radiant ~75–90% less.
- * Shown as context only: the estimate measures the factor from your own matches instead.
- */
-export const FIVE_STACK_RULES = { inside: 1, outside: 0.75, immortal: 0.75, radiant: [0.1, 0.25] } as const;
 
 export type StackSize = 1 | 2 | 3 | 4 | 5 | 'unknown';
 

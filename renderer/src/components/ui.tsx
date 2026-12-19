@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import type { PriceQuote } from '../../../shared/features';
 import { describeQuote } from '../../../shared/pricing';
-import type { Connection, Last5State, MatchSummary, RankInfo, SideInfo, Toast } from '../../../shared/types';
+import type { Last5State, MatchSummary, RankInfo, SideInfo, Toast } from '../../../shared/types';
 import { UNVERIFIED_NOTE } from '../../../shared/side';
 import { firstWorking } from '../../../shared/skinArt';
 import { api } from '../lib/api';
-import { cx, kd } from '../lib/format';
+import { cx } from '../lib/format';
 import { Check, CheckCircle, CaretDown, WarningCircle, Info, X } from '../lib/icons';
 import { plainError } from '../../../shared/plainError';
 import { placeUnder, useBackWhile } from '../lib/popover';
@@ -341,38 +341,6 @@ export function Last5Pips({ last5, size = 'md' }: { last5: Last5State; size?: 's
   );
 }
 
-export function SummaryStats({ last5 }: { last5: Last5State }) {
-  const s = last5.summary;
-  if (last5.status === 'skipped') return <><Cell>–</Cell><Cell>–</Cell><Cell>–</Cell></>;
-  if (!s) {
-    const busy = last5.status === 'loading' || last5.status === 'idle';
-    return busy ? (
-      <>
-        <Cell><Skeleton className="ml-auto h-3 w-8" /></Cell>
-        <Cell><Skeleton className="ml-auto h-3 w-8" /></Cell>
-        <Cell><Skeleton className="ml-auto h-3 w-8" /></Cell>
-      </>
-    ) : (
-      <><Cell>–</Cell><Cell>–</Cell><Cell>–</Cell></>
-    );
-  }
-  return (
-    <>
-      <Cell>
-        <span className="text-win">{s.wins}</span>
-        <span className="text-faint">-</span>
-        <span className="text-loss">{s.losses}</span>
-      </Cell>
-      <Cell className={s.kd >= 1 ? 'text-ink' : 'text-muted'}>{kd(s.kd)}</Cell>
-      <Cell className={s.acs >= 230 ? 'text-ink' : 'text-muted'}>{s.acs}</Cell>
-    </>
-  );
-}
-
-function Cell({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('num text-right text-sm', className)}>{children}</div>;
-}
-
 /** Starting side from the hardcoded rule (Red attacks first). Renders nothing for modes without sides. */
 export function SideBadge({ side, large }: { side: SideInfo; large?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -409,18 +377,6 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
         <span className={cx('absolute left-[2px] top-[2px] h-[22px] w-[22px] rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.5)] transition-transform duration-[320ms] ease-out group-active:w-[26px]', checked ? 'translate-x-[18px] group-active:translate-x-[14px]' : 'translate-x-0')} />
       </span>
     </button>
-  );
-}
-
-export function StatusChip({ conn }: { conn?: Connection }) {
-  const status = conn?.status ?? 'connecting';
-  const color = { waiting: 'bg-warn', connecting: 'bg-muted', connected: 'bg-win', error: 'bg-loss' }[status];
-  const label = { waiting: 'Waiting', connecting: 'Connecting', connected: 'Online', error: 'Error' }[status];
-  return (
-    <div className="no-drag flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs" title={conn?.message}>
-      <span className={cx('h-1.5 w-1.5 rounded-full', color, status === 'connected' && 'pulse-dot')} />
-      <span className="font-medium text-ink">{label}</span>
-    </div>
   );
 }
 

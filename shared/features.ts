@@ -702,11 +702,6 @@ export interface ReplayView extends Omit<import('./replay').ReplayData, 'players
   vrf?: import('./vrf').VrfTimeline;
 }
 
-export interface WishlistState {
-  skinIds: string[];
-  lastHits: { skinId: string; at: number }[];
-}
-
 // ---- Phoenix phases 3–5 ----
 
 /** One signed-in account's last store sync (Settings > Network). */

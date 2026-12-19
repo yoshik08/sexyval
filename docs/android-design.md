@@ -105,7 +105,7 @@ Expanded (≥ 840 dp: tablets)
 - **Two panes → one:** Live idle, Loadout grid + aside, Hub list + detail, Settings' two columns, Diagnostics list + raw view and the Skin sheet's two columns become one column plus a pushed screen or a sheet on compact, and two panes again on expanded.
 - **Sticky elements:** compact app bar, sub-tab rail, Collection's search + filter row, the Loadout apply bar, the Party primary action, team headers in Live.
 - **Insets:** content bottom padding = `--nav-h` + `--sab` + 16; app bar top padding = `--sat`; sheets pad `--sab`; a focused field scrolls above `--kb`.
-- The container queries already in the CSS (`.tile-meta`, `.ig-team`/`.ig-cols`, `.cq-hide-sm`) do most of the narrowing; prefer them to new breakpoints.
+- The container queries already in the CSS (`.tile-meta`, `.ig-team`/`.ig-cols`) do most of the narrowing; prefer them to new breakpoints.
 
 ## C5. Components: desktop → Android
 
