@@ -290,19 +290,24 @@ function Browser({ kind }: { kind: 'agents' | 'maps' | 'weapons' }) {
   );
 }
 
-export function HubScreen({ connected, riotClient, initialTab, onProfile }: { connected: boolean; riotClient: boolean; initialTab?: Tab; onProfile: (q: string) => void }) {
+export const phoneHubTitle = (tab?: string) => !tab || tab === 'friends' ? 'Friends' : 'Explore';
+
+export function HubScreen({ connected, riotClient, initialTab, onProfile, onTabChange }: { onTabChange?: (tab: Tab) => void; connected: boolean; riotClient: boolean; initialTab?: Tab; onProfile: (q: string) => void }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'friends');
   useEffect(() => {
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
-      <PageHeader label="Hub" title="Hub" />
+      <PageHeader label="Hub" title={onPhone ? phoneHubTitle(tab) : 'Hub'} />
       <div className="mb-5">
         <TabBar
           tabs={[['friends', 'Friends'], ['leaderboard', 'Leaderboard'], ['agents', 'Agents'], ['maps', 'Maps'], ['weapons', 'Weapons']]}
           value={tab}
-          onChange={setTab}
+          onChange={(next: Tab) => {
+            setTab(next);
+            onTabChange?.(next);
+          }}
         />
       </div>
       {tab === 'friends' && <Friends riotClient={riotClient} onProfile={onProfile} />}

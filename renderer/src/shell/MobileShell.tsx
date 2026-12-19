@@ -15,7 +15,7 @@ import { CollectionScreen } from '../screens/Collection';
 import { LoadoutScreen } from '../screens/Loadout';
 import { ProgressScreen } from '../screens/Progress';
 import { PartyScreen } from '../screens/Party';
-import { HubScreen } from '../screens/Hub';
+import { HubScreen, phoneHubTitle } from '../screens/Hub';
 import { SettingsScreen } from '../screens/Settings';
 import { closeSkin, openSkin, SkinDetail } from '../components/SkinDetail';
 import { NavBar, type NavItem } from '../components/mobile/NavBar';
@@ -381,7 +381,7 @@ export function MobileShell() {
       case 'mmr':
         return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />;
       case 'hub':
-        return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onProfile={openPlayer} />;
+        return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onTabChange={(next) => setPushed((p) => p?.view === 'hub' ? { ...p, sub: next } : p)} onProfile={openPlayer} />;
       case 'lineups':
         return <LineupsScreen initialTab={sub === 'mine' || sub === 'library' ? sub : undefined} />;
       case 'replays':
@@ -400,7 +400,7 @@ export function MobileShell() {
       case 'home':
         return <HomeScreen state={state} nav={{ tab: tabTo, push }} />;
       case 'store':
-        return <StoreScreen key={shopNav} initialTab={shopTab} connected={connected} account={state.conn.account} />;
+        return <StoreScreen myPuuid={state.conn.puuid} key={shopNav} initialTab={shopTab} connected={connected} account={state.conn.account} />;
       case 'career':
         return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onOpenPlayer={openPlayer} />;
       case 'more':
@@ -418,7 +418,7 @@ export function MobileShell() {
             {pushed.view === 'profiles' ? (
               <CareerScreen key={profileOpen} connected={connected} myPuuid={state.conn.puuid} initialQuery={profileQuery} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onBack={() => setPushed(null)} />
             ) : (
-              <PushedScreen title={TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
+              <PushedScreen title={pushed.view === 'hub' ? phoneHubTitle(pushed.sub) : TITLE[pushed.view] ?? ''} onBack={() => setPushed(null)}>
                 {REFRESHABLE.has(pushed.view) && (
                   <PullToRefresh
                     busy={reloading}
@@ -452,7 +452,7 @@ export function MobileShell() {
             ...TABS.filter((t) => t.id !== 'more').map(
               (t): RailItem => ({ key: t.id, label: t.label, Icon: t.Icon, badge: t.id === 'live' && state.phase !== 'idle' ? 'live' : undefined, on: !pushed && tab === t.id, onClick: () => go(t.id) }),
             ),
-            ...DESTS.map((d): RailItem => ({ key: `${d.view}:${d.sub ?? ''}`, label: d.label, Icon: d.Icon, on: pushed?.view === d.view && (pushed.sub ?? '') === (d.sub ?? ''), onClick: () => push(d.view, d.sub) })),
+            ...DESTS.map((d): RailItem => ({ key: `${d.view}:${d.sub ?? ''}`, label: d.label, Icon: d.Icon, on: pushed?.view === d.view && (d.view === 'hub' ? d.label === phoneHubTitle(pushed.sub) : (pushed.sub ?? '') === (d.sub ?? '')), onClick: () => push(d.view, d.sub) })),
             { key: 'settings', label: 'Settings', Icon: GearSix, badge: state.conn.status === 'error' ? 'warn' : undefined, on: pushed?.view === 'settings', onClick: () => push('settings') },
           ]}
         />

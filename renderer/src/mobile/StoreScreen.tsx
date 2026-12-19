@@ -56,7 +56,7 @@ function useFreshRotation(puuid: string | undefined, endsAt: number | undefined)
  * reset time and all four skins — fits one screen of a 360×800 phone, so a screenshot is the store. Night Market is
  * 3×2 for the same reason. Share draws the same thing as a picture for the share sheet.
  */
-export function StoreScreen({ initialTab, connected, account }: { initialTab: StoreTab; connected: boolean; account?: string }) {
+export function StoreScreen({ initialTab, connected, account, myPuuid }: { myPuuid?: string | null; initialTab: StoreTab; connected: boolean; account?: string }) {
   const [shop, setShop] = useState<ShopView | null>(null);
   const [tab, setTab] = useState<StoreTab>(initialTab);
   const [sharing, setSharing] = useState(false);
@@ -188,7 +188,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
       <div className="-mx-[var(--gutter)] h-px bg-white/[0.07]" />
 
       {shown === 'history' ? (
-        <StoreHistory />
+        <StoreHistory key={myPuuid} active={myPuuid} label={account} />
       ) : shown === 'spending' ? (
         <div className="mt-4">
           <SpendingPanel wallet={shop?.wallet?.vp} />

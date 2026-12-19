@@ -7,7 +7,7 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | --- | --- | --- | --- | --- |
 | AND-001 | P1 | Self-only pd reads queued across an account switch go out with the other account's token (403 NONSELF_OPERATION) | Fixed | `tests/nonselfQueued.test.ts` |
 | AND-002 | P3 | Friend-row Watch star is a 26×26 touch target; `Btn` pills are 32–36 px tall | Fixed (`tap` hit area) | walker audit |
-| AND-003 | P4 | Hub screen titled "Hub" while More's tiles say Friends / Explore | Open (naming; desktop uses Hub) | — |
+| AND-003 | P4 | Hub screen titled "Hub" while More's tiles say Friends / Explore | Phone headings and navigation follow the selected tab. Desktop keeps Hub | — |
 | AND-004 | P4 | `renderer/src/components/kit.tsx` held a literal NUL byte, so git and grep treat it as binary (diffs hidden) | Fixed (`\u0000`) | — |
 | AND-005 | P2 | A store saved before the reset reads "Resets in 0:00" (Home and Store) and an ended Night Market stays offered | Fixed | `tests/storeClock.test.ts` |
 | AND-006 | P2 | Failed store refresh toasts Riot's raw answer with the player's PUUID and JSON, overflowing the phone screen, every minute | Fixed | `tests/storeErrors.test.ts`, `tests/plainError.test.ts`, `coreShop` |
@@ -15,7 +15,7 @@ P2 incorrect behaviour, lifecycle, major visual or performance · P3 minor UX ·
 | AND-009 | P3 | Settings › Diagnostics log is always empty on Android (logger had no `tail`) | Fixed | `tests/androidLog.test.ts` |
 | AND-010 | P2 | Collection › Filters popover (and every Select dropdown) ran under the bottom navigation and off screen; system Back closed the whole screen instead of the popover | Fixed | `tests/popover.test.ts`; interact M4, M4b |
 | AND-011 | P2 | System Back skipped in-screen layers: Replays viewer, Mastery agent detail, Lineups sheet (full screen on phone), Spending import preview | Fixed | interact M14, M11b, M13b |
-| AND-012 | P3 | Store › History scrolls with ~8 % janky frames at 120 Hz (other lists 1–4 %) | Open: measured, cause not isolated (not blur, images, shadows or gradients; main thread idle) | gfxinfo A/B in android-performance.md |
+| AND-012 | P3 | Store › History scrolls with ~8 % janky frames at 120 Hz (other lists 1–4 %) | Pending device retest after memoizing the day grid and deferring offscreen bundle rendering. Original cause not isolated (not blur, images, shadows or gradients; main thread idle) | gfxinfo A/B in android-performance.md |
 | AND-013 | P1 | Switching accounts left the home-screen widget with no store (native `configure` deleted the new account's store the app had just sent; the app never re-sent it) | Fixed | `androidWidget.test.ts`, `WidgetRulesTest`, stress widget checks |
 | AND-014 | P2 | Home and Career showed different Estimated MMR for the same player (solo answer kept on one, team on the other) | Fixed | emulator: Home follows the team estimate |
 | AND-015 | P3 | Replays' icon-only Refresh button had no accessible name (TalkBack: "button") | Fixed (`title`) | source scan: no other icon-only button without a name |
@@ -138,3 +138,9 @@ with tests:
   The toast memory now resets on a button press and on an account change (`coreShop` "failure toasts").
 - **AND-005 follow-up:** the Store tab still offered an ended Night Market ("0:00 left"); it now uses `stillOn`
   like Home.
+
+## Android follow-up on 2026-12-19
+
+- AND-017 · Store History used the first archive entry by default, even when another player was active. Open History on the active player and reset the calendar and search on player changes. Keep other archives available through explicit selection.
+- AND-003 · Check the main heading and collapsed bar when switching between Friends and Explore. The widget emulator test also visits History, Explore and Friends before resuming its watchlist checks.
+- AND-012 · Repeat the 120 Hz History scroll measurements on the Nord 4 before closing this issue. The emulator cannot establish a hardware performance improvement.
