@@ -65,7 +65,3 @@ export function modeName(mode: string | null | undefined): string {
   };
   return pretty[raw] ?? raw;
 }
-
-export function isBombMode(mode: string | null | undefined): boolean {
-  return typeof mode === 'string' && mode.includes('Bomb');
-}

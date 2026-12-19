@@ -226,16 +226,6 @@ th {
   }
 }
 
-/* Generic row that drops its trailing extras when its container is narrow. */
-.cq {
-  container-type: inline-size;
-}
-@container (max-width: 460px) {
-  .cq-hide-sm {
-    display: none !important;
-  }
-}
-
 /* ---------- Press / hover ---------- */
 .press {
   transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), opacity var(--dur-quick) var(--ease-out);
@@ -282,12 +272,6 @@ html.lite .material-thick {
   }
 }
 
-/* Edge effect instead of a hard divider under floating chrome. */
-.edge-fade-top {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
-}
-
 /* ---------- Skeleton ---------- */
 .skeleton {
   position: relative;
@@ -325,8 +309,7 @@ html.lite .material-thick {
   transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
 }
 .tip-wrap:hover > .tip,
-.tip-wrap:focus-visible > .tip,
-.tip-force > .tip {
+.tip-wrap:focus-visible > .tip {
   opacity: 1;
   transform: translate(-50%, 0) scale(1);
   transition-delay: 120ms;
@@ -365,12 +348,6 @@ html.lite .material-thick {
   }
 }
 
-/* Legacy shape helpers: the angular cut is retired. */
-.cut-br,
-.cut-tl {
-  clip-path: none;
-}
-
 /* ---------- Enter animations (user-initiated surfaces only) ---------- */
 .toast-in {
   animation: toast-in 280ms var(--ease-out);
@@ -395,9 +372,6 @@ html.lite .material-thick {
   animation: sheet-in var(--dur-sheet) var(--ease-drawer);
 }
 .scrim-in {
-  animation: scrim-in 220ms var(--ease-out);
-}
-.drawer-scrim {
   animation: scrim-in 220ms var(--ease-out);
 }
 @keyframes scrim-in {

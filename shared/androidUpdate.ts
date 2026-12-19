@@ -7,9 +7,6 @@ export const ANDROID_FEED_URL = 'https://github.com/yoshik08/sexyval/releases/la
 export const ANDROID_RELEASES_URL = 'https://github.com/yoshik08/sexyval/releases/latest';
 /** Where GitHub serves release files from after its redirect. */
 export const ANDROID_ASSET_HOSTS = ['objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'github-releases.githubusercontent.com'];
-/** The APK file name on every release (the README links to it). */
-export const ANDROID_APK_NAME = 'SexyVal-Android.apk';
-export const ANDROID_MANIFEST_NAME = 'latest-android.json';
 /** Android 8.0 (android/variables.gradle minSdkVersion). */
 export const ANDROID_MIN_SDK = 26;
 const MAX_APK_BYTES = 200 * 1024 * 1024;

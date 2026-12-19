@@ -74,18 +74,6 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
   );
 }
 
-/** Small pill for counts and states. */
-export function Pill({ children, tone = 'default', className }: { children: ReactNode; tone?: 'default' | 'win' | 'loss' | 'warn' | 'white'; className?: string }) {
-  const tones = {
-    default: 'bg-white/[0.08] text-ink/90',
-    win: 'bg-win/[0.14] text-win',
-    loss: 'bg-loss/[0.14] text-loss',
-    warn: 'bg-warn/[0.14] text-warn',
-    white: 'bg-white text-black',
-  } as const;
-  return <span className={cx('inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold', tones[tone], className)}>{children}</span>;
-}
-
 /** A VP amount: tabular Archivo number with a quiet unit. */
 export function Vp({ n, className, unit = 'VP', size = 'md' }: { n: number; className?: string; unit?: string; size?: 'sm' | 'md' | 'lg' }) {
   const s = size === 'lg' ? 'text-[22px]' : size === 'sm' ? 'text-[13px]' : 'text-[15px]';

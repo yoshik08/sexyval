@@ -1,4 +1,4 @@
-// Valorant wiki "Store" tables -> skin uuid -> VP. Pure: the service (main/services/priceScrape.ts) and
+// Valorant wiki "Store" tables -> skin uuid -> VP. Pure: the service (core/services/priceScrape.ts) and
 // scripts/scrape-prices.mjs fetch the pages and call these.
 
 export const WIKI_API = 'https://valorant.fandom.com/api.php';

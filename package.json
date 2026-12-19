@@ -22,7 +22,7 @@
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.mobile.json --noEmit",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "dist": "npm run icon && npm run build:helper && npm run build && electron-builder --win",
+    "dist": "npm run icon && npm run build && electron-builder --win",
     "mobile:fixture": "npm run build:main && node scripts/make-mobile-fixture.mjs",
     "mobile:dev": "vite --config vite.mobile.config.ts",
     "mobile:build": "vite build --config vite.mobile.config.ts",

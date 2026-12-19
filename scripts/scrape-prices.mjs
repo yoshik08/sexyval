@@ -1,7 +1,7 @@
 // Builds shared/data/skin-prices.json (the price list bundled with the app): store prices (VP) for every
 // weapon skin the Valorant wiki lists, keyed by valorant-api.com skin uuid. Run by hand:
 //   npm run build:main && node scripts/scrape-prices.mjs
-// The running app does the same once per game version (main/services/priceScrape.ts) and saves its copy
+// The running app does the same once per game version (core/services/priceScrape.ts) and saves its copy
 // to the user data folder; this file stays the fallback. Parsing lives in shared/wikiPrices.ts.
 import fs from 'node:fs';
 import path from 'node:path';

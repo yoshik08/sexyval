@@ -42,9 +42,6 @@ export const httpRequest = (url: string, opts?: HttpOptions): Promise<HttpResult
 export const httpBinary = (url: string, opts?: { timeoutMs?: number }): Promise<BinaryResult> => platform().http.binary(url, opts);
 export const config = (name: string): string | undefined => platform().config(name);
 
-/** True when a files call failed because the file isn't there. */
-export const isMissing = (e: unknown): boolean => (e as { code?: unknown })?.code === 'ENOENT';
-
 // ---- Web-standard replacements for Buffer and node:crypto (both shells have these globals) ----
 
 export function utf8(s: string): Uint8Array {
@@ -65,20 +62,17 @@ export function fromBase64(s: string): Uint8Array {
   return out;
 }
 export const toBase64Url = (b: Uint8Array): string => toBase64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-export const textToBase64Url = (s: string): string => toBase64Url(utf8(s));
 
 export function randomHex(bytes: number): string {
   return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 export const randomUUID = (): string => globalThis.crypto.randomUUID();
 
-async function digestHex(alg: 'SHA-1' | 'SHA-256', data: Uint8Array | string): Promise<string> {
+export async function sha256Hex(data: Uint8Array | string): Promise<string> {
   const bytes = typeof data === 'string' ? utf8(data) : data;
-  const d = await globalThis.crypto.subtle.digest(alg, bytes as Uint8Array<ArrayBuffer>);
+  const d = await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
 }
-export const sha256Hex = (d: Uint8Array | string) => digestHex('SHA-256', d);
-export const sha1Hex = (d: Uint8Array | string) => digestHex('SHA-1', d);
 
 /** gzip through the standard CompressionStream (Node 18+, every current WebView). */
 async function pipe(data: Uint8Array, stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<any> }, max = Infinity): Promise<Uint8Array> {

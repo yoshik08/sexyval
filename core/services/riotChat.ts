@@ -38,9 +38,6 @@ const inner = (xml: string, tag: string): string | undefined => {
 export function unescapeXml(s: string): string {
   return s.replace(/&(lt|gt|quot|apos|amp);/g, (_, e) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e as 'lt']);
 }
-export function escapeXml(s: string): string {
-  return s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
-}
 const puuidOf = (jid?: string) => (jid ?? '').split('@')[0];
 const riotTime = (s?: string) => {
   if (!s) return undefined;

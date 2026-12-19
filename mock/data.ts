@@ -30,19 +30,6 @@ export const MAPS = [
   '/Game/Maps/Pitt/Pitt',
 ];
 
-export const SKIN_LEVELS = [
-  'a00e2e2b-431a-1f84-e6d0-a58f4fe1e56b',
-  'a3dba920-44ee-d7c5-5227-99a80aee3bd9',
-  '636c1f83-44f7-6bc4-0b24-88a1beb66c2d',
-  '40fd5a8c-4900-93fc-62c2-aba5c7d208d2',
-  'b6d046a8-44f6-4c5c-2429-f3b63b9a5ae8',
-  '64f5eaef-434b-69c5-5014-36a58ec1de20',
-  '8f254346-439f-0e98-2428-62b0c669d2ae',
-  'fe32e4bd-420f-b4cc-de37-febb78df9e16',
-  'a2045403-40f7-2926-f955-028b6867c79a',
-  '2ab2293c-4e55-933f-1612-a0a2131384d9',
-];
-
 export const BOMB_MODE = '/Game/GameModes/Bomb/BombGameMode.BombGameMode_C';
 export const DM_MODE = '/Game/GameModes/Deathmatch/DeathmatchGameMode.DeathmatchGameMode_C';
 

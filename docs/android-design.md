@@ -86,7 +86,7 @@ Expanded (≥ 840 dp: tablets)
 - **Navigation bar:** 64 dp + bottom inset, `.material-thick`, no top border (desktop separates floating chrome with blur and edge fades, not lines). Item = Phosphor icon 24 (regular, fill when active) over a 12/16 medium label; active `ink`, inactive `muted`. The active indicator is a 56×32 `bg-white/[0.1]` pill behind the icon that slides between items (transform, 360 ms ease-out: the desktop sidebar highlight). Press = `.press` (scale .97).
 - **Badges:** Live: 8 px `win` dot with `pulse-dot` during a match, `warn` in queue. Store: white dot when a watched skin is in today's store (any account). More: `warn` dot when an account needs a new sign-in.
 - **Per-tab stacks:** each tab keeps its own history, scroll position and sub-tab. Profiles and MMR opened from a Live row push onto Live's stack. Re-tapping the current tab pops to its root, then scrolls to top.
-- **App bar:** the desktop `PageHeader` (`t-title text-page`, left at the gutter) is the large title at the top of the content. When it scrolls under, a compact bar fades in: `.material-thick`, 56 dp + status inset, `t-head text-md` title, `.edge-fade-top` below it.
+- **App bar:** the desktop `PageHeader` (`t-title text-page`, left at the gutter) is the large title at the top of the content. When it scrolls under, a compact bar fades in: `.material-thick`, 56 dp + status inset, `t-head text-md` title.
   - Root tabs: search (MagnifyingGlass) and the account avatar (player card icon, 32 dp circle, health dot) on the right.
   - Pushed screens: CaretLeft back on the left (48 dp target), the screen's own actions on the right.
 - **Sub-tabs:** the desktop `Segmented` is visually unchanged. When its options outgrow the width it becomes a horizontally scrolling rail (`no-scrollbar` + `rail-fade`, the active option scrolled into view), sticky under the compact bar. Swiping the content left/right changes sub-tab on Store, Collection, Hub, Mastery detail and Profiles; the thumb tracks the swipe.
@@ -105,7 +105,7 @@ Expanded (≥ 840 dp: tablets)
 - **Two panes → one:** Live idle, Loadout grid + aside, Hub list + detail, Settings' two columns, Diagnostics list + raw view and the Skin sheet's two columns become one column plus a pushed screen or a sheet on compact, and two panes again on expanded.
 - **Sticky elements:** compact app bar, sub-tab rail, Collection's search + filter row, the Loadout apply bar, the Party primary action, team headers in Live.
 - **Insets:** content bottom padding = `--nav-h` + `--sab` + 16; app bar top padding = `--sat`; sheets pad `--sab`; a focused field scrolls above `--kb`.
-- The container queries already in the CSS (`.tile-meta`, `.ig-team`/`.ig-cols`, `.cq-hide-sm`) do most of the narrowing; prefer them to new breakpoints.
+- The container queries already in the CSS (`.tile-meta`, `.ig-team`/`.ig-cols`) do most of the narrowing; prefer them to new breakpoints.
 
 ## C5. Components: desktop → Android
 
