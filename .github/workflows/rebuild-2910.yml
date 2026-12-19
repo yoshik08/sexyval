@@ -1,0 +1,319 @@
+name: Rebuild 2.9.10
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/rebuild-2910.yml]
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.event.before == '0b39fa9e3d7b95be12867dd5705eb149a13e61ad' && github.run_attempt == 1
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b39fa9e3d7b95be12867dd5705eb149a13e61ad
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+
+      - run: npm run check
+
+      - run: npm run icon
+
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+      - name: Ensure Windows update metadata
+        shell: bash
+        run: |
+          cd release
+          file=SexyVal-Setup-2.9.10.exe
+          test -s "$file"
+          if [ ! -s latest.yml ]; then
+            hash=$(openssl dgst -sha512 -binary "$file" | base64 -w0)
+            printf "version: 2.9.10\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\nreleaseDate: '%s'\n" "$file" "$hash" "$(stat -c%s "$file")" "$file" "$hash" "$(date -u +%FT%TZ)" > latest.yml
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+  android:
+    if: github.event.before == '0b39fa9e3d7b95be12867dd5705eb149a13e61ad' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b39fa9e3d7b95be12867dd5705eb149a13e61ad
+      # Capacitor 9's CLI needs Node 24+ (docs/android-port.md B13).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Android version, and the one already released
+        id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v2.9.10
+          name=$(sed -n 's/^versionName=\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*$/\1/p' android/version.properties)
+          if [ -z "$name" ]; then
+            echo "::error::android/version.properties has no versionName like 1.2.3."
+            exit 1
+          fi
+          code=$(node -e "const [a, b, c] = process.argv[1].split('.').map(Number); console.log(a * 10000 + b * 100 + c)" "$name")
+          # The latest published release's Android build (there is none before Android 1.0.0).
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest-android.json" -o "$RUNNER_TEMP/prev.json" || echo '{}' > "$RUNNER_TEMP/prev.json"
+          prev=$(node -p "const j = require(process.argv[1]); Number.isInteger(j.versionCode) ? j.versionCode : 0" "$RUNNER_TEMP/prev.json")
+          echo "Android $name ($code) for $tag; the latest release has $prev"
+          if [ "$prev" -gt "$code" ]; then
+            echo "::error::android/version.properties ($name) is older than the Android app already released ($prev). Installed apps would never update."
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "name=$name"
+            echo "code=$code"
+            echo "build=true"
+          } >> "$GITHUB_OUTPUT"
+          test "$code" = 20304
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Where the signature comes from. The key never sits in the repo. Either repository secrets hold it and CI signs
+      # (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), or it is signed outside CI: the Android
+      # workflow puts every main commit's unsigned release APK on the android-unsigned branch, and the signed copy of
+      # this exact commit goes on android-signed (docs/TECHNICAL.md#android-release). Both must match the key pinned in
+      # android/release-signer.sha256.
+      - name: Release signing key
+        id: key
+        if: steps.v.outputs.build == 'true'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "mode=ci" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=external" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signing key in repository secrets: using the APK signed outside CI (android-signed branch)."
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.key.outputs.mode == 'ci'
+
+      - if: steps.key.outputs.mode == 'ci'
+        run: npm ci
+
+      - name: Web build and Capacitor sync
+        if: steps.key.outputs.mode == 'ci'
+        run: npm run android:sync
+
+      - name: Kotlin tests and the release APK
+        if: steps.key.outputs.mode == 'ci'
+        env:
+          SEXYVAL_KEYSTORE: ${{ runner.temp }}/release.jks
+          SEXYVAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SEXYVAL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # keytool's PKCS12 keystores use the store password for the key too.
+          SEXYVAL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # AGP 9 creates unit-test tasks for the debug variant only (as android.yml runs them).
+        run: node scripts/gradle.mjs --no-daemon testDebugUnitTest assembleRelease
+
+      - name: The APK signed outside CI
+        if: steps.key.outputs.mode == 'external'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git fetch -q --depth 1 origin android-signed; then
+            echo "::error::There's no signing key in repository secrets and no android-signed branch. Add the secrets, or sign this commit's APK from the android-unsigned branch and push it to android-signed (docs/TECHNICAL.md#android-release)."
+            exit 1
+          fi
+          # Only the build of the very commit being released.
+          src=$(git cat-file blob FETCH_HEAD:source-commit | tr -d '[:space:]')
+          if [ "$src" != "$GITHUB_SHA" ]; then
+            echo "::error::android-signed holds the APK of $src, not of $GITHUB_SHA (this release). Sign this commit's build from android-unsigned."
+            exit 1
+          fi
+          mkdir -p signed
+          git cat-file blob FETCH_HEAD:SexyVal-Android.apk > signed/app-release.apk
+
+      - name: Check the APK, then name it for the release
+        if: steps.v.outputs.build == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          NAME: ${{ steps.v.outputs.name }}
+          CODE: ${{ steps.v.outputs.code }}
+          APK: ${{ steps.key.outputs.mode == 'ci' && 'android/app/build/outputs/apk/release/app-release.apk' || 'signed/app-release.apk' }}
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/release.jks"
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          badging=$("$bt/aapt2" dump badging "$APK")
+          echo "$badging" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"
+          if ! echo "$badging" | grep -q "^package: name='xyz.yoshik.sexyval' versionCode='$CODE' versionName='$NAME'"; then
+            echo "::error::The APK isn't xyz.yoshik.sexyval $NAME ($CODE)."
+            exit 1
+          fi
+          if echo "$badging" | grep -q "application-debuggable"; then
+            echo "::error::The APK is a debuggable build."
+            exit 1
+          fi
+          # Android 11+ refuses an APK whose uncompressed files (resources.arsc) aren't 4-byte aligned.
+          "$bt/zipalign" -c 4 "$APK"
+          certs=$("$bt/apksigner" verify --min-sdk-version 26 --print-certs "$APK")
+          echo "$certs" | grep -E "certificate (DN|SHA-256)"
+          if echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "::error::The APK is signed with a debug key."
+            exit 1
+          fi
+          # "Signer #1 certificate SHA-256 digest: …" or, in newer apksigners, "V2 Signer: certificate SHA-256 digest: …".
+          signer=$(echo "$certs" | sed -n -E 's/^(Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' | head -1)
+          if [ ${#signer} -ne 64 ]; then
+            echo "::error::Couldn't read the APK's signing certificate."
+            exit 1
+          fi
+          # Android refuses an update signed with another key: a different key would strand every installed copy.
+          pinned=$(tr -d '[:space:]' < android/release-signer.sha256)
+          if [ "$signer" != "$pinned" ]; then
+            echo "::error::The APK is signed with $signer, not SexyVal's release key ($pinned, android/release-signer.sha256)."
+            exit 1
+          fi
+          prev_signer=$(node -p "require(process.argv[1]).signerSha256 || ''" "$RUNNER_TEMP/prev.json")
+          if [ -n "$prev_signer" ] && [ "$prev_signer" != "$signer" ]; then
+            echo "::error::This APK is signed with a different key than the released app ($prev_signer). Installed copies couldn't update."
+            exit 1
+          fi
+          mkdir -p out
+          cp "$APK" out/SexyVal-Android.apk
+          node scripts/android-release-manifest.mjs out/SexyVal-Android.apk "$TAG" out/latest-android.json "$signer"
+
+      # The exact file being published, on an Android 14 emulator: installs, renders the sign-in screen, opens Riot's
+      # page natively, Back, no crash (scripts/android-smoke.mjs).
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator system image
+        run: |
+          image="$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+          for i in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-34;google_apis;x86_64" > /dev/null || true
+            [ -f "$image/system.img" ] && break
+            echo "System image missing after try $i; retrying"
+            rm -rf "$image"
+            sleep 15
+          done
+          ls -l "$image"
+
+      - name: Smoke test the APK being released
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node scripts/android-smoke.mjs out/SexyVal-Android.apk xyz.yoshik.sexyval smoke
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: out/
+          if-no-files-found: error
+
+      # For reading stack traces from the minified release build (CI-signed builds; an APK signed outside CI keeps its
+      # mapping on the Android workflow's run for that commit).
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.mode == 'ci'
+        with:
+          name: android-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 90
+  publish:
+    needs: [release, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b39fa9e3d7b95be12867dd5705eb149a13e61ad
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: bundle
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: bundle
+      - name: Verify and replace the six release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd bundle
+          tag=v2.9.10
+          repo="repos/$GITHUB_REPOSITORY"
+          release="$repo/releases/488712019"
+          old=c3dcca5234ff7e50c85aa48960042333e32d94ad
+          new=0b39fa9e3d7b95be12867dd5705eb149a13e61ad
+          test "$(git rev-parse HEAD)" = "$new"
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$old"
+          test "$(gh api "$repo/releases/latest" --jq .id)" = 488712019
+          gh api "$release" > ../original.json
+          jq -e '.immutable == false and ([.assets[].id]|sort) == [904091482,904091483,904091487,904091699,904096788,904096795]' ../original.json
+          apk=SexyVal-Android.apk
+          setup=SexyVal-Setup-2.9.10.exe
+          assets=("$apk" "$setup" "$setup.blockmap" SexyVal-Portable-2.9.10.exe latest.yml latest-android.json)
+          for name in "${assets[@]}"; do test -s "$name"; done
+          test "$(jq -r .sha256 latest-android.json)" = "$(sha256sum "$apk" | cut -d' ' -f1)"
+          grep -Fq "$(openssl dgst -sha512 -binary "$setup" | base64 -w0)" latest.yml
+          grep -Fq "$setup" latest.yml
+          declare -A original staged
+          rename_asset() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$2" --silent; }
+          rollback() {
+            set +e
+            for name in "${assets[@]}"; do
+              if [[ -n "${staged[$name]:-}" ]]; then gh api -X DELETE "$repo/releases/assets/${staged[$name]}" --silent; fi
+              if [[ -n "${original[$name]:-}" ]]; then rename_asset "${original[$name]}" "$name"; fi
+            done
+          }
+          trap rollback ERR
+          for name in "${assets[@]}"; do
+            cp "$name" "$name.pending"
+            gh release upload "$tag" "$name.pending"
+            gh api "$release" > ../snapshot.json
+            staged[$name]=$(jq -er --arg n "$name.pending" '.assets[] | select(.name==$n) | .id' ../snapshot.json)
+            digest=$(sha256sum "$name" | cut -d' ' -f1)
+            jq -e --arg n "$name.pending" --arg d "sha256:$digest" '.assets[] | select(.name==$n) | .digest==$d' ../snapshot.json
+          done
+          for name in "${assets[@]}"; do
+            original[$name]=$(jq -er --arg n "$name" '.assets[] | select(.name==$n) | .id' ../original.json)
+            rename_asset "${original[$name]}" "$name.previous"
+            rename_asset "${staged[$name]}" "$name"
+          done
+          git push --force-with-lease="refs/tags/$tag:$old" origin "$new:refs/tags/$tag"
+          trap - ERR
+          for name in "${assets[@]}"; do gh api -X DELETE "$repo/releases/assets/${original[$name]}" --silent; done
+          gh api "$release" --jq '.assets[] | [.name,.digest]'
