@@ -1,3 +1,4 @@
+import { playerShop, subscribeShop } from '../../../shared/shopSubscription';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSkin } from '../../../shared/features';
 import { catalogSkinArt } from '../../../shared/skinArt';
@@ -57,7 +58,8 @@ function useFreshRotation(puuid: string | undefined, endsAt: number | undefined)
  * 3×2 for the same reason. Share draws the same thing as a picture for the share sheet.
  */
 export function StoreScreen({ initialTab, connected, account, myPuuid }: { myPuuid?: string | null; initialTab: StoreTab; connected: boolean; account?: string }) {
-  const [shop, setShop] = useState<ShopView | null>(null);
+  const [snapshot, setShop] = useState<ShopView | null>(null);
+  const shop = playerShop(snapshot, myPuuid);
   const [tab, setTab] = useState<StoreTab>(initialTab);
   const [sharing, setSharing] = useState(false);
   const now = useNow(1000);
@@ -67,10 +69,7 @@ export function StoreScreen({ initialTab, connected, account, myPuuid }: { myPuu
   const weaponName = useMemo(() => new Map(catalog.weapons.map((w) => [w.id, w.name])), [catalog.weapons]);
 
   useEffect(() => setTab(initialTab), [initialTab]);
-  useEffect(() => {
-    void api.getShop().then(setShop);
-    return api.onShop(setShop);
-  }, []);
+  useEffect(() => subscribeShop(api, setShop), []);
 
   // An ended Night Market isn't offered until the refresh says what's on now (AND-005, as on Home).
   const night = shop?.night?.items.length && stillOn(shop.night.endsAt, now) ? shop.night : undefined;

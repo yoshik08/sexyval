@@ -41,6 +41,15 @@ gesture nav), **Nord 4 + mock** (the debug app on the phone against `npm run moc
 - **Left on the phone:** the debug app (2.3.3-debug with these fixes) still signed in to the owner's account, its
   settings as found (`mmrView` auto); font scale 1.0; the production app 2.3.2 untouched.
 
+## Follow-up on 2026-12-19
+
+The 2026-12-18 device measurements above are the baseline. Changes since then are on PR 1.
+
+- AND-003 · Phone titles now follow Friends and Explore in the page header, collapsed bar and navigation rail.
+- AND-012 · The calendar and offer cards can skip timer renders within the same shop day. Offscreen bundle cards use the same rendering policy as search results. The 120 Hz hardware check remains open.
+- AND-017 · History follows the active player until a different archive is explicitly selected. Changing player resets the previous month, day and query.
+- AND-018 · The Home and Store screens ignore the initial snapshot after a newer event or cleanup. Account checks hide a mismatched wallet and offers during a switch. Local Node checks passed for event order, cleanup, read failure and owner changes. Regression tests are in `tests/shopSubscription.test.ts`.
+
 ## Needs the owner
 
 - A second real Riot account on the Nord 4 (multi-account ran against the mock only).

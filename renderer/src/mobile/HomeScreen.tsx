@@ -1,3 +1,4 @@
+import { playerShop, subscribeShop } from '../../../shared/shopSubscription';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sinceLast, type Glance } from '../../../shared/sinceLast';
 import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../../shared/features';
@@ -39,12 +40,10 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const chip = useMmrChip(puuid, connected);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
-  const [shop, setShop] = useState<ShopView | null>(null);
+  const [snapshot, setShop] = useState<ShopView | null>(null);
+  const shop = playerShop(snapshot, puuid);
   const now = useNow(1000);
-  useEffect(() => {
-    void api.getShop().then(setShop);
-    return api.onShop(setShop);
-  }, []);
+  useEffect(() => subscribeShop(api, setShop), []);
   const busy = profile.loading || progress.loading;
 
   // "Since you last looked": a glance is saved when the app goes to the background; Home compares the next time.

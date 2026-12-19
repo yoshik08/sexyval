@@ -144,3 +144,4 @@ with tests:
 - AND-017 · Store History used the first archive entry by default, even when another player was active. Open History on the active player and reset the calendar and search on player changes. Keep other archives available through explicit selection.
 - AND-003 · Check the main heading and collapsed bar when switching between Friends and Explore. The widget emulator test also visits History, Explore and Friends before resuming its watchlist checks.
 - AND-012 · Repeat the 120 Hz History scroll measurements on the Nord 4 before closing this issue. The emulator cannot establish a hardware performance improvement.
+- AND-018 · A slow initial store read could replace a newer account event. Subscribe before fetching and discard obsolete reads. Home and Store filter views by player while the connection and shop events catch up.
