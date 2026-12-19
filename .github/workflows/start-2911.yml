@@ -1,0 +1,28 @@
+name: Start release 2.9.11
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/start-2911.yml]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.event.before == '7736ddcaf5a0b02e31df7498ceb4856a49ffe5c2' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Start the normal release once the temporary file has been removed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for i in {1..60}; do
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.tree.sha)
+            if [ "$tree" = "bc758e2db6f61c2ba6e47373a7e0a4c8f04f4186" ]; then
+              gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish=true -f android=true
+              exit 0
+            fi
+            sleep 4
+          done
+          exit 1
