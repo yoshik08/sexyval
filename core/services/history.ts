@@ -224,25 +224,60 @@ export class NameService {
   private pending = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failed = new Map<string, number>();
+  private self?: { id: string; generation: number; name: string; tag: string };
+  private selfRead?: { generation: number; id: string; promise: Promise<void>; at: number };
 
   constructor(
     private readonly api: RiotApi,
     private readonly onChange: () => void,
+    private readonly identity?: {
+      saved(id: string): { name?: string; tag?: string } | undefined;
+      userinfo?: () => Promise<any>;
+    },
   ) {}
 
   get(puuid: string): { name: string; tag: string } | undefined {
-    return this.names.get(puuid);
+    const publicId = this.names.get(puuid);
+    if (publicId || !this.identity || !puuid || puuid !== this.api.session.puuid) return publicId;
+    const self = this.self;
+    if (self?.id === puuid && this.api.session.isCurrent(self.generation)) return { name: self.name, tag: self.tag };
+    const saved = this.identity.saved(puuid);
+    if (saved?.name?.trim()) return { name: saved.name, tag: saved.tag ?? '' };
+    return undefined;
+  }
+
+  // A Riot Client session need not have a saved sign-in. Share a bounded self lookup
+  // between the header, scoreboard and live rows without persisting userinfo.
+  private readSelf(id: string): Promise<void> | undefined {
+    const read = this.identity?.userinfo;
+    if (!read || !id || id !== this.api.session.puuid || this.get(id)) return;
+    const generation = this.api.session.generation;
+    const prev = this.selfRead;
+    if (prev?.id === id && prev.generation === generation && Date.now() - prev.at < 30_000) return prev.promise;
+    const promise = read().then((info) => {
+      if (!this.api.session.isCurrent(generation) || id !== this.api.session.puuid || info?.sub !== id) return;
+      const name = info.acct?.game_name;
+      if (typeof name !== 'string' || !name.trim()) return;
+      this.self = { id, generation, name, tag: String(info.acct.tag_line ?? '') };
+      this.onChange();
+    }).catch(() => undefined);
+    this.selfRead = { id, generation, at: Date.now(), promise };
+    return promise;
   }
 
   unavailable(puuid: string): boolean {
-    return this.failed.has(puuid) && !this.names.has(puuid);
+    return this.failed.has(puuid) && !this.get(puuid);
   }
 
   /** Requests names and waits (bounded) until they arrive. */
   async waitFor(puuids: string[], timeoutMs = 2500): Promise<void> {
     this.request(puuids);
+    const self = this.selfRead;
     const end = Date.now() + timeoutMs;
-    while (Date.now() < end && puuids.some((p) => this.queue.has(p) || this.pending.has(p))) {
+    if (self && puuids.includes(self.id) && !this.get(self.id)) {
+      await Promise.race([self.promise, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+    }
+    while (Date.now() < end && puuids.some((p) => !this.get(p) && (this.queue.has(p) || this.pending.has(p)))) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -253,6 +288,7 @@ export class NameService {
 
   request(puuids: string[]): void {
     for (const p of puuids) {
+      if (this.identity && p === this.api.session.puuid) void this.readSelf(p);
       if (!p || this.names.has(p) || this.pending.has(p)) continue;
       if (this.failed.has(p) && Date.now() - this.failed.get(p)! < 30_000) continue;
       this.queue.add(p);

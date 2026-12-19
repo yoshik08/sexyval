@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { PLACEHOLDER_ART } from './shared/skinArt';
+import { PLACEHOLDER_ART } from '../shared/skinArt';
 
 // Same host allow-lists as main/protocol.ts and the Android shell's SvMedia.kt.
 const imgHostOk = (h: string) => h === 'valorant-api.com' || h.endsWith('.valorant-api.com') || h === 'blitz-cdn.blitz.gg';
@@ -23,7 +23,7 @@ function remoteOf(id: string, ok: (host: string) => boolean): URL | null {
 
 /**
  * Dev and preview only: serves /_sv/img and /_sv/video like the Android shell does, so the phone UI also runs in
- * a desktop browser (vite --config vite.mobile.config.ts). Not part of the app: the APK has the native version.
+ * a desktop browser (vite --config config/vite.mobile.config.ts). Not part of the app: the APK has the native version.
  */
 function svMediaDev(): Plugin {
   const handle: Connect.NextHandleFunction = async (req, res, next) => {
@@ -94,7 +94,7 @@ const mockProxy: Record<string, ProxyOptions> = {
 
 /** The APK's own versionName (android/version.properties), so the app reports the version Android shows. */
 function apkVersion(): string {
-  const props = readFileSync(resolve(__dirname, 'android/version.properties'), 'utf8');
+  const props = readFileSync(resolve(__dirname, '../android/version.properties'), 'utf8');
   return /^versionName=(\d+\.\d+\.\d+)\s*$/m.exec(props)?.[1] ?? '0.0.0';
 }
 
@@ -106,23 +106,23 @@ function workerCapacitor(): Plugin {
   return {
     name: 'sv-worker-capacitor',
     enforce: 'pre',
-    resolveId: (id) => (id === '@capacitor/core' ? resolve(__dirname, 'mobile/worker/capacitor.ts') : null),
+    resolveId: (id) => (id === '@capacitor/core' ? resolve(__dirname, '../mobile/worker/capacitor.ts') : null),
   };
 }
 
 export default defineConfig({
   worker: { format: 'es', plugins: () => [workerCapacitor()] },
-  root: resolve(__dirname, 'mobile'),
+  root: resolve(__dirname, '../mobile'),
   define: { __APP_VERSION__: JSON.stringify(apkVersion()) },
   base: './',
   plugins: [react(), svMediaDev()],
-  // The folder to find postcss.config.cjs in (the repo root, not mobile/): same Tailwind config as desktop.
+  // The folder to find postcss.config.cjs in: same Tailwind config as desktop.
   css: { postcss: __dirname },
-  server: { fs: { allow: [__dirname] }, proxy: mockProxy },
+  server: { fs: { allow: [resolve(__dirname, '..')] }, proxy: mockProxy },
   // The production build in a desktop browser (the page's CSP blocks dev-mode style tags), same mock proxy.
   preview: { proxy: mockProxy },
   build: {
-    outDir: resolve(__dirname, 'dist-mobile'),
+    outDir: resolve(__dirname, '../dist-mobile'),
     emptyOutDir: true,
     // Android System WebView updates through the Play Store; 111 has View Transitions (the tile -> sheet morph).
     // The baseline gets settled in P2 from the devices in use (B7).

@@ -354,6 +354,7 @@ async function startServices(): Promise<void> {
       ? { shopHistory: async () => (await import('../mock/shopSeed')).mockShopHistory(), riotHistory: () => import('../mock/spending').then((m) => m.MOCK_RIOT_HISTORY) }
       : undefined,
     accounts,
+    userinfoUrl: authUrls.userinfo,
     session: { lockfilePath: lockfilePath ?? defaultLockfilePath(), shooterLogPath: shooterLogPath ?? defaultShooterLogPath(), overrideGlz, overridePd, overrideShared },
     offersBase: MOCK && mockHandle ? `${mockHandle.base}/henrik` : undefined,
     route: netRouter,

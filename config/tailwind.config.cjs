@@ -7,7 +7,7 @@
  * picks up the new look; `rounded-sm` etc. are re-mapped to the softer scale.
  */
 module.exports = {
-  content: [__dirname + '/renderer/index.html', __dirname + '/renderer/src/**/*.{ts,tsx}'],
+  content: [__dirname + '/../renderer/index.html', __dirname + '/../renderer/src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {

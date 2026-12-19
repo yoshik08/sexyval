@@ -15,12 +15,10 @@ on:
       - 'tests/**'
       - 'scripts/android-*.mjs'
       - 'scripts/gradle.mjs'
+      - 'config/**'
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'
-      - 'vite.mobile.config.ts'
-      - 'tailwind.config.cjs'
-      - 'tsconfig*.json'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
@@ -29,6 +27,7 @@ on:
       - 'core/**'
       - 'shared/**'
       - 'renderer/**'
+      - 'config/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/android.yml'
@@ -70,7 +69,7 @@ jobs:
       # Two desktop tests only run on Windows (WARP's where.exe lookup, Stretch's read-only ini files); the Release
       # workflow runs the whole suite there.
       - name: Tests
-        run: npx vitest run --exclude tests/warp.test.ts --exclude tests/stretchService.test.ts
+        run: npm test -- --exclude tests/warp.test.ts --exclude tests/stretchService.test.ts
 
       - name: Web build and Capacitor sync
         run: npm run android:sync

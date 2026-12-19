@@ -101,6 +101,7 @@ export interface AppShell {
   mockData?: { shopHistory(): Promise<Parameters<StoreArchive['seedDays']>[0]>; riotHistory(): Promise<unknown> };
   accounts: AccountsProvider;
   /** Local Riot Client files and base URL overrides (mock server); empty on a phone. */
+  userinfoUrl?: string;
   session: Pick<SessionOptions, 'lockfilePath' | 'shooterLogPath' | 'overrideGlz' | 'overridePd' | 'overrideShared'>;
   offersBase?: string;
   route?: StoreRoute | null;
@@ -175,7 +176,14 @@ export async function createApp(shell: AppShell) {
   api.route = route;
   const assets = new AssetService((n) => files.join(dataDir('assets'), n), platform());
   const history = new HistoryService(api, assets, dataDir('matches'), () => emitLater());
-  const names = new NameService(api, () => emitLater());
+  const names = new NameService(api, () => emitLater(), {
+    saved: (id) => accounts.list().find((a) => a.puuid === id),
+    userinfo: shell.userinfoUrl ? async () => {
+      const headers = { Authorization: session.headers().Authorization };
+      const result = await httpRequest(shell.userinfoUrl!, { headers, timeoutMs: 2000 });
+      return result.status === 200 ? result.json : null;
+    } : undefined,
+  });
   // Price loads below fire this before `offers` and `catalog` exist; wait until both are built.
   let pricesReady = false;
   const sendPrices = () => {

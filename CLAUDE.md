@@ -67,7 +67,7 @@ Mock scenarios (`MOCK_PHASE`, `MOCK_FAST`, `MOCK_SQUAD`, `MOCK_STRESS`, …) are
 ## Conventions
 
 - Pure logic goes in `shared/` with a vitest test; services wire it to I/O; UI in `renderer/src`. Keep that split.
-- Targeted changes. Don't rewrite working modules, restyle (AMOLED black tokens in `tailwind.config.cjs`) or rename what the task doesn't need.
+- Targeted changes. Don't rewrite working modules, restyle (AMOLED black tokens in `config/tailwind.config.cjs`) or rename what the task doesn't need.
 - Comments say *why*, in plain English. UI copy is plain, sentence case, says what happened and what to do next. Estimates are labelled as estimates (`≈`, "Estimated MMR").
 - Releases: bump `version` in `package.json` + `package-lock.json`, add a `CHANGELOG.md` entry and README "What's new", then Actions → Release → Run workflow (see `docs/TECHNICAL.md#run-from-source`).
 - Anything verified only against the mock goes under "Untested against the live game" in `docs/TECHNICAL.md`.

@@ -404,6 +404,7 @@ export interface ProfileView {
   rrHistory: { t: number; tier: number; rr: number; delta: number; matchId: string }[];
   matches: MatchRow[];
   matchesLoading: boolean;
+  historyCursor?: { nextIndex: number; done: boolean };
 }
 
 // ---------- Estimated MMR (Task 1) ----------

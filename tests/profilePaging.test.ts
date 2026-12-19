@@ -17,6 +17,8 @@ function service(opts: { failDetail?: string } = {}) {
   const calls: string[] = [];
   const api = {
     session: { generation: 1, isCurrent: () => true, puuid: ME },
+    mmr: async () => ({ json: {} }),
+    loadout: async () => ({ json: {} }),
     history: async (_p: string, end: number, start: number, queue?: string) => {
       calls.push(`history ${start}-${end}${queue ? ` ${queue}` : ''}`);
       const list = all.filter((h) => !queue || h.QueueID === queue);
@@ -43,6 +45,22 @@ function service(opts: { failDetail?: string } = {}) {
 }
 
 describe('ProfileService.more', () => {
+  it('requests competitive from the first page through the final partial page', async () => {
+    const { svc, calls } = service();
+    const view = await svc.profile(ME, { queue: 'competitive' });
+    expect(calls).toContain('history 0-15 competitive');
+    expect(view.historyCursor).toEqual({ nextIndex: 15, done: false });
+    const rows = [...view.matches];
+    let cursor = view.historyCursor!;
+    for (let i = 0; i < 10 && !cursor.done; i++) {
+      const page = await svc.more(ME, { startIndex: cursor.nextIndex, queue: 'competitive' });
+      rows.push(...page.matches);
+      cursor = page;
+    }
+    expect(cursor.done).toBe(true);
+    expect(rows.map((m) => m.matchId)).toEqual(all.filter((m) => m.QueueID === 'competitive').map((m) => m.MatchID));
+  });
+
   it('walks every match to the end of history, one page per call', async () => {
     const { svc, calls } = service();
     let start = 15;

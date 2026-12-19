@@ -12,7 +12,7 @@ Android 2.0 replaced the "exact copy of the desktop look" brief below with a pho
 
 ## C0. Brief
 
-- **Exact copy of the desktop look.** Every colour, font, radius, ring, shadow, material, motion curve and component comes from the desktop's sources of truth: `tailwind.config.cjs`, `renderer/src/styles.css`, `renderer/src/components/ui.tsx` + `kit.tsx`, `renderer/src/lib/motion.ts` + `icons.ts`. The Android build imports those same files: there is no second theme to drift. **Only structure changes for thumbs**: navigation, layout at phone widths, touch instead of hover and keyboard.
+- **Exact copy of the desktop look.** Every colour, font, radius, ring, shadow, material, motion curve and component comes from the desktop's sources of truth: `config/tailwind.config.cjs`, `renderer/src/styles.css`, `renderer/src/components/ui.tsx` + `kit.tsx`, `renderer/src/lib/motion.ts` + `icons.ts`. The Android build imports those same files: there is no second theme to drift. **Only structure changes for thumbs**: navigation, layout at phone widths, touch instead of hover and keyboard.
 - **Precedent already shipped at phone width** (same language, use as the reference): yoshik.xyz/val `docs/screenshots/phone-store.webp` (wordmark header, wallet row, Segmented tabs, two-column tiles), `phone-skin.webp` (skin bottom sheet: grabber, round close button, video stage, Levels list), `phone-night-market.webp`, `phone-sign-in.webp` (numbered step rows, pill fields, white primary button) and the Store widget `android-widget.webp`. The app extends that language to every screen.
 - **Mode: Operate** (task UI). Conflict rule: **SexyVal wins on look, Android wins on behaviour.**
   - Look: no Material You dynamic colour, no Roboto, no Material ripples, tonal surfaces or M3 switch. SexyVal's pills, Segmented, white primary button and green switch stay.
@@ -249,7 +249,7 @@ Notifications follow the UI copy rules. Small icon: the glyph. Channels:
 - `renderer/src/components/mobile/`: `AppBar`, `LargeTitle`, `NavBar`, `NavRail`, `Sheet`, `ScrollSegmented` (wraps `Segmented`), `TapTip`, `ListRow`, `SettingsGroup`, `Fab`, `PullToRefresh`, `SwipePager`, `LongPressPreview`, `AccountSheet`, `LiveBanner`.
 - `styles.css`: mobile layout tokens, `.tap`, inset utilities, all scoped to the mobile shell; no desktop selector changes.
 - Screens: compact variants live inside each screen file (e.g. `Live.tsx` → `AgentSelectCompact`), chosen with `useWindowClass()`; shared pieces are reused, not forked.
-- Guardrails: no new hex colours or font families outside `tailwind.config.cjs` / `styles.css` (lint check); desktop screenshot diff clean per PR; `sh .claude/skills/impeccable/scripts/impeccable detect --json <changed files>` on UI changes.
+- Guardrails: no new hex colours or font families outside `config/tailwind.config.cjs` / `styles.css` (lint check); desktop screenshot diff clean per PR; `sh .claude/skills/impeccable/scripts/impeccable detect --json <changed files>` on UI changes.
 - Order: P2a shell, sign-in, Store, skin sheet, Collection → P2b Loadout, Missions, Mastery, Profiles, MMR, Hub, Lineups, Replays, Insights, More, Settings → P3 Live, Party, Spending, Friends → P4 notifications, widget → P5 predictive Back, haptics, tablet layouts, accessibility pass.
 
 ## C11. Design QA
