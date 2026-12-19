@@ -390,7 +390,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
                   onChange={(e) => {
                     if (key === 'queue') void load(profile.puuid, e.target.value);
                     else setFilter({ ...filter, [key as string]: e.target.value || undefined });
-                  }
+                  }}
                   className="field min-w-[130px]"
                 >
                   <option value="">All</option>
