@@ -1,0 +1,114 @@
+name: Publish Windows 2.9.10 rebuild
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-windows-rebuild.yml]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.event.before == '363d5ae8bc5adbcfee2c825b9746d7dd4dd2159e' && github.run_attempt == 1
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 363d5ae8bc5adbcfee2c825b9746d7dd4dd2159e
+          persist-credentials: false
+      - name: Verify contributor mapping
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api graphql -f query='{repository(owner:"yoshik08",name:"sexyval"){object(oid:"363d5ae8bc5adbcfee2c825b9746d7dd4dd2159e"){... on Commit {authors(first:5){nodes{name user{login}}}}}}}' || echo "Author query unavailable"
+          gh api repos/yoshik08/sexyval/contributors --jq '.[].login' || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run check
+      - run: npm run icon
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 363d5ae8bc5adbcfee2c825b9746d7dd4dd2159e
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: bundle
+      - name: Verify bundle and replace Windows assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd bundle
+          tag=v2.9.10
+          repo="repos/$GITHUB_REPOSITORY"
+          release="$repo/releases/488712019"
+          old=0b39fa9e3d7b95be12867dd5705eb149a13e61ad
+          new=363d5ae8bc5adbcfee2c825b9746d7dd4dd2159e
+          test "$(git rev-parse HEAD)" = "$new"
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$old"
+          test "$(gh api "$repo/releases/latest" --jq .id)" = 488712019
+          gh api "$release" > ../original.json
+          jq -e '.immutable == false and ([.assets[].id]|sort) == [904418473,904418550,904418865,904418951,904419142,904419186]' ../original.json
+          setup=SexyVal-Setup-2.9.10.exe
+          assets=("$setup" "$setup.blockmap" SexyVal-Portable-2.9.10.exe latest.yml)
+          for name in "${assets[@]}"; do test -s "$name"; done
+          grep -Fq "$(openssl dgst -sha512 -binary "$setup" | base64 -w0)" latest.yml
+          grep -Fq "$setup" latest.yml
+          declare -A original staged
+          rename_asset() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$2" --silent; }
+          rollback() {
+            set +e
+            for name in "${assets[@]}"; do
+              if [[ -n "${staged[$name]:-}" ]]; then gh api -X DELETE "$repo/releases/assets/${staged[$name]}" --silent; fi
+              if [[ -n "${original[$name]:-}" ]]; then rename_asset "${original[$name]}" "$name"; fi
+            done
+          }
+          trap rollback ERR
+          for name in "${assets[@]}"; do
+            cp "$name" "$name.pending"
+            gh release upload "$tag" "$name.pending"
+            gh api "$release" > ../snapshot.json
+            staged[$name]=$(jq -er --arg n "$name.pending" '.assets[] | select(.name==$n) | .id' ../snapshot.json)
+            digest=$(sha256sum "$name" | cut -d' ' -f1)
+            jq -e --arg n "$name.pending" --arg d "sha256:$digest" '.assets[] | select(.name==$n) | .digest==$d' ../snapshot.json
+          done
+          for name in "${assets[@]}"; do
+            original[$name]=$(jq -er --arg n "$name" '.assets[] | select(.name==$n) | .id' ../original.json)
+            rename_asset "${original[$name]}" "$name.previous"
+            rename_asset "${staged[$name]}" "$name"
+          done
+          git push --force-with-lease="refs/tags/$tag:$old" origin "$new:refs/tags/$tag"
+          trap - ERR
+          for name in "${assets[@]}"; do gh api -X DELETE "$repo/releases/assets/${original[$name]}" --silent; done
+          gh release edit "$tag" --notes 'Windows 2.9.10 rebuild and Android 2.3.4
+
+          Windows shows full Riot IDs and clickable opponent profiles in agent select when Riot provides the roster. Competitive peak calculations and partial rosters are fixed.
+
+          Android keeps saved accounts available after session expiry.
+
+          Already on these versions? Install the updated files manually over your existing copy.
+
+          Contributors include Yoshik, Claude and OpenAI Codex.'
+          gh api "$release" --jq '.assets[] | [.name,.digest]'
+          gh api "$repo/contributors" --jq '.[].login' || true
