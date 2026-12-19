@@ -8,5 +8,5 @@
     "types": ["vite/client"],
     "noEmit": true
   },
-  "include": ["renderer/src/**/*.ts", "renderer/src/**/*.tsx", "shared/**/*.ts"]
+  "include": ["../renderer/src/**/*.ts", "../renderer/src/**/*.tsx", "../shared/**/*.ts"]
 }

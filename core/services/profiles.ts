@@ -1,6 +1,6 @@
 import type { MatchDetailView, MatchRow, ProfileView, ScoreboardRow } from '../../shared/features';
 import type { MmrState } from '../../shared/types';
-import { HISTORY_PAGE, historyPage, isCompetitive, isRoundBased, summarizeMatch, pickHistoryIds, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
+import { HISTORY_PAGE, historyPage, isCompetitive, isRoundBased, summarizeMatch, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
 import { peakTier, seasonRank } from '../../shared/stats';
 import type { RiotApi } from '../riot/api';
@@ -159,13 +159,18 @@ export class ProfileService {
       .map((u) => ({ t: Number(u.MatchStartTime) || 0, tier: Number(u.TierAfterUpdate) || 0, rr: Number(u.RankedRatingAfterUpdate) || 0, delta: Number(u.RankedRatingEarned) || 0, matchId: u.MatchID }))
       .sort((a, b) => a.t - b.t);
 
-    const ids = pickHistoryIds(hist?.json, opts.count ?? 15);
-    const details = await Promise.all(ids.map((id) => inTime(this.history.getDetails(id, { needRounds: true }).catch(() => null))));
+    const page = historyPage(hist?.json, 0, opts.count ?? 15);
+    const ids = page.ids;
+    let missedDetail = false;
+    const details = await Promise.all(ids.map((id) => inTime(this.history.getDetails(id, { needRounds: true }).catch(() => { missedDetail = true; return null; }))));
     for (const d of details) {
       if (!d) continue;
       const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
       if (r) view.matches.push(r);
     }
+    view.historyCursor = missedDetail || !Array.isArray(hist?.json?.History)
+      ? { nextIndex: 0, done: false }
+      : { nextIndex: page.nextIndex, done: page.done };
     view.matches.sort((a, b) => b.startTime - a.startTime);
 
     // Identity: own loadout, or the most recent scoreboard entry for others.
@@ -252,10 +257,12 @@ export class ProfileService {
   }
 
   async matchDetail(matchId: string): Promise<MatchDetailView> {
+    const generation = this.api.session.generation;
     const d = await this.history.getDetails(matchId, { needRounds: true });
     if (!d) throw new Error('Match details not available yet');
     // Riot's match details now send empty gameName/tagLine for everyone; the name service has them.
     await this.names.waitFor(d.players.filter((p) => (!p.gameName || !p.tagLine) && p.subject).map((p) => p.subject), 3000);
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the match again.');
     const rows: ScoreboardRow[] = d.players.map((p) => {
       const agent = this.assets.agent(p.characterId);
       const n = this.names.get(p.subject);

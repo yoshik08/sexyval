@@ -25,3 +25,35 @@ it('shares live lookups, backs off omitted names and recovers on the next batch'
     vi.useRealTimers();
   }
 });
+
+it('matches saved names to the active account and rejects a late userinfo response after switching', async () => {
+  let generation = 1;
+  const session = { puuid: 'first', get generation() { return generation; }, isCurrent: (g: number) => generation === g };
+  const api = { session, names: async () => ({ json: [] }) };
+  const names = new NameService(api as never, () => undefined, {
+    saved: (id) => id === 'second' ? { name: 'Other', tag: '002' } : undefined,
+    userinfo: async () => ({ sub: 'first', acct: { game_name: 'First', tag_line: '001' } }),
+  });
+  names.request(['first']);
+  session.puuid = 'second';
+  generation++;
+  await Promise.resolve();
+  expect(names.get('first')).toBeUndefined();
+  expect(names.get('second')).toEqual({ name: 'Other', tag: '002' });
+  session.puuid = 'first';
+  generation++;
+  expect(names.get('first')).toBeUndefined();
+  await names.waitFor(['first']);
+  expect(names.get('first')).toEqual({ name: 'First', tag: '001' });
+  expect(names.get('second')).toBeUndefined();
+});
+
+it('ignores userinfo for a different subject even in the same session', async () => {
+  const session = { puuid: 'self', generation: 1, isCurrent: () => true };
+  const names = new NameService({ session, names: async () => ({ json: [] }) } as never, () => undefined, {
+    saved: () => undefined,
+    userinfo: async () => ({ sub: 'other', acct: { game_name: 'Wrong', tag_line: '000' } }),
+  });
+  await names.waitFor(['self']);
+  expect(names.get('self')).toBeUndefined();
+});

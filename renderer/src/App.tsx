@@ -321,6 +321,13 @@ export function App() {
     setSub(tab);
     if (v !== navRef.current.view && scrollRef.current && pendingScroll.current == null) scrollRef.current.scrollTop = 0;
   }, []);
+  const navigate = useCallback((v: View, tab?: string) => {
+    if (v === 'profiles') {
+      setProfileQuery(undefined);
+      setProfileTab('history');
+    }
+    go(v, tab);
+  }, [go]);
   const openSearch = useCallback(() => setPalette(true), []);
   const toLoadout = useCallback(() => go('loadout'), [go]);
   const hubProfile = useCallback(
@@ -362,13 +369,13 @@ export function App() {
         if (v) {
           e.preventDefault();
           setPalette(false);
-          go(v);
+          navigate(v);
         }
       }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [go]);
+  }, [navigate]);
 
   const connected = state?.conn.status === 'connected';
   const valorant = !!state?.conn.valorant;
@@ -385,7 +392,7 @@ export function App() {
 
   return (
     <div className="flex h-full">
-      <Sidebar view={view} go={go} conn={state?.conn} onSearch={openSearch} />
+      <Sidebar view={view} go={navigate} conn={state?.conn} onSearch={openSearch} />
       <main className="relative min-w-0 flex-1 overflow-hidden">
         {/* window drag strip; stops short of the native window controls */}
         <div className="drag absolute inset-x-0 top-0 z-20 h-10 pr-[148px]" />
@@ -399,7 +406,7 @@ export function App() {
           {view === 'loadout' && <LoadoutScreen connected={connected} />}
           {view === 'progress' && <ProgressScreen connected={connected} />}
           {view === 'party' && <PartyScreen connected={connected} valorant={valorant} />}
-          {view === 'profiles' && <ProfilesScreen connected={connected} myPuuid={state?.conn.puuid} initialQuery={profileQuery} initialTab={profileTab} historyQueue={settings?.historyQueue ?? ''} />}
+          {view === 'profiles' && <ProfilesScreen key={state?.conn.puuid} connected={connected} myPuuid={state?.conn.puuid} initialQuery={profileQuery} initialTab={profileTab} historyQueue={settings?.historyQueue ?? ''} />}
           {view === 'mmr' && <MmrScreen connected={connected} myPuuid={state?.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />}
           {view === 'hub' && (
             <HubScreen
@@ -441,7 +448,7 @@ export function App() {
           </div>
         </div>
       )}
-      <CommandPalette open={palette} onClose={() => setPalette(false)} navs={PALETTE} go={(v, t) => go(v as View, t)} openPlayer={openPlayer} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} navs={PALETTE} go={(v, t) => navigate(v as View, t)} openPlayer={openPlayer} />
       <WhatsNew />
       <VaultTip />
       <Toasts />

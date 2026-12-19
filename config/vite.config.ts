@@ -3,11 +3,12 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
 export default defineConfig({
-  root: resolve(__dirname, 'renderer'),
+  root: resolve(__dirname, '../renderer'),
   base: './',
+  css: { postcss: __dirname },
   plugins: [react()],
   build: {
-    outDir: resolve(__dirname, 'dist-renderer'),
+    outDir: resolve(__dirname, '../dist-renderer'),
     emptyOutDir: true,
     target: 'chrome128',
     modulePreload: { polyfill: false },

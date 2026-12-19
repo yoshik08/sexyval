@@ -1,3 +1,4 @@
+import { mergeMatchPages, pageRetryDelay, type ProfilePage } from '../../../shared/last5';
 import { onPhone } from '../lib/platform';
 import { tierName } from '../../../shared/mmr';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -81,7 +82,7 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
                         <button className="press shrink-0 rounded-sm" title="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           {r.agentIcon ? <Img src={r.agentIcon} alt={r.agentName ?? ''} className="h-7 w-7 rounded-sm" /> : <span className="block h-7 w-7 rounded-sm bg-white/5" />}
                         </button>
-                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 whitespace-normal [overflow-wrap:anywhere]" fallback={<span className="italic text-faint">Name unavailable</span>} />
+                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 whitespace-normal [overflow-wrap:anywhere]" fallback={<span className="italic text-faint">{r.puuid === myPuuid ? 'You' : 'Name unavailable'}</span>} />
                         <EncounterChip puuid={r.puuid} skip={r.puuid === myPuuid} />
                         <button className="press ml-1 shrink-0 text-faint hover:text-ink" title="Open profile" aria-label="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           <ArrowRight size={12} weight="bold" />
@@ -217,38 +218,79 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
   const request = useRef(0);
   useLayoutEffect(() => () => { request.current++; }, [myPuuid, initialQuery, connected]);
 
-  const load = async (q: string) => {
+  const [cursor, setCursor] = useState<ProfileView['historyCursor']>();
+  const [paging, setPaging] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [nearEnd, setNearEnd] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  const load = async (q: string, queue = q === myPuuid ? 'competitive' : historyQueue) => {
     if (!q) return;
     const id = ++request.current;
+    setCursor(undefined);
+    setFailures(0);
+    setPaging(false);
+    setNearEnd(false);
+    setOpenMatch(null);
+    setFilter({ queue: queue || undefined });
+    setProfile(null);
     setLoading(true);
     setErr(null);
     void act<ProfileView>('profile:header', q).then((r) => {
       if (request.current === id && r.ok) setProfile(r.data);
     });
-    const r = await act<ProfileView>('profile:get', q, historyQueue);
+    const r = await act<ProfileView>('profile:get', q, queue);
     if (request.current !== id) return;
     request.current++;
     setLoading(false);
     if (r.ok) {
       setProfile(r.data);
-      setFilter({});
+      setCursor(r.data.historyCursor);
     } else setErr(r.error);
   };
   useEffect(() => {
-    // First load, or the Riot Client switched accounts while your own profile was showing.
-    if (connected && myPuuid && (!profile || (profile.isMe && profile.puuid !== myPuuid)) && !initialQuery) void load(myPuuid);
+    if (connected && (initialQuery || myPuuid)) void load(initialQuery || myPuuid!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, myPuuid]);
+  }, [connected, myPuuid, initialQuery]);
+
+  const player = profile?.puuid;
+  const canPage = connected && tab === 'history' && !loading && !!player && !!cursor && !cursor.done;
   useEffect(() => {
-    if (connected && initialQuery) void load(initialQuery);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuery, connected, myPuuid]);
+    const el = sentinel.current;
+    if (!canPage || !el) return;
+    const observer = new IntersectionObserver(([entry]) => setNearEnd(entry.isIntersecting), { rootMargin: '0px 0px 500px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canPage, player]);
+
+  useEffect(() => {
+    if (!canPage || !cursor || !player || !nearEnd || paging || failures >= 4) return;
+    const id = request.current;
+    const start = cursor.nextIndex;
+    const timer = window.setTimeout(() => {
+      if (id !== request.current) return;
+      setPaging(true);
+      void act<ProfilePage>('profile:more', player, start, filter.queue ?? '').then((r) => {
+        if (id !== request.current) return;
+        setPaging(false);
+        if (!r.ok || r.data.puuid !== player) {
+          setFailures((n) => n + 1);
+          return;
+        }
+        const page = r.data;
+        setProfile((p) => p?.puuid === player ? { ...p, matches: mergeMatchPages(p.matches, page.matches) } : p);
+        setCursor({ nextIndex: page.nextIndex, done: page.done || page.nextIndex <= start });
+        setFailures(0);
+      });
+    }, failures ? pageRetryDelay(failures) : 0);
+    return () => window.clearTimeout(timer);
+  }, [canPage, cursor, player, nearEnd, paging, failures, filter.queue]);
 
   const rows = useMemo(() => filterMatches(profile?.matches ?? [], filter), [profile, filter]);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
   const agents = useMemo(() => [...new Map((profile?.matches ?? []).filter((m) => m.agentId).map((m) => [m.agentId!, m.agentName ?? '?'])).entries()], [profile]);
   const maps = useMemo(() => [...new Map((profile?.matches ?? []).filter((m) => m.mapId).map((m) => [m.mapId!, m.mapName ?? '?'])).entries()], [profile]);
-  const queues = useMemo(() => [...new Set((profile?.matches ?? []).map((m) => m.queueId).filter(Boolean))], [profile]);
+  const queues = useMemo(() => [...new Set(['competitive', 'unrated', 'swiftplay', 'spikerush', 'deathmatch', 'hurm', 'ggteam', 'premier', filter.queue ?? '', ...(profile?.matches ?? []).map((m) => m.queueId)].filter(Boolean))], [profile, filter.queue]);
 
   if (!connected) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Profiles" title="Profiles & history" /><ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote></div>;
 
@@ -267,7 +309,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
           >
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name#TAG" className="field w-44 xl:w-56 m:w-0 m:min-w-0 m:flex-1" />
             <Btn type="submit" disabled={loading}>Look up</Btn>
-            {myPuuid && <Btn onClick={() => void load(myPuuid)}>Me</Btn>}
+            {myPuuid && <Btn type="button" onClick={() => { setQuery(''); setTab('history'); void load(myPuuid); }}>Me</Btn>}
           </form>
         }
       />
@@ -282,7 +324,7 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               <div>
                 <div className="label">{profile.title ?? 'No title'}</div>
                 <h2 className="mt-1 text-stat font-bold [overflow-wrap:anywhere]">
-                  <PlayerName name={profile.name} tag={profile.tag} fallback="Name unavailable" />
+                  <PlayerName name={profile.name} tag={profile.tag} fallback={profile.isMe ? 'You' : 'Name unavailable'} />
                 </h2>
                 <div className="mt-1 text-sm text-muted">Level {profile.level ?? '–'}{profile.leaderboardRank ? ` · Leaderboard #${profile.leaderboardRank}` : ''}</div>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -345,7 +387,10 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
                 <span className="label">{label as string}</span>
                 <select
                   value={(filter as any)[key as string] ?? ''}
-                  onChange={(e) => setFilter({ ...filter, [key as string]: e.target.value || undefined })}
+                  onChange={(e) => {
+                    if (key === 'queue') void load(profile.puuid, e.target.value);
+                    else setFilter({ ...filter, [key as string]: e.target.value || undefined });
+                  }
                   className="field min-w-[130px]"
                 >
                   <option value="">All</option>
@@ -367,7 +412,12 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
               {rows.map((m) => (
                 <MatchLine key={m.matchId} m={m} onOpen={setOpenMatch} />
               ))}
-              {!rows.length && <div className="px-5 py-6 text-sm text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : 'No matches for this filter.'}</div>}
+              {canPage && <div ref={sentinel} className="flex justify-center px-5 py-4 text-sm text-muted" role="status">
+                {failures >= 4 ? <Btn onClick={() => { setFailures(0); setNearEnd(true); }}>Retry older matches</Btn>
+                  : paging ? 'Loading older matches…' : failures ? 'Retrying older matches…' : 'Scroll for older matches'}
+              </div>}
+              {cursor?.done && rows.length > 0 && <div className="py-4 text-center text-xs text-muted">End of available history</div>}
+              {!rows.length && !canPage && <div className="px-5 py-6 text-sm text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : 'No matches for this filter.'}</div>}
             </Panel>
           ) : (
             <div className="grid grid-cols-2 gap-5 m:grid-cols-1">
