@@ -37,16 +37,14 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.10</a> and SexyVal for Android 2.3.4, see <a href="#whats-new-in-2910-sexyval-for-android-234">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.11</a> and SexyVal for Android 2.3.5, see <a href="#whats-new-in-2911-sexyval-for-android-235">what's new</a></td></tr>
 </table>
 
-## What's new in 2.9.10 (SexyVal for Android 2.3.4)
+## What's new in 2.9.11 (SexyVal for Android 2.3.5)
 
-- **Enemy ranks in agent select.** See available ranks above your team as soon as Riot shares opponents. When Riot withholds the roster, ranks wait until player IDs arrive.
-- **Competitive alerts on Android.** The match alert includes the map and whether you start on ATK or DEF. Live watch waits for both details and stays quiet for other queues.
-- **Account switching.** Home, Store, History and the Android widget follow the active player. Queued requests check the account again before sending.
-- **Store recovery.** Android retries after reconnecting, marks expired offers as out of date and avoids repeated error messages.
-- **Navigation and stats.** Back closes filters and detail views first. Friends and Explore have matching titles. Home and Career use the same MMR estimate.
+- **Competitive history on Windows** opens by default for your own profile. Scroll down to load older matches until Riot has no more to show. Changing queues starts a fresh history request.
+- **Your Riot ID** can come from the matching saved account or verified Riot account details when the name service misses you. Windows shows You if neither source has your name.
+- **Android** now uses matching saved account names as a fallback and includes the latest competitive peak and roster fixes.
 
 Older versions are in the [changelog](CHANGELOG.md).
 

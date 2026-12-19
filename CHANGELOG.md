@@ -4,6 +4,12 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.11 (SexyVal for Android 2.3.5)
+
+- **Competitive history on Windows** opens by default for your own profile. Scroll down to load older matches until Riot has no more to show. Changing queues starts a fresh history request.
+- **Your Riot ID** can come from the matching saved account or verified Riot account details when the name service misses you. Windows shows You if neither source has your name.
+- **Android** now uses matching saved account names as a fallback and includes the latest competitive peak and roster fixes.
+
 ## What's new in 2.9.10 (SexyVal for Android 2.3.4)
 
 - **Windows rebuild.** Open an opponent’s profile from agent select and see the full Riot ID and peak when available. Rank rows retain the lobby rank while loading. Profiles ignore zero-win tiers and other queues when calculating competitive peaks. Download the installer or portable build manually if you already use 2.9.10.
