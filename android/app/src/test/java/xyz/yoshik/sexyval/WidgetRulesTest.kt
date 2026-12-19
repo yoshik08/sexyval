@@ -11,6 +11,16 @@ class WidgetRulesTest {
     private val now = 1_800_000_000_000L
 
     @Test
+    fun keepsTheNewAccountsStoreWhenItsSettingsArriveAfterIt() {
+        // AND-013: switch A → B; the app sends B's store, then B's settings. B's store must survive.
+        assertEquals(false, WidgetRules.dropStoreOnConfigure("b-puuid", "b-puuid"))
+        assertEquals(false, WidgetRules.dropStoreOnConfigure("B-PUUID", "b-puuid"))
+        assertEquals(false, WidgetRules.dropStoreOnConfigure(null, "b-puuid"))
+        // A's store under B's settings is never shown.
+        assertEquals(true, WidgetRules.dropStoreOnConfigure("a-puuid", "b-puuid"))
+    }
+
+    @Test
     fun readsTheDailyOffersInRiotsOrderWithTheirPrices() {
         val sf = JSONObject(
             """{"SkinsPanelLayout":{

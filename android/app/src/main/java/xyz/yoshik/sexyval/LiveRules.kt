@@ -2,7 +2,7 @@ package xyz.yoshik.sexyval
 
 /**
  * Live watch's decisions (docs/android-design.md C8, port plan "Live watch"), free of Android types so JVM tests cover
- * them. The same phases and notices as the app (shared/liveNotify.ts): Match found once when the queue pops, one
+ * them. The same phases and notices as the app (shared/liveNotify.ts): one alert when a Competitive map and side arrive, one
  * ongoing notice through agent select and the match, cleared back in the menus.
  */
 object LiveRules {
@@ -27,8 +27,8 @@ object LiveRules {
 
     /** Red attacks first. Only said for the queues where that is checked (desktop shared/side.ts: competitive). */
     fun side(teamId: String?, queueId: String?): String? {
-        if (queueId != "competitive" && queueId != "unrated" && queueId != "premier") return null
-        return when (teamId?.lowercase()) {
+        if (!queueId?.trim().equals("competitive", ignoreCase = true)) return null
+        return when (teamId?.trim()?.lowercase()) {
             "red" -> "atk"
             "blue" -> "def"
             else -> null
@@ -46,29 +46,28 @@ object LiveRules {
         object Clear : Notice()
     }
 
-    data class Match(val id: String, val map: String?, val side: String?, val endsAt: Long?)
+    data class Match(val id: String, val map: String?, val side: String?, val endsAt: Long?, val queueId: String?)
 
     fun notices(prev: Phase, now: Phase, match: Match?, lastKey: String?): List<Notice> {
+        val clear = if (lastKey == null) emptyList() else listOf(Notice.Clear)
+        if (now != Phase.PREGAME && now != Phase.INGAME) return clear
+        if (match == null || match.id.isBlank() || !match.queueId?.trim().equals("competitive", ignoreCase = true)) return clear
+        val pre = now == Phase.PREGAME
+        val prefix = if (pre) "pregame:${match.id}:" else "ingame:${match.id}:"
+        val map = match.map?.trim()
+        val side = match.side
+        if (map.isNullOrBlank() || (side != "atk" && side != "def")) {
+            return if (lastKey?.startsWith(prefix) == true) emptyList() else clear
+        }
+        val key = "$prefix$map:$side"
+        if (lastKey == key) return emptyList()
         val out = mutableListOf<Notice>()
-        if (now == Phase.PREGAME && prev != Phase.PREGAME && prev != Phase.INGAME) {
-            out += Notice.MatchFound("Match found", match?.map?.let { "$it · agent select" } ?: "Agent select is starting")
+        val body = if (side == "atk") "ATK first" else "DEF first"
+        if (pre && lastKey?.startsWith(prefix) != true && !(prev == Phase.INGAME && lastKey?.startsWith("ingame:${match.id}:") == true)) {
+            out += Notice.MatchFound("Competitive", "$map · $body")
         }
-        when {
-            now == Phase.PREGAME && match != null -> {
-                val key = "pregame:${match.id}:${match.map ?: ""}:${match.side ?: ""}"
-                val body = when (match.side) {
-                    "atk" -> "Attack first"
-                    "def" -> "Defense first"
-                    else -> "Pick your agent"
-                }
-                if (key != lastKey) out += Notice.Ongoing(match.map?.let { "$it · agent select" } ?: "Agent select", body, match.endsAt, match.side, key)
-            }
-            now == Phase.INGAME && match != null -> {
-                val key = "ingame:${match.id}:${match.map ?: ""}"
-                if (key != lastKey) out += Notice.Ongoing(match.map?.let { "$it · in match" } ?: "In match", "Match in progress", null, null, key)
-            }
-            (now == Phase.IDLE || now == Phase.QUEUE || now == Phase.OFFLINE) && lastKey != null -> out += Notice.Clear
-        }
+        val title = if (pre) "$map · agent select" else "$map · in match"
+        out += Notice.Ongoing(title, "Competitive · $body", if (pre) match.endsAt else null, side, key)
         return out
     }
 
@@ -76,8 +75,8 @@ object LiveRules {
     fun status(p: Phase): String = when (p) {
         Phase.OFFLINE -> "Waiting for Valorant on your PC"
         Phase.IDLE -> "Valorant is open · in the menus"
-        Phase.QUEUE -> "In queue · you'll be told when it pops"
-        Phase.PREGAME -> "Agent select"
-        Phase.INGAME -> "In a match"
+        Phase.QUEUE -> "Watching for Competitive matches"
+        Phase.PREGAME -> "Watching for Competitive matches"
+        Phase.INGAME -> "Watching for Competitive matches"
     }
 }

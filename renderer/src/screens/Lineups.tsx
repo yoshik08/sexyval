@@ -6,6 +6,7 @@ import { saveSettings, useSettings } from '../lib/store';
 import { ArrowClockwise, ArrowSquareOut, MapPin, Play, Star, X } from '../lib/icons';
 import { Img, Panel, Segmented, Select, Skeleton } from '../components/ui';
 import { act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { useBackWhile } from '../lib/popover';
 import { VideoPlayer } from '../components/VideoPlayer';
 
 type Tab = 'library' | 'mine';
@@ -43,6 +44,7 @@ const DIFF_TONE: Record<string, string> = { easy: 'text-win', medium: 'text-warn
 
 function LineupSheet({ l, agentName, onClose }: { l: LibraryLineup; agentName: string; onClose: () => void }) {
   const settings = useSettings();
+  useBackWhile(true, onClose);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);

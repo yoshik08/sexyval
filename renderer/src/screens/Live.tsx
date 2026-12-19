@@ -1,3 +1,4 @@
+import { selectRank } from '../../../shared/pregameRoster';
 import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { AppState, CoreGameView, LiveDensity, MatchResult, PlayerRow, PlayerSummary, PregameView, QueueView } from '../../../shared/types';
@@ -283,6 +284,33 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
   );
 }
 
+function EnemyRanks({ v }: { v: PregameView }) {
+  if (!v.enemies?.length) return null;
+  return (
+    <section aria-label="Enemy ranks" className="mb-5">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="t-head text-md">Enemy ranks</h2>
+        <span className="text-xs text-muted">{v.enemies.length}/{v.enemySize} players visible</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {v.enemies.map((p) => {
+          const rank = selectRank(p);
+          const label = rank?.name ?? (p.mmr?.status === 'done' ? 'Unrated' : p.mmr?.status === 'error' ? 'Unavailable' : 'Loading…');
+          return (
+            <div key={p.puuid} className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/[0.06] px-3 py-2">
+              {rank?.icon && <Img src={rank.icon} alt="" className="h-7 w-7 shrink-0 object-contain" />}
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-ink">{label}</div>
+                <div className="max-w-[120px] truncate text-xs text-muted">{isHidden(p) ? 'Hidden' : p.name || p.agent?.name || 'Opponent'}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }) {
   const grid = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -322,6 +350,7 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
       </div>
 
       <div className="px-6 xl:px-10 pb-10 pt-7 m:px-4 m:pt-5">
+        <EnemyRanks v={v} />
         {onPhone ? (
           // Phone: the in-game rows (agent, name, ranks, SV Score, last five, tap for more), so the whole team fits
           // one screen with the side and the timer above it.
@@ -347,7 +376,7 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
         <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5">
           <div>
             <div className="t-head text-md">Enemy team</div>
-            <div className="mt-1 text-sm text-muted">Riot hasn’t sent the enemy roster in agent select. Their ranks load the moment the match does.</div>
+            <div className="mt-1 text-sm text-muted">Riot hasn’t shared opponent IDs yet. Ranks will appear when the roster arrives.</div>
           </div>
           <div className="flex items-center gap-6 m:w-full m:justify-between m:gap-3">
             <div className="flex gap-2 m:gap-1.5">

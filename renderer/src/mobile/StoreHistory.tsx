@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
 import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
 import { catalogSkinArt } from '../../../shared/skinArt';
@@ -45,17 +45,19 @@ function useSkinLookup() {
  * marks each captured day with its four tier colours; tapping a day shows that store as the same cards as today's.
  * Search finds a skin and lists every day it was offered. Past bundles sit under their own tab.
  */
-export function StoreHistory() {
+export function StoreHistory({ active, label }: { active?: string | null; label?: string }) {
   const [mode, setMode] = useState<'days' | 'bundles'>('days');
   const all = useResolvedDays();
   const bundles = useArchivedBundles();
   const accounts = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of all) if (!m.has(d.account) || d.label) m.set(d.account, d.label ?? m.get(d.account) ?? 'Account');
+    // Even before the first capture, keep this player's empty history selectable.
+    if (active) m.set(active, label || m.get(active) || 'Current account');
     return [...m.entries()];
-  }, [all]);
+  }, [all, active, label]);
   const [acct, setAcct] = useState<string | null>(null);
-  const account = acct && accounts.some(([a]) => a === acct) ? acct : (accounts[0]?.[0] ?? null);
+  const account = acct && accounts.some(([a]) => a === acct) ? acct : (active ?? null);
   const days = useMemo(() => all.filter((d) => d.account === account).sort((a, b) => b.date.localeCompare(a.date)), [all, account]);
 
   return (
@@ -71,6 +73,9 @@ export function StoreHistory() {
           ]}
         />
       </div>
+      {mode === 'days' && accounts.length > 0 && (accounts.length > 1 || !active) && (
+        <ChipRail className="mt-2" value={account ?? ''} onChange={setAcct} options={accounts} />
+      )}
       {mode === 'bundles' ? (
         <PastBundles bundles={bundles} />
       ) : !days.length ? (
@@ -80,21 +85,18 @@ export function StoreHistory() {
           </Empty>
         </div>
       ) : (
-        <>
-          {accounts.length > 1 && <ChipRail className="mt-2" value={account ?? ''} onChange={setAcct} options={accounts.map(([a, l]) => [a, l])} />}
-          <Days days={days} />
-        </>
+        <Days key={account} days={days} today={shopDateAt(Date.now())} />
       )}
     </div>
   );
 }
 
-function Days({ days }: { days: ShopDay[] }) {
+// StoreScreen ticks every second. Only the shop date matters to this grid.
+const Days = memo(function Days({ days, today }: { days: ShopDay[]; today: string }) {
   const look = useSkinLookup();
   const wish = useWishlist();
   const watch = useMemo(() => new Set(wish), [wish]);
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
-  const today = shopDateAt(Date.now());
   const [picked, setPicked] = useState<string>(days[0].date);
   const day = byDate.get(picked) ?? days[0];
   const [month, setMonth] = useState(day.date.slice(0, 7));
@@ -283,7 +285,7 @@ function Days({ days }: { days: ShopDay[] }) {
       )}
     </>
   );
-}
+});
 
 function Stat({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
@@ -309,7 +311,7 @@ function PastBundles({ bundles }: { bundles: ArchivedBundle[] }) {
         const inStore = !!b.endsAt && b.endsAt > now;
         const skins = b.items.filter((i) => i.kind === 'skin');
         return (
-          <Card key={b.id}>
+          <Card key={b.id} className={skins.length ? 'cv-row [contain-intrinsic-size:auto_192px]' : 'cv-row [contain-intrinsic-size:auto_88px]'}>
             <div className="flex gap-3 p-3">
               <Img src={img(b.icon)} alt="" className="h-16 w-28 shrink-0 rounded-[14px] bg-white/[0.04] object-cover" />
               <div className="min-w-0 flex-1 py-0.5">

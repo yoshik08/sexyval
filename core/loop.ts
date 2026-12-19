@@ -1,3 +1,4 @@
+import { pregameOpponents } from '../shared/pregameRoster';
 import type { AgentInfo, AppState, CoreGameView, Last5State, MmrState, Phase, PlayerRow, PregameView, QueueView } from '../shared/types';
 import { modeName, queueName, queueTag } from '../shared/queues';
 import { nextDelay, phaseFrom, phaseLabel, WAIT_MS } from '../shared/phase';
@@ -398,19 +399,13 @@ export class GameLoop {
 
   private afterPregame(me: string, json: any): void {
     const ally = this.allyTeam(json, me);
-    const players: any[] = [...(Array.isArray(ally?.Players) ? ally.Players : []), ...this.pregameEnemies(json)];
+    const players: any[] = [...(Array.isArray(ally?.Players) ? ally.Players : []), ...pregameOpponents(json, ally, me).players];
     this.lookup(me, players.map(rosterId));
   }
 
   private afterCore(me: string, json: any): void {
     const players: any[] = Array.isArray(json?.Players) ? json.Players : [];
     this.lookup(me, players.map(rosterId));
-  }
-
-  /** The enemy roster in agent select, when Riot includes it (most queues send none or an empty list). */
-  private pregameEnemies(json: any): any[] {
-    const list: any[] = Array.isArray(json?.EnemyTeam?.Players) ? json.EnemyTeam.Players : [];
-    return list.filter((p) => typeof p?.Subject === 'string' && p.Subject);
   }
 
   // --- view building (pure-ish, from raw JSON; safe with nulls) ---
@@ -460,8 +455,9 @@ export class GameLoop {
   isHidden(puuid: string): boolean {
     const me = this.d.session.puuid;
     if (!puuid || puuid === me) return false;
-    const pre = this.rawPregame?.json ? this.allyTeam(this.rawPregame.json, me ?? '')?.Players : undefined;
-    const enemies = this.rawPregame?.json ? this.pregameEnemies(this.rawPregame.json) : [];
+    const ally = this.allyTeam(this.rawPregame?.json, me ?? '');
+    const pre = ally?.Players;
+    const enemies = pregameOpponents(this.rawPregame?.json, ally, me ?? '').players;
     const lists: any[][] = [Array.isArray(pre) ? pre : [], enemies, Array.isArray(this.rawCore?.Players) ? this.rawCore.Players : []];
     return lists.some((l) => l.some((p) => p?.Subject === puuid && p?.PlayerIdentity?.Incognito === true));
   }
@@ -482,9 +478,7 @@ export class GameLoop {
     const teamId = str(ally?.TeamID);
     const players: any[] = Array.isArray(ally?.Players) ? ally.Players : [];
     const ns = finite(json?.PhaseTimeRemainingNS);
-    const enemyList = this.pregameEnemies(json);
-    const enemyTeamId = str(json?.EnemyTeam?.TeamID);
-    const enemyPlayers = Array.isArray(json?.EnemyTeam?.Players) ? json.EnemyTeam.Players.length : undefined;
+    const { players: enemyList, teamId: enemyTeamId } = pregameOpponents(json, ally, me);
     const mode = str(json?.Mode);
     return {
       matchId: str(json?.ID),
@@ -519,7 +513,7 @@ export class GameLoop {
             }),
           ))
         : undefined,
-      enemySize: finite(json?.EnemyTeamSize) ?? enemyPlayers ?? 5,
+      enemySize: Math.max(enemyList.length, finite(json?.EnemyTeamSize) ?? (enemyList.length || 5)),
       enemyLocked: finite(json?.EnemyTeamLockCount) ?? 0,
       side: { side: getStartSide(teamId, str(json?.QueueID), mode), verified: isStartSideVerified(str(json?.QueueID)) },
     };

@@ -168,17 +168,25 @@ class LiveWatchService : Service() {
 
     private fun pregame(f: StoreFetcher, glz: String, id: String, h: Map<String, String>, cfg: WidgetData.Config): LiveRules.Match {
         val r = f.request("$glz/pregame/v1/matches/$id", "GET", h)
-        if (r.first != 200) return LiveRules.Match(id, null, null, null)
+        if (r.first != 200) return LiveRules.Match(id, null, null, null, null)
         val o = JSONObject(r.second)
         val ns = o.optLong("PhaseTimeRemainingNS", 0)
         val team = o.optJSONObject("AllyTeam")?.optString("TeamID")
-        return LiveRules.Match(id, LiveRules.mapName(o.optString("MapID"), cfg.maps), LiveRules.side(team, o.optString("QueueID")), if (ns > 0) System.currentTimeMillis() + ns / 1_000_000 else null)
+        val queue = o.optString("QueueID")
+        return LiveRules.Match(id, LiveRules.mapName(o.optString("MapID"), cfg.maps), LiveRules.side(team, queue),
+            if (ns > 0) System.currentTimeMillis() + ns / 1_000_000 else null, queue)
     }
 
     private fun coreGame(f: StoreFetcher, glz: String, id: String, h: Map<String, String>, cfg: WidgetData.Config): LiveRules.Match {
         val r = f.request("$glz/core-game/v1/matches/$id", "GET", h)
-        val map = if (r.first == 200) LiveRules.mapName(JSONObject(r.second).optString("MapID"), cfg.maps) else null
-        return LiveRules.Match(id, map, null, null)
+        if (r.first != 200) return LiveRules.Match(id, null, null, null, null)
+        val o = JSONObject(r.second)
+        val queue = o.optJSONObject("MatchmakingData")?.optString("QueueID")?.takeIf { it.isNotBlank() } ?: o.optString("QueueID")
+        val players = o.optJSONArray("Players")
+        val me = (0 until (players?.length() ?: 0)).asSequence().mapNotNull { players?.optJSONObject(it) }
+            .firstOrNull { it.optString("Subject") == cfg.puuid }
+        return LiveRules.Match(id, LiveRules.mapName(o.optString("MapID"), cfg.maps),
+            LiveRules.side(me?.optString("TeamID"), queue), null, queue)
     }
 
     private fun sleep(ms: Long) {

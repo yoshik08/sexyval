@@ -22,7 +22,7 @@ import { BROWSER_HEADERS } from '../core/auth/signIn';
 import { riotHeaders } from '../core/riot/headers';
 import type { ChatConnect } from '../core/services/riotChat';
 import { liveNotices } from '../shared/liveNotify';
-import { onResume, pollWhileHidden } from '../shared/foreground';
+import { onOnline, onResume, pollWhileHidden } from '../shared/foreground';
 import type { HapticKind } from './plugins/svSystem';
 import { domHost, type Host } from './host';
 
@@ -116,7 +116,7 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
     void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.skin ? `skin:${o.skin}` : o?.nav, tag: o?.tag, image: o?.image, color: o?.color }).catch((e) => log.warn('notification failed', e));
   };
 
-  // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a heads-up "Match found" with its own
+  // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a Competitive map and starting-side alert with its own
   // double-pulse haptic, then one ongoing notice through agent select and the match, gone back in the menus.
   let lastPhase: AppState['phase'] = 'idle';
   let liveKey: string | null = null;
@@ -330,6 +330,14 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       const plan = onResume({ now: Date.now(), hiddenAt, dailyEndsAt: shop?.dailyEndsAt, nightEndsAt: shop?.night?.endsAt, fetchedAt: shop?.fetchedAt });
       hiddenAt = null;
       core.loop.start();
+      if (plan.tick) core.loop.pollNow();
+      if (plan.refreshShop) void Promise.resolve(core.channels['shop:refresh']()).catch(() => undefined);
+    });
+    // Back online (shared/foreground.ts onOnline), as the UI thread sees it (mobile/host.ts).
+    host.onOnline(() => {
+      if (!host.visible()) return;
+      const plan = onOnline(core.channels['shop:get']() as ShopView);
+      log.info(`network back${plan.refreshShop ? ', fetching the store' : ''}`);
       if (plan.tick) core.loop.pollNow();
       if (plan.refreshShop) void Promise.resolve(core.channels['shop:refresh']()).catch(() => undefined);
     });

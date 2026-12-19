@@ -8,6 +8,8 @@ import { firstWorking } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { cx, kd } from '../lib/format';
 import { Check, CheckCircle, CaretDown, WarningCircle, Info, X } from '../lib/icons';
+import { plainError } from '../../../shared/plainError';
+import { placeUnder, useBackWhile } from '../lib/popover';
 import { reveal } from '../lib/motion';
 
 /**
@@ -171,6 +173,8 @@ export function Select<T extends string>({ value, onChange, options, placeholder
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [active, setActive] = useState(0);
+  const closeList = useCallback(() => setOpen(false), []);
+  useBackWhile(open, closeList);
   const cur = options.find((o) => o.value === value);
 
   const toggle = () => {
@@ -220,7 +224,8 @@ export function Select<T extends string>({ value, onChange, options, placeholder
 
   const w = width ?? Math.max(rect?.width ?? 0, 200);
   const left = rect ? (align === 'right' ? Math.max(8, rect.right - w) : Math.min(rect.left, window.innerWidth - w - 8)) : 0;
-  const flip = rect ? rect.bottom + 330 > window.innerHeight && rect.top > 340 : false;
+  // Below the button unless too little fits above the phone's bottom navigation (lib/popover.ts, AND-010).
+  const place = open && rect ? placeUnder(rect, 320, 200) : null;
   return (
     <>
       <button
@@ -240,8 +245,8 @@ export function Select<T extends string>({ value, onChange, options, placeholder
           <div
             ref={list}
             role="listbox"
-            className="material-thick pop-in fixed z-[60] max-h-[320px] overflow-y-auto rounded-2xl p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
-            style={{ left, width: w, ...(flip ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }), ['--origin' as string]: flip ? '50% 100%' : '50% 0' }}
+            className="material-thick pop-in fixed z-[60] overflow-y-auto overscroll-contain rounded-2xl p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
+            style={{ left, width: w, top: place?.top, bottom: place?.bottom, maxHeight: place?.maxHeight, ['--origin' as string]: place?.up ? '50% 100%' : '50% 0' }}
           >
             {options.map((o, i) => (
               <button
@@ -432,7 +437,9 @@ const TOASTS_DESKTOP = 'pointer-events-none fixed bottom-5 right-5 z-[70] flex w
 export function Toasts({ className = TOASTS_DESKTOP }: { className?: string } = {}) {
   const [items, setItems] = useState<LocalToast[]>([]);
   useEffect(() => {
-    const push = (t: LocalToast & { ms?: number }) => {
+    const push = (raw: LocalToast & { ms?: number }) => {
+      // Error toasts never show Riot's paths, ids or network jargon (shared/plainError.ts, AND-006).
+      const t = raw.level === 'error' ? { ...raw, message: plainError(raw.message) } : raw;
       // A repeat of the newest message replaces it instead of stacking (copying names in a row).
       setItems((xs) => [...xs.filter((x) => !(x.message === t.message && x.level === t.level)).slice(-3), t]);
       setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== t.id)), t.ms ?? (t.level === 'error' ? 8000 : t.level === 'ok' ? 1800 : 4500));
@@ -451,7 +458,7 @@ export function Toasts({ className = TOASTS_DESKTOP }: { className?: string } = 
         return (
           <div key={t.id} role="status" className="toast-in material-thick pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3 text-sm shadow-[0_18px_50px_-10px_rgba(0,0,0,0.9)] ring-1 ring-white/10">
             <Icon size={18} weight="fill" className={cx('mt-0.5 shrink-0', t.level === 'error' ? 'text-loss' : t.level === 'warn' ? 'text-warn' : t.level === 'ok' ? 'text-win' : 'text-muted')} />
-            <span className="text-ink/90">{t.message}</span>
+            <span className="min-w-0 text-ink/90 [overflow-wrap:anywhere]">{t.message}</span>
             <button className="press ml-auto shrink-0 text-faint hover:text-ink" onClick={() => setItems((xs) => xs.filter((x) => x.id !== t.id))} aria-label="Dismiss">
               <X size={14} weight="bold" />
             </button>

@@ -101,6 +101,35 @@ r.pass('skin index saved');
 const watched = fromApp.items.find((i) => i.skinId)?.skinId;
 if (!watched) r.fail('no skin id in the store');
 page = await webView(pkg);
+// Exercise the real renderer while the emulator has a populated mock archive.
+async function press(label, selector = 'button') {
+  await until('missing control: ' + label, () => page.evaluate(`(() => {
+    const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((b) =>
+      b.offsetWidth && !b.disabled && [b, ...b.querySelectorAll('span')].some((x) => x.textContent.trim() === ${JSON.stringify(label)}));
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`), 20_000);
+}
+async function heading(label) {
+  await until('missing heading: ' + label, () => page.evaluate(`[...document.querySelectorAll("h1")].some(h => h.offsetWidth && h.textContent.trim() === ${JSON.stringify(label)})`), 20_000);
+}
+await press('Store', 'nav button');
+await press('History', '[role=tab]');
+await until('the active player’s archive did not render', () => page.evaluate(`document.body.innerText.includes('Days saved') && !!document.querySelector('button[aria-pressed=true][aria-label]:not([disabled])')`), 30_000);
+r.pass('Store History opened with a captured day selected');
+await press('More', 'nav button');
+await heading('More');
+await press('Explore');
+await heading('Explore');
+await press('Friends');
+await heading('Friends');
+await press('Leaderboard');
+await heading('Explore');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+await heading('More');
+r.pass('Explore and Friends headings follow the selected tab and Back returns to More');
+
 await page.evaluate(`window.sexyval.rpc('wishlist:toggle', ${JSON.stringify(watched)})`);
 page.close();
 await until('the watchlist never reached the refresh settings', () => (json('config.json')?.wishlist ?? []).includes(watched), 60_000);

@@ -158,6 +158,10 @@ export function foreground() {
  * stand in for the other's.
  */
 export function uninstallAll() {
+  // It deletes the apps and their data, including the release app and its signed-in accounts: never on a phone.
+  if (!process.env.CI && !/^emulator-/.test(process.env.ANDROID_SERIAL ?? '')) {
+    throw new Error('uninstallAll only runs in CI or with ANDROID_SERIAL=emulator-…: it would wipe the apps on a real phone');
+  }
   for (const p of ['xyz.yoshik.sexyval', 'xyz.yoshik.sexyval.debug']) {
     try {
       adb('uninstall', p);
@@ -257,6 +261,8 @@ export async function webView(pkg, port = 9333) {
       ws.send(JSON.stringify({ id: n, method, params }));
     });
   return {
+    /** A raw DevTools call (e.g. Input.dispatchTouchEvent where screen taps can't be mapped). */
+    send,
     async evaluate(expression, timeoutMs = 60_000) {
       const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
       if (m.error) throw new Error(m.error.message);

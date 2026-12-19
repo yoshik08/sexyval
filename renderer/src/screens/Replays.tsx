@@ -7,6 +7,7 @@ import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, CaretRight, FilmStrip, FolderOpen, Info, Pause, Play, SkipBack, SkipForward, Skull, X } from '../lib/icons';
 import { Img, Panel, Segmented, Select, Skeleton } from '../components/ui';
 import { act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { useBackWhile } from '../lib/popover';
 import { PlayerName } from '../components/PlayerName';
 
 const ALLY = '#3ddc97';
@@ -81,7 +82,7 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
               <FolderOpen size={14} /> Replays folder
             </Btn>
           )}
-          <Btn size="sm" tone="ghost" onClick={() => void reload()} disabled={loading}>
+          <Btn size="sm" tone="ghost" onClick={() => void reload()} disabled={loading} title="Refresh">
             <ArrowClockwise size={14} weight="bold" />
           </Btn>
         </div>
@@ -688,6 +689,8 @@ function Viewer({ id, onBack }: { id: string; onBack: () => void }) {
 
 export function ReplaysScreen({ connected }: { connected: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
+  const closeViewer = useCallback(() => setOpen(null), []);
+  useBackWhile(!!open, closeViewer);
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       {!open && <PageHeader title="Replays" right={onPhone ? undefined : <FilmStrip size={22} className="text-faint" />} />}

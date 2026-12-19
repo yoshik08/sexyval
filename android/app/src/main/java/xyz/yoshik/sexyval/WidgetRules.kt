@@ -18,6 +18,14 @@ object WidgetRules {
 
     data class Offer(val levelId: String, val cost: Int)
 
+    /**
+     * New refresh settings arrived (SvWidgetPlugin.configure). The saved store is dropped only when it belongs to
+     * neither the new account nor nothing: after a switch the app often hands over the new account's store a moment
+     * before its settings, and deleting that left the widget empty until the next store change (AND-013).
+     */
+    fun dropStoreOnConfigure(storePuuid: String?, newPuuid: String): Boolean =
+        storePuuid != null && !storePuuid.equals(newPuuid, ignoreCase = true)
+
     data class Daily(val offers: List<Offer>, val endsAt: Long?)
 
     /** The daily offers of a storefront answer (v3 or v2) in Riot's order, and when they end. Null when it has none. */

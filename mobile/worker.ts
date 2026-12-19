@@ -11,9 +11,11 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 let api: SexyValApi | null = null;
 let visible = true;
 const watchers: ((v: boolean) => void)[] = [];
+const onlineWatchers: (() => void)[] = [];
 const host: Host = {
   visible: () => visible,
   onVisibility: (cb) => void watchers.push(cb),
+  onOnline: (cb) => void onlineWatchers.push(cb),
   reload: () => scope.postMessage({ t: 'host', what: 'reload' }),
   clipboard: (text) => scope.postMessage({ t: 'host', what: 'clipboard', text }),
 };
@@ -34,6 +36,9 @@ scope.addEventListener('message', (e: MessageEvent) => {
     case 'init':
       visible = !!m.visible;
       api = createAndroidBridge(m.o as AndroidOptions, host);
+      break;
+    case 'online':
+      onlineWatchers.forEach((cb) => cb());
       break;
     case 'vis':
       visible = !!m.visible;

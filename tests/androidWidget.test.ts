@@ -74,6 +74,24 @@ describe('widgetStore', () => {
 });
 
 describe('WidgetFeed', () => {
+  it('hands the new account its store again after its settings, so a switch never leaves the widget empty (AND-013)', async () => {
+    const B = 'bbbbbbbb-1111-2222-3333-444444444444';
+    let active = { id: 'acct-a', puuid: PUUID, region: 'eu', label: 'Vibe#0001' };
+    const { p, calls } = plugin();
+    const f = new WidgetFeed(p, sources({ active: () => active }), quiet);
+    f.shop(view());
+    await f.flush();
+    // Switch to B: its store arrives first (the app's cache), its settings after the debounce.
+    active = { id: 'acct-b', puuid: B, region: 'eu', label: 'Vibe#ALT' };
+    f.shop(view({ puuid: B }));
+    await f.flush();
+    const order = calls.map((c) => `${c.method}:${c.json?.puuid ?? ''}`);
+    expect(order.slice(-3)).toEqual([`setStore:${B}`, `configure:${B}`, `setStore:${B}`]);
+    // Nothing for A is sent once B is active.
+    const firstB = calls.findIndex((c) => c.json?.puuid === B);
+    expect(calls.slice(firstB).filter((c) => c.json?.puuid && c.json.puuid !== B)).toEqual([]);
+  });
+
   it("sends the active account's store once, and nobody else's", () => {
     const { p, calls } = plugin();
     const f = new WidgetFeed(p, sources(), quiet);

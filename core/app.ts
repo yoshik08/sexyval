@@ -861,7 +861,8 @@ export async function createApp(shell: AppShell) {
   const channels = {
     'state:get': () => loop?.state,
     'shop:get': () => shop.view ?? { status: 'idle', daily: [], wallet: null },
-    'shop:refresh': () => shop.refresh(),
+    // The refresh button (both apps); automatic refreshes call shop.refresh() directly.
+    'shop:refresh': () => shop.refresh({ minAgeMs: 10_000 }),
     // The renderer never sees the HenrikDev key, only that one is set.
     'settings:get': () => publicSettings(),
     // valWebSync is flipped only by val:connect (consent-gated) / val:disconnect, never by a generic settings write.

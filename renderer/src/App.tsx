@@ -373,14 +373,15 @@ export function App() {
   const connected = state?.conn.status === 'connected';
   const valorant = !!state?.conn.valorant;
   const pregameAllies = state?.pregame?.allies;
+  const pregameEnemies = state?.pregame?.enemies;
   const coreMine = state?.coregame?.myTeam;
   const coreEnemy = state?.coregame?.enemyTeam;
   const matchPlayers = useMemo(() => {
-    const all = [...(pregameAllies ?? []), ...(coreMine ?? []), ...(coreEnemy ?? [])];
+    const all = [...(pregameAllies ?? []), ...(pregameEnemies ?? []), ...(coreMine ?? []), ...(coreEnemy ?? [])];
     return all.length ? all : NO_PLAYERS;
     // Content key: the loop hands over fresh arrays every tick even when nobody changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify([pregameAllies, coreMine, coreEnemy])]);
+  }, [JSON.stringify([pregameAllies, pregameEnemies, coreMine, coreEnemy])]);
 
   return (
     <div className="flex h-full">

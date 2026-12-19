@@ -1,3 +1,4 @@
+import { playerShop, subscribeShop } from '../../../shared/shopSubscription';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSkin } from '../../../shared/features';
 import { catalogSkinArt } from '../../../shared/skinArt';
@@ -19,6 +20,7 @@ import { SpendingPanel } from '../screens/Spending';
 import { Header, IconBtn, Empty, Tabs, Vp, shortDate } from './kit';
 import { SkinCard, type SkinCardData } from './SkinCard';
 import { StoreHistory } from './StoreHistory';
+import { RESET_COPY, resetState, stillOn } from '../../../shared/storeClock';
 import { shareStoreCard, type ShareSkin } from './share';
 
 export type StoreTab = 'daily' | 'night' | 'bundles' | 'history' | 'spending';
@@ -55,8 +57,9 @@ function useFreshRotation(puuid: string | undefined, endsAt: number | undefined)
  * reset time and all four skins — fits one screen of a 360×800 phone, so a screenshot is the store. Night Market is
  * 3×2 for the same reason. Share draws the same thing as a picture for the share sheet.
  */
-export function StoreScreen({ initialTab, connected, account }: { initialTab: StoreTab; connected: boolean; account?: string }) {
-  const [shop, setShop] = useState<ShopView | null>(null);
+export function StoreScreen({ initialTab, connected, account, myPuuid }: { myPuuid?: string | null; initialTab: StoreTab; connected: boolean; account?: string }) {
+  const [snapshot, setShop] = useState<ShopView | null>(null);
+  const shop = playerShop(snapshot, myPuuid);
   const [tab, setTab] = useState<StoreTab>(initialTab);
   const [sharing, setSharing] = useState(false);
   const now = useNow(1000);
@@ -66,12 +69,10 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
   const weaponName = useMemo(() => new Map(catalog.weapons.map((w) => [w.id, w.name])), [catalog.weapons]);
 
   useEffect(() => setTab(initialTab), [initialTab]);
-  useEffect(() => {
-    void api.getShop().then(setShop);
-    return api.onShop(setShop);
-  }, []);
+  useEffect(() => subscribeShop(api, setShop), []);
 
-  const night = shop?.night?.items.length ? shop.night : undefined;
+  // An ended Night Market isn't offered until the refresh says what's on now (AND-005, as on Home).
+  const night = shop?.night?.items.length && stillOn(shop.night.endsAt, now) ? shop.night : undefined;
   const bundles = shop?.bundles?.filter((b) => b.items.length) ?? [];
   const shown: StoreTab = tab === 'night' && !night ? 'daily' : tab;
   const hasItems = !!shop?.daily.length;
@@ -186,7 +187,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
       <div className="-mx-[var(--gutter)] h-px bg-white/[0.07]" />
 
       {shown === 'history' ? (
-        <StoreHistory />
+        <StoreHistory key={myPuuid} active={myPuuid} label={account} />
       ) : shown === 'spending' ? (
         <div className="mt-4">
           <SpendingPanel wallet={shop?.wallet?.vp} />
@@ -203,7 +204,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
             <Bundles bundles={bundles} now={now} card={card} open={open} grid={grid} />
           ) : shown === 'night' && night ? (
             <>
-              <InfoLine left={night.endsAt ? `Ends in ${countdown(night.endsAt - now)}` : 'Night Market'} right={`${fmtNum(nightTotal)} VP · saves ${fmtNum(nightSaved)}`} />
+              <InfoLine left={resetLine(night.endsAt, now, shop?.status === 'loading', 'Ends in', RESET_COPY.ended) ?? 'Night Market'} right={`${fmtNum(nightTotal)} VP · saves ${fmtNum(nightSaved)}`} />
               <div ref={grid} className="grid grid-cols-3 gap-2 min-[600px]:grid-cols-6">
                 {night.items.map((i) => (
                   <div key={i.offerId} data-row>
@@ -214,7 +215,7 @@ export function StoreScreen({ initialTab, connected, account }: { initialTab: St
             </>
           ) : (
             <>
-              <InfoLine left={shop?.dailyEndsAt ? `Resets in ${countdown(shop.dailyEndsAt - now)}` : 'Daily Store'} right={hasItems ? `${fmtNum(dailyTotal)} VP${owned ? ` · ${owned} owned` : ''}` : undefined} />
+              <InfoLine left={resetLine(shop?.dailyEndsAt, now, shop?.status === 'loading', 'Resets in', RESET_COPY.outdated) ?? 'Daily Store'} right={hasItems ? `${fmtNum(dailyTotal)} VP${owned ? ` · ${owned} owned` : ''}` : undefined} />
               <div ref={grid} className="grid grid-cols-2 gap-2.5 min-[600px]:grid-cols-4">
                 {shop?.daily.map((i) => (
                   <div key={i.offerId} data-row>
@@ -313,4 +314,10 @@ function Bundles({
       ))}
     </div>
   );
+}
+
+/** "Resets in 3h 12m" while current; after the reset, "Updating…" during a refresh, else `past` (AND-005). */
+function resetLine(endsAt: number | undefined, now: number, refreshing: boolean, lead: string, past: string): string | undefined {
+  const r = resetState(endsAt, now, refreshing);
+  return r.kind === 'counting' ? `${lead} ${countdown(r.ms)}` : r.kind === 'updating' ? RESET_COPY.updating : r.kind === 'outdated' ? past : undefined;
 }

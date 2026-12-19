@@ -111,8 +111,12 @@ export class WidgetFeed {
     private readonly log: Logger,
   ) {}
 
+  /** The last store view the app had, to hand over again when the widget's account changes. */
+  private lastView: ShopView | null | undefined = null;
+
   /** A new store view (any account's: only the active one's goes to the widget). */
   shop(view: ShopView | null | undefined): void {
+    this.lastView = view;
     const a = this.src.active();
     if (!a || view?.puuid !== a.puuid) return;
     const s = widgetStore(view, a.label);
@@ -174,7 +178,15 @@ export class WidgetFeed {
     };
     const json = JSON.stringify(cfg);
     if (json === this.sent.config) return;
+    const prevPuuid = this.sentPuuid;
     this.sent.config = json;
+    this.sentPuuid = a.puuid;
     await this.plugin.configure({ json }).catch((e) => this.log.warn('widget: settings not saved', e));
+    // The widget follows a new account: give it that account's store again, whatever it kept (AND-013).
+    if (prevPuuid !== a.puuid) {
+      this.sent.store = '';
+      this.shop(this.lastView);
+    }
   }
+  private sentPuuid: string | null = null;
 }

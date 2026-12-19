@@ -1,3 +1,4 @@
+import { playerShop, subscribeShop } from '../../../shared/shopSubscription';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sinceLast, type Glance } from '../../../shared/sinceLast';
 import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../../shared/features';
@@ -6,6 +7,7 @@ import { sessionSummary } from '../../../shared/session';
 import { queueName } from '../../../shared/queues';
 import { competitiveOnly } from '../../../shared/last5';
 import { catalogSkinArt } from '../../../shared/skinArt';
+import { RESET_COPY, resetState, stillOn } from '../../../shared/storeClock';
 import { api } from '../lib/api';
 import { countdown, cx, fmtNum, useNow } from '../lib/format';
 import { img } from '../lib/media';
@@ -14,6 +16,7 @@ import { useCatalog } from '../lib/store';
 import { useRpc } from '../components/kit';
 import { Img, Skeleton, tint } from '../components/ui';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
+import { useMmrChip } from '../lib/mmrChip';
 import { Card, CardHead, Header, IconBtn, Meter, rankName, shortDate } from './kit';
 
 export interface HomeNav {
@@ -34,15 +37,13 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const profile = useRpc<ProfileView>('profile:get', [puuid ?? ''], connected && !!puuid);
   const header = useRpc<ProfileView>('profile:header', [puuid ?? ''], connected && !!puuid);
   const rankProfile = [profile.data, header.data].find((p) => p?.puuid === puuid) ?? null;
-  const chip = useRpc<MmrChip>('mmr:chip', [puuid ?? ''], connected && !!puuid);
+  const chip = useMmrChip(puuid, connected);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
-  const [shop, setShop] = useState<ShopView | null>(null);
+  const [snapshot, setShop] = useState<ShopView | null>(null);
+  const shop = playerShop(snapshot, puuid);
   const now = useNow(1000);
-  useEffect(() => {
-    void api.getShop().then(setShop);
-    return api.onShop(setShop);
-  }, []);
+  useEffect(() => subscribeShop(api, setShop), []);
   const busy = profile.loading || progress.loading;
 
   // "Since you last looked": a glance is saved when the app goes to the background; Home compares the next time.
@@ -215,12 +216,14 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
   const catalog = useCatalog();
   const byId = useMemo(() => new Map(catalog.skins.map((s) => [s.id, s])), [catalog.skins]);
   const daily = shop?.daily ?? [];
-  const night = shop?.night?.items.length ? shop.night : undefined;
+  // A Night Market that has ended isn't on sale: don't offer it until the refresh says what's on now.
+  const night = shop?.night?.items.length && stillOn(shop.night.endsAt, now) ? shop.night : undefined;
   const total = daily.reduce((a, i) => a + (i.cost || 0), 0);
+  const reset = resetState(shop?.dailyEndsAt, now, shop?.status === 'loading');
   return (
     <Card className="p-4">
       <button type="button" onClick={() => onOpen()} className="press block w-full text-left">
-        <CardHead title="Your store" right={shop?.dailyEndsAt ? <span className="num">Resets in {countdown(shop.dailyEndsAt - now)}</span> : undefined} chevron />
+        <CardHead title="Your store" right={reset.kind === 'counting' ? <span className="num">Resets in {countdown(reset.ms)}</span> : reset.kind === 'none' ? undefined : <span className="text-warn">{RESET_COPY[reset.kind]}</span>} chevron />
         <div className="mt-3 grid grid-cols-4 gap-2">
           {daily.length
             ? daily.slice(0, 4).map((i) => (

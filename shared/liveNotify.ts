@@ -1,7 +1,8 @@
 // What the phone says about a match running on the PC (docs/android-design.md C8): a heads-up "Match found" the
-// moment the queue pops, an ongoing notification through agent select and the match ("Pearl · Attack first" with
+// moment a Competitive map and side are known, an ongoing notification through agent select and the match ("Pearl · ATK first" with
 // the agent-select countdown), and nothing once the game is back in the menus. Pure: the Android shell turns these
 // into SvNotify calls; desktop never uses it.
+import { getStartSide } from './side';
 import type { AppState, Phase } from './types';
 
 export type LiveNotice =
@@ -9,31 +10,34 @@ export type LiveNotice =
   | { kind: 'ongoing'; title: string; body: string; endsAt?: number; accent: 'atk' | 'def' | null; key: string }
   | { kind: 'clear' };
 
-const SIDE = { ATK: 'Attack first', DEF: 'Defense first' } as const;
 
 /**
  * The notices for one state update, given the phase the previous update had. `lastKey` is the ongoing notice
  * already shown, so the same one isn't posted every second.
  */
 export function liveNotices(prev: Phase, s: Pick<AppState, 'phase' | 'pregame' | 'coregame'>, lastKey: string | null): LiveNotice[] {
+  const clear: LiveNotice[] = lastKey ? [{ kind: 'clear' }] : [];
+  const pre = s.phase === 'pregame' ? s.pregame : undefined;
+  const core = s.phase === 'ingame' ? s.coregame : undefined;
+  const match = pre ?? core;
+  if (!match?.matchId || match.queueId?.trim().toLowerCase() !== 'competitive') return clear;
+
+  const map = match.map?.name?.trim();
+  const side = pre ? pre.side?.side : getStartSide(core?.myTeamId, match.queueId, match.mode);
+  const prefix = `${s.phase}:${match.matchId}:`;
+  // Wait for the actual map and side, even if the first pregame poll was incomplete.
+  if (!map || !side) return lastKey?.startsWith(prefix) ? [] : clear;
+  const key = `${prefix}${map}:${side}`;
+  if (key === lastKey) return [];
+
   const out: LiveNotice[] = [];
-  const phase = s.phase;
-  if (phase === 'pregame' && prev !== 'pregame' && prev !== 'ingame') {
-    const map = s.pregame?.map?.name;
-    out.push({ kind: 'match-found', title: 'Match found', body: map ? `${map} · ${s.pregame?.modeName || 'agent select'}` : 'Agent select is starting' });
+  const body = `${side} first`;
+  if (pre && !lastKey?.startsWith(prefix) && !(prev === 'ingame' && lastKey?.startsWith(`ingame:${match.matchId}:`))) {
+    out.push({ kind: 'match-found', title: 'Competitive', body: `${map} · ${body}` });
   }
-  if (phase === 'pregame' && s.pregame) {
-    const side = s.pregame.side?.side ?? null;
-    const map = s.pregame.map?.name;
-    const body = [side ? SIDE[side] : null, s.pregame.modeName || null].filter(Boolean).join(' · ') || 'Agent select';
-    const key = `pregame:${s.pregame.matchId}:${map ?? ''}:${side ?? ''}:${s.pregame.phaseEndsAt ?? ''}`;
-    if (key !== lastKey) out.push({ kind: 'ongoing', title: map ? `${map} · agent select` : 'Agent select', body, endsAt: s.pregame.phaseEndsAt, accent: side === 'ATK' ? 'atk' : side === 'DEF' ? 'def' : null, key });
-  } else if (phase === 'ingame' && s.coregame) {
-    const map = s.coregame.map?.name ?? 'Match';
-    const key = `ingame:${s.coregame.matchId}:${map}`;
-    if (key !== lastKey) out.push({ kind: 'ongoing', title: `${map} · in match`, body: s.coregame.modeName || 'Match in progress', accent: null, key });
-  } else if ((phase === 'idle' || phase === 'queue') && lastKey) {
-    out.push({ kind: 'clear' });
-  }
+  out.push({
+    kind: 'ongoing', title: `${map} · ${pre ? 'agent select' : 'in match'}`,
+    body: `Competitive · ${body}`, endsAt: pre?.phaseEndsAt, accent: side === 'ATK' ? 'atk' : 'def', key,
+  });
   return out;
 }

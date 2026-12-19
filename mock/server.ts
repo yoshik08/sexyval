@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { AGENTS, BOMB_MODE, DM_MODE, MAPS, ME, nameFor, pick, rng, uuid } from './data';
-import { createExtra, mockFixtures, SIGNIN_ACCESS, type Stress } from './extra';
+import { ALT, createExtra, mockFixtures, SIGNIN_ACCESS, signinAccountOf, type Stress } from './extra';
 import { attachEvents, type MockEvents } from './ws';
 import { career, PERSONA, SQUAD, squadMode, squadWorld, type CareerMatch, type Persona, type SquadMode } from './career';
 
@@ -130,6 +130,13 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
   const finished = new Map<string, any>();
   const requests: string[] = [];
   let subject = ME;
+  /** Android multi-account tests: who the next interactive sign-in is, and injected faults (`/__mock/fault`). */
+  let nextSignin = 'me';
+  let latencyMs = 0;
+  /** Self-only requests refused with NONSELF_OPERATION (one account's puuid on another's token), for the audit. */
+  const nonself: string[] = [];
+  interface Fault { match: string; status: number; kind: 'json' | 'malformed' | 'empty' | 'reset' | 'hang'; times: number; delayMs: number; body?: unknown }
+  let faults: Fault[] = [];
   const mePersona = (opts.mmr ?? process.env.MOCK_MMR ?? 'above') as Persona;
   const acts = mockFixtures.progression.acts as string[];
   const actPair: [string, string] = [acts[acts.length - 2] ?? acts[0], mockFixtures.progression.act];
@@ -609,10 +616,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
     };
   }
 
-  function storefront() {
+  function storefront(owner = ME) {
     // Fixture shop mixes skins with and without streamedVideo (see scripts/make-mock-fixtures.mjs).
     // MOCK_DAILY=<levelId,...> puts chosen skins in the daily store (e.g. the ones whose Riot icon is a placeholder).
-    const daily: string[] = process.env.MOCK_DAILY ? process.env.MOCK_DAILY.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : mockFixtures.shop.daily;
+    let daily: string[] = process.env.MOCK_DAILY ? process.env.MOCK_DAILY.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean) : mockFixtures.shop.daily;
+    // The second sign-in account has its own daily offers, so a store shown under the wrong account is visible.
+    if (owner === ALT) daily = mockFixtures.shop.night.slice(0, 4);
     const price = (id: string) => mockFixtures.prices[id] ?? 1775;
     // Riot's daily store resets at 00:00 UTC.
     const now = new Date();
@@ -761,6 +770,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
     notFound,
     readBody,
     ENTITLEMENT,
+    nextSignin: () => nextSignin,
     career: careerOf,
     bootAt,
     squad,
@@ -774,6 +784,33 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
     if (requests.length < 20_000) requests.push(`${method} ${p}${url.search}`);
 
     if (p.startsWith('/__mock/')) {
+      if (p === '/__mock/signin') {
+        const as = url.searchParams.get('as');
+        if (as === 'me' || as === 'alt') nextSignin = as;
+        return json(res, 200, { next: nextSignin });
+      }
+      if (p === '/__mock/latency') {
+        latencyMs = Math.max(0, Number(url.searchParams.get('ms') ?? 0) || 0);
+        return json(res, 200, { latencyMs });
+      }
+      if (p === '/__mock/fault') {
+        if (url.searchParams.get('clear')) faults = [];
+        const match = url.searchParams.get('match');
+        if (match) {
+          let body: unknown;
+          try {
+            body = url.searchParams.has('body') ? JSON.parse(url.searchParams.get('body')!) : undefined;
+          } catch {
+            body = undefined;
+          }
+          faults.push({ match, status: Number(url.searchParams.get('status') ?? 500), kind: (url.searchParams.get('kind') as Fault['kind']) ?? 'json', times: Number(url.searchParams.get('times') ?? 1), delayMs: Number(url.searchParams.get('delayMs') ?? 0), body });
+        }
+        return json(res, 200, { faults });
+      }
+      if (p === '/__mock/requests') {
+        const since = Number(url.searchParams.get('since') ?? 0);
+        return json(res, 200, { count: requests.length, nonself, recent: requests.slice(Math.max(since, requests.length - 400)) });
+      }
       if (p === '/__mock/phase') {
         const set = url.searchParams.get('set') as MockPhase | 'auto' | null;
         if (set === 'auto') auto = true;
@@ -783,6 +820,19 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
         }
       }
       return json(res, 200, { phase, auto, match: scenario?.id ?? null });
+    }
+
+    const riotPath = p.startsWith('/pd/') || p.startsWith('/glz/') || p.startsWith('/shared/') || p.startsWith('/__auth/');
+    if (riotPath && latencyMs) await new Promise((r) => setTimeout(r, latencyMs));
+    const fault = riotPath ? faults.find((f) => f.times > 0 && `${method} ${p}`.includes(f.match)) : undefined;
+    if (fault) {
+      fault.times--;
+      if (fault.delayMs) await new Promise((r) => setTimeout(r, fault.delayMs));
+      if (fault.kind === 'reset') return void req.socket.destroy();
+      if (fault.kind === 'hang') return; // never answers: the client's timeout has to end it
+      if (fault.kind === 'empty') return void (res.writeHead(fault.status, { 'Content-Type': 'application/json' }), res.end());
+      if (fault.kind === 'malformed') return void (res.writeHead(fault.status, { 'Content-Type': 'application/json' }), res.end('{"Balances": {'));
+      return json(res, fault.status, fault.body ?? { httpStatus: fault.status, errorCode: fault.status === 429 ? 'RATE_LIMITED' : 'MOCK_FAULT', message: 'injected by /__mock/fault' }, fault.status === 429 ? { 'Retry-After': '2' } : {});
     }
 
     // Local Riot Client API (Basic riot:password)
@@ -830,7 +880,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
     }
     if (p.startsWith('/glz/') || p.startsWith('/pd/') || p.startsWith('/shared/')) {
       const h = req.headers;
-      if (h.authorization !== `Bearer ${ACCESS}` && h.authorization !== `Bearer ${SIGNIN_ACCESS}`) return json(res, 401, { httpStatus: 401, errorCode: 'BAD_CLAIMS', message: 'bearer' });
+      const bound = signinAccountOf(h.authorization);
+      if (h.authorization !== `Bearer ${ACCESS}` && h.authorization !== `Bearer ${SIGNIN_ACCESS}` && !bound) return json(res, 401, { httpStatus: 401, errorCode: 'BAD_CLAIMS', message: 'bearer' });
+      // Riot refuses another player's self-only data (store, wallet, entitlements, loadout, contracts, XP, mastery).
+      const self = /^\/pd\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-f-]{36})/.exec(p);
+      if (bound && self && self[1] !== bound.puuid) return nonself.push(`${method} ${p}`), json(res, 403, { httpStatus: 403, errorCode: 'NONSELF_OPERATION', message: 'Attempted to perform an operation on behalf of another player' });
       if (h['x-riot-entitlements-jwt'] !== ENTITLEMENT || !h['x-riot-clientversion'] || !h['x-riot-clientplatform']) {
         return json(res, 400, { httpStatus: 400, errorCode: 'BAD_PARAMETER', message: 'missing riot headers' });
       }
@@ -902,8 +956,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockHandl
       );
     }
     if (/^\/pd\/store\/v2\/storefront\/[^/]+$/.test(p)) return notFound(res, 'v2 retired (mock)');
-    if (/^\/pd\/store\/v3\/storefront\/[^/]+$/.test(p) && method === 'POST') return json(res, 200, storefront());
-    if (/^\/pd\/store\/v1\/wallet\/[^/]+$/.test(p)) return json(res, 200, { Balances: { [VP]: 4350, [RAD]: 120, [KC]: 2800 } });
+    if ((m = /^\/pd\/store\/v3\/storefront\/([^/]+)$/.exec(p)) && method === 'POST') return json(res, 200, storefront(m[1]));
+    if ((m = /^\/pd\/store\/v1\/wallet\/([^/]+)$/.exec(p))) return json(res, 200, { Balances: m[1] === ALT ? { [VP]: 1111, [RAD]: 7, [KC]: 0 } : { [VP]: 4350, [RAD]: 120, [KC]: 2800 } });
 
     if (await extra(req, res, p, method, url)) return;
     return notFound(res, `mock: no route ${method} ${p}`);

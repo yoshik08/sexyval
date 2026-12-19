@@ -1,6 +1,7 @@
 import type { ShopItem, ShopView } from '../../shared/types';
 import { HttpError, type HttpResult, type Platform } from '../platform';
 import { nextFetchAt } from '../../shared/storeArchive';
+import { storeErrorText } from '../../shared/storeErrors';
 import type { WishlistStore } from './wishlist';
 import type { WishHit } from '../../shared/wishlist';
 import { sharedNamePrefix } from '../../shared/contentNames';
@@ -178,6 +179,8 @@ export class ShopService {
     if (this.puuid === puuid && this.view.status !== 'idle') return;
     const switched = this.puuid !== puuid;
     this.puuid = puuid;
+    // Another account's failures are news again.
+    if (switched) this.lastToast = null;
     // Another account: its own cached store (or nothing) right away, never the previous account's.
     if (switched) {
       const c = this.cache[puuid];
@@ -242,11 +245,24 @@ export class ShopService {
   }
 
   private lifecycle = 0;
+  /** The failure last shown as a toast, cleared by a successful refresh. */
+  private lastToast: string | null = null;
   private running = false;
   private queued = false;
 
-  /** Overlapping calls coalesce: one more refresh runs right after the current one. */
-  async refresh(): Promise<ShopView> {
+  /**
+   * Overlapping calls coalesce: one more refresh runs right after the current one. `minAgeMs` (the refresh button):
+   * a store fetched for this account less than that long ago is the answer, so tapping Refresh again and again
+   * doesn't send Riot a storefront and a wallet call per tap (AND-007).
+   */
+  async refresh(opts: { minAgeMs?: number } = {}): Promise<ShopView> {
+    const who = this.puuid ?? this.api.session.puuid;
+    if (opts.minAgeMs && this.view.status === 'done' && !this.view.cached && who && this.view.puuid === who && Date.now() - (this.view.fetchedAt ?? 0) < opts.minAgeMs) {
+      this.hooks.onChange(this.view);
+      return this.view;
+    }
+    // A press of the refresh button always gets told how it went, even if the same failure was shown before.
+    if (opts.minAgeMs) this.lastToast = null;
     if (this.running) {
       this.queued = true;
       return this.view;
@@ -335,6 +351,7 @@ export class ShopService {
         puuid,
       };
       this.cache[puuid] = { ...this.view, wallet: this.view.wallet };
+      this.lastToast = null;
       void this.platform.json.writeJson(this.cacheFile, this.cache);
       this.decorate();
       this.hooks.onLoaded?.(this.view);
@@ -344,11 +361,15 @@ export class ShopService {
       this.hooks.afterRefresh(prevVp != null && this.view.wallet?.vp !== prevVp);
     } catch (e) {
       if (stale()) return discard();
-      const msg = e instanceof HttpError ? `Shop failed: HTTP ${e.status} on ${e.path}. ${e.body.slice(0, 160)}` : `Shop failed: ${(e as Error).message}`;
+      // Riot's raw answer (path with the puuid, JSON) goes to the log and Debug, the player gets plain copy (AND-006).
+      this.platform.log.warn(e instanceof HttpError ? `store refresh failed: HTTP ${e.status} on ${e.path}` : 'store refresh failed', e instanceof HttpError ? e.body.slice(0, 160) : e);
+      const msg = storeErrorText(e instanceof HttpError ? e.status : undefined, (e as Error)?.message);
       // Keep the last good items on screen (this account's cache if nothing is showing); never a blank page.
       const base = this.view.daily.length || !this.cache[puuid] ? this.view : this.cache[puuid];
-      this.view = { ...base, status: 'error', cached: base.daily.length > 0, error: `${msg} (raw response in Settings > Debug)` };
-      this.hooks.onError(msg);
+      this.view = { ...base, status: 'error', cached: base.daily.length > 0, error: msg };
+      // The minute-by-minute retries of one outage toast once, not every minute (a new kind of failure toasts again).
+      if (msg !== this.lastToast) this.hooks.onError(msg);
+      this.lastToast = msg;
       if (this.timer) clearTimeout(this.timer);
       this.timer = setTimeout(() => void this.refresh(), 60_000);
     }

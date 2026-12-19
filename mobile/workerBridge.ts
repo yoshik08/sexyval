@@ -124,6 +124,7 @@ export function createWorkerBridge(o: AndroidOptions, inline: () => Promise<Sexy
     // Queued until the worker's script has loaded; it must be the first thing it reads.
     w.postMessage({ t: 'init', o, visible: document.visibilityState === 'visible' });
     document.addEventListener('visibilitychange', () => worker?.postMessage({ t: 'vis', visible: document.visibilityState === 'visible' }));
+    addEventListener('online', () => worker?.postMessage({ t: 'online' }));
   }
 
   const call = async (fn: string, ...args: unknown[]): Promise<any> => {

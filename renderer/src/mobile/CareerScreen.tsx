@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Encounter, MatchRow, MmrChip, ProfileView } from '../../../shared/features';
+import type { Encounter, MatchRow, ProfileView } from '../../../shared/features';
 import { analyzeMatches } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
 import { HISTORY_FIRST_PAGE, isCompetitive, mergeMatchPages, pageRetryDelay, shouldLoadMore, type ProfilePage } from '../../../shared/last5';
@@ -7,7 +7,7 @@ import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
 import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, MagnifyingGlass, ShareNetwork, UsersThree, X } from '../lib/icons';
-import { act, ErrorNote, useRpc } from '../components/kit';
+import { act, ErrorNote } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection } from '../components/lifetime';
@@ -19,6 +19,7 @@ import { TrackerButton } from '../components/players';
 import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen, rankName, shortDate } from './kit';
 import { shareStatCard } from './share';
 import { RankCard } from './HomeScreen';
+import { useMmrChip } from '../lib/mmrChip';
 import { MatchSheet } from './MatchSheet';
 
 type Tab = 'matches' | 'analysis' | 'rounds' | 'lifetime' | 'people';
@@ -100,7 +101,7 @@ export function CareerScreen({
   const pageGen = useRef(0);
   const [recent, setRecent] = useState<string[]>(recentLookups);
   const now = useNow(30_000);
-  const chip = useRpc<MmrChip>('mmr:chip', [profile?.puuid ?? ''], !!profile?.puuid);
+  const chip = useMmrChip(profile?.puuid, true);
   const request = useRef(0);
   // Once signed in, a brief "not connected" (Riot's 429 backoff, a token refresh) must not restart the history load:
   // each restart threw the slow request away, so on a busy account Matches never finished loading (2.2.1).
