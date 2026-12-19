@@ -7,7 +7,7 @@ import { queueTag } from '../../../shared/queues';
 import { clock, cx, kd, useNow } from '../lib/format';
 import { ArrowRight, Lock } from '../lib/icons';
 import { lockIn, staggerIn } from '../lib/motion';
-import { saveSettings, useSettings } from '../lib/store';
+import { openPlayer, saveSettings, useSettings } from '../lib/store';
 import { Btn, useRpc } from '../components/kit';
 import { Img, Last5Pips, Panel, SectionTitle, Segmented, SideBadge, Skeleton, tint } from '../components/ui';
 import { ExpandPanel, isHidden, Mains, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
@@ -259,7 +259,7 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
       <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4">
         <div className="min-w-0">
           <div className="t-head truncate text-[19px]">{p.agent?.name ?? '—'}</div>
-          <div className="truncate text-sm text-muted">
+          <div className="whitespace-normal [overflow-wrap:anywhere] text-sm text-muted">
             {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
           </div>
           {hidden && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
@@ -295,15 +295,23 @@ function EnemyRanks({ v }: { v: PregameView }) {
       <div className="flex flex-wrap gap-2">
         {v.enemies.map((p) => {
           const rank = selectRank(p);
+          const peak = p.mmr?.status === 'done' ? p.mmr.peak : undefined;
           const label = rank?.name ?? (p.mmr?.status === 'done' ? 'Unrated' : p.mmr?.status === 'error' ? 'Unavailable' : 'Loading…');
           return (
-            <div key={p.puuid} className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/[0.06] px-3 py-2">
+            <button key={p.puuid} type="button" title="Open full profile" onClick={() => openPlayer('profiles', p.puuid)}
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-2xl bg-white/[0.06] px-3 py-2 text-left hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/50">
               {rank?.icon && <Img src={rank.icon} alt="" className="h-7 w-7 shrink-0 object-contain" />}
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink">{label}</div>
-                <div className="max-w-[120px] truncate text-xs text-muted">{isHidden(p) ? 'Unavailable' : p.name || p.agent?.name || 'Opponent'}</div>
+                <div className="max-w-[200px] whitespace-normal text-xs text-muted [overflow-wrap:anywhere]">
+                  <bdi>{p.name || p.agent?.name || 'Opponent'}{p.tag && `#${p.tag}`}</bdi>
+                </div>
+                {peak?.rank && <div className="mt-0.5 flex items-center gap-1 text-xs text-muted" title={peak.act}>
+                  {peak.rank.icon && <Img src={peak.rank.icon} alt="" className="h-4 w-4" />}
+                  Peak {peak.rank.name}
+                </div>}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -422,7 +430,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
           <Img src={p.agent?.icon} alt={p.agent?.name ?? ''} className="h-9 w-9 shrink-0 rounded-xl bg-white/5" fallback={<div className="h-9 w-9 shrink-0 rounded-xl bg-white/5" />} />
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
-              <span className="min-w-0 truncate">
+              <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
                 {hidden ? (
                   <span className="italic text-faint">Unavailable</span>
                 ) : p.name ? (
@@ -537,7 +545,7 @@ function InGame({ v }: { v: CoreGameView }) {
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 px-6 pt-5 xl:px-8 m:flex-col m:items-stretch m:gap-3 m:px-4">
-        <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Players who hide their name show as Hidden, with their stats.</p>
+        <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR.</p>
         <div className="flex shrink-0 items-center gap-2">
           <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !!p.name).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
           {!onPhone && <DensityToggle />}

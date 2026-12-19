@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { MIN_SAMPLE, REF, svScore, WEIGHTS, type ScoreMatch } from '../shared/score';
-import { actLabel, currentAndPeak } from '../shared/stats';
+import { actLabel, currentAndPeak, peakTier, seasonRank } from '../shared/stats';
 import { parseDisplayMode } from '../shared/fullscreen';
 import { detectDisplayMode } from '../main/services/displayMode';
 import { redact, redactString } from '../shared/redact';
@@ -80,6 +80,17 @@ describe('current + peak rank', () => {
   it('is Unrated when the current act was not played, and empty data is all zero', () => {
     expect(currentAndPeak(mmr, 'next')).toMatchObject({ currentTier: 0, rr: 0, peakTier: 21 });
     expect(currentAndPeak(null, 'now')).toEqual({ currentTier: 0, rr: 0, peakTier: 0, peakSeasonId: undefined });
+  });
+  it('uses competitive wins only and keeps profile and live peaks consistent', () => {
+    const data = { QueueSkills: { ...mmr.QueueSkills, other: { SeasonalInfoBySeasonID: { now: { CompetitiveTier: 27 } } } } };
+    expect(peakTier(data)).toBe(21);
+    expect(seasonRank(data, 'NOW')).toMatchObject({ tier: 16, rr: 64 });
+  });
+  it('keeps the latest known peak when seasons are missing without reporting an old act as current', () => {
+    const data = { LatestCompetitiveUpdate: { SeasonID: 'OLD', TierAfterUpdate: 18, RankedRatingAfterUpdate: 40 } };
+    expect(currentAndPeak(data, 'now')).toMatchObject({ currentTier: 0, peakTier: 18, peakSeasonId: 'old' });
+    expect(seasonRank(data, 'now')).toMatchObject({ tier: 0, rr: 0 });
+    expect(peakTier(data)).toBe(18);
   });
   it('names the act with its episode', () => {
     const seasons = [

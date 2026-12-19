@@ -221,6 +221,7 @@ export class HistoryService {
 export class NameService {
   private names = new Map<string, { name: string; tag: string }>();
   private queue = new Set<string>();
+  private pending = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failed = new Map<string, number>();
 
@@ -233,11 +234,15 @@ export class NameService {
     return this.names.get(puuid);
   }
 
+  unavailable(puuid: string): boolean {
+    return this.failed.has(puuid) && !this.names.has(puuid);
+  }
+
   /** Requests names and waits (bounded) until they arrive. */
   async waitFor(puuids: string[], timeoutMs = 2500): Promise<void> {
     this.request(puuids);
     const end = Date.now() + timeoutMs;
-    while (Date.now() < end && puuids.some((p) => !this.names.has(p) && Date.now() - (this.failed.get(p) ?? 0) > 30_000)) {
+    while (Date.now() < end && puuids.some((p) => this.queue.has(p) || this.pending.has(p))) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -248,8 +253,8 @@ export class NameService {
 
   request(puuids: string[]): void {
     for (const p of puuids) {
-      if (!p || this.names.has(p)) continue;
-      if (Date.now() - (this.failed.get(p) ?? 0) < 30_000) continue;
+      if (!p || this.names.has(p) || this.pending.has(p)) continue;
+      if (this.failed.has(p) && Date.now() - this.failed.get(p)! < 30_000) continue;
       this.queue.add(p);
     }
     if (this.queue.size && !this.timer) this.timer = setTimeout(() => void this.flush(), 120);
@@ -260,18 +265,24 @@ export class NameService {
     const batch = [...this.queue];
     this.queue.clear();
     if (!batch.length) return;
+    for (const id of batch) this.pending.add(id);
     try {
       const res = await this.api.names(batch);
       const list: any[] = Array.isArray(res.json) ? res.json : [];
       for (const n of list) {
-        if (n && typeof n.Subject === 'string' && typeof n.GameName === 'string' && n.GameName) {
+        if (n && batch.includes(n.Subject) && typeof n.GameName === 'string' && n.GameName.trim()) {
           this.names.set(n.Subject, { name: n.GameName, tag: String(n.TagLine ?? '') });
         }
       }
-      this.onChange();
     } catch (e) {
-      for (const p of batch) this.failed.set(p, Date.now());
       log.warn('name-service failed', e);
+    } finally {
+      for (const id of batch) {
+        this.pending.delete(id);
+        if (this.names.has(id)) this.failed.delete(id);
+        else this.failed.set(id, Date.now());
+      }
+      this.onChange();
     }
   }
 }

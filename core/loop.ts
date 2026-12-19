@@ -377,9 +377,26 @@ export class GameLoop {
   // --- lookups ---
 
   private allyTeam(json: any, me: string): any {
-    if (json?.AllyTeam && Array.isArray(json.AllyTeam.Players)) return json.AllyTeam;
+    const direct = json?.AllyTeam;
     const teams: any[] = Array.isArray(json?.Teams) ? json.Teams : [];
-    return teams.find((t) => Array.isArray(t?.Players) && t.Players.some((p: any) => p?.Subject === me)) ?? null;
+    const mine = teams.find((t) => Array.isArray(t?.Players) && t.Players.some((p: any) => p?.Subject === me))
+      ?? teams.find((t) => direct?.TeamID && t?.TeamID === direct.TeamID);
+    if (!direct && !mine) return null;
+    const sameSide = !mine?.TeamID || !direct?.TeamID || mine.TeamID === direct.TeamID;
+    const players = new Map<string, any>();
+    for (const team of [sameSide ? direct : null, mine]) {
+      if (!Array.isArray(team?.Players)) continue;
+      for (const p of team.Players) {
+        if (typeof p?.Subject !== 'string' || !p.Subject.trim()) continue;
+        const prev = players.get(p.Subject);
+        players.set(p.Subject, prev ? {
+          ...p, ...prev,
+          CompetitiveTier: prev.CompetitiveTier > 2 ? prev.CompetitiveTier : p.CompetitiveTier,
+          PlayerIdentity: { ...p.PlayerIdentity, ...prev.PlayerIdentity },
+        } : p);
+      }
+    }
+    return { ...mine, ...direct, TeamID: mine?.TeamID || direct?.TeamID, Players: [...players.values()] };
   }
 
   /**
@@ -415,6 +432,7 @@ export class GameLoop {
       puuid: p.puuid,
       name: n?.name,
       tag: n?.tag,
+      nameUnavailable: !n && this.d.names.unavailable?.(p.puuid),
       incognito: p.incognito,
       isMe,
       teamId: p.teamId,

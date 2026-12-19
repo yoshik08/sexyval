@@ -86,7 +86,7 @@ Pick the skin, level and variant for every gun, plus buddies, your player card, 
 
 ### Live match: starting side, ranks and an overlay
 
-SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player Riot sends: **current and peak rank** with RR, SV Score (SexyVal's own 0–1000 rating from their last five matches), their last five results and their recent mains. Ranks load first, from Match Found on, and players you've seen before show their last known rank straight away. Open a row for lifetime stats and an estimated MMR. Players who hide their name show as **Hidden** with all of their stats.
+SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player Riot sends: **current and peak rank** with RR, SV Score (SexyVal's own 0–1000 rating from their last five matches), their last five results and their recent mains. Ranks load first, from Match Found on, and players you've seen before show their last known rank straight away. Open a row for lifetime stats and an estimated MMR. Opponent cards show the full Riot ID and peak when supplied. Select a card to open the profile.
 
 An optional overlay shows the **map and your starting side** at the top of the screen during agent select. It needs Valorant in Windowed Fullscreen or Windowed, and it lets every click through.
 
@@ -194,7 +194,7 @@ Turn on Settings → Network → Web store in SexyVal and add your phone with a 
 Yes. Every skin opens a page with its render, price, each upgrade level with its in-game video, and every variant. It works for skins in your store, in bundles, in the Night Market and across the whole catalog, on the desktop and on yoshik.xyz/val.
 
 **Can I see the ranks of the players in my match?**
-Yes: current rank, peak rank and RR, SV Score, last five matches and recent mains for every player Riot sends. That's your team during agent select, plus opponents if Riot includes them there (competitive agent select doesn't), and both teams once the match loads. Players who hide their name show as Hidden, with their stats.
+Yes: current rank, peak rank and RR, SV Score, last five matches and recent mains for every player Riot sends. That's your team during agent select, plus opponents if Riot includes them there, and both teams once the match loads. Names returned by Riot are shown even when the incognito flag is set. If opponent IDs are missing, lookups start when the roster arrives.
 
 **Does it tell me whether I start on attack or defense?**
 Yes, in agent select, in the app and in the optional overlay along with the map. Red attacks first, Blue defends first. That rule is checked on competitive matches and applied to the other Spike modes.

@@ -261,6 +261,22 @@ describe('GameLoop', () => {
     expect(selectRank({ mmr: { status: 'done', peak: { rank } } })).toBeUndefined();
   });
 
+  it('fills partial ally rows before finding opponents and skips blank IDs', async () => {
+    const h = harness();
+    h.r.pregame = {
+      ID: 'M1', AllyTeam: { Players: [{ Subject: ME }, { Subject: ' ' }] },
+      Teams: [
+        { TeamID: 'Blue', Players: [{ Subject: ME }, { Subject: ALLY }] },
+        { TeamID: 'Red', Players: [{ Subject: ENEMY_HIDDEN, PlayerIdentity: ident(true) }] },
+      ],
+    };
+    await h.loop.tick();
+    const v = h.loop.snapshot().pregame!;
+    expect(v.allies.map((p) => p.puuid)).toEqual([ME, ALLY]);
+    expect(v.enemies?.[0]).toMatchObject({ puuid: ENEMY_HIDDEN, name: `n-${ENEMY_HIDDEN}`, teamId: 'Red' });
+    expect(h.mmr.ensure.mock.calls.map((c) => c[0])).toEqual([ME, ALLY, ENEMY_HIDDEN]);
+  });
+
   it('competitive agent select without an enemy roster shows none and looks up none', async () => {
     const h = harness();
     h.r.pregame = { ID: 'M1', MapID: 'x', QueueID: 'competitive', AllyTeam: { TeamID: 'Red', Players: [{ Subject: ME, PlayerIdentity: ident(false) }] }, EnemyTeam: null };

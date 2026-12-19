@@ -54,23 +54,16 @@ export function analyzeMatches(rows: MatchRow[]) {
 
 /** Highest competitive tier seen across all seasons in an MMR response. */
 export function peakTier(mmr: any): number {
-  let peak = 0;
-  const queues = mmr?.QueueSkills ?? {};
-  for (const q of Object.values<any>(queues)) {
-    for (const s of Object.values<any>(q?.SeasonalInfoBySeasonID ?? {})) {
-      peak = Math.max(peak, Number(s?.CompetitiveTier) || 0);
-      for (const t of Object.keys(s?.WinsByTier ?? {})) peak = Math.max(peak, Number(t) || 0);
-    }
-  }
-  return peak;
+  return currentAndPeak(mmr).peakTier;
 }
 
 /** Current rank/RR for a season, falling back to LatestCompetitiveUpdate. */
 export function seasonRank(mmr: any, seasonId?: string): { tier: number; rr: number; leaderboardRank: number } {
   const comp = mmr?.QueueSkills?.competitive?.SeasonalInfoBySeasonID ?? {};
-  const s = seasonId ? comp[seasonId] : undefined;
+  const s = seasonId ? Object.entries<any>(comp).find(([id, row]) => String(row?.SeasonID ?? id).toLowerCase() === seasonId.toLowerCase())?.[1] : undefined;
   if (s) return { tier: Number(s.CompetitiveTier) || 0, rr: Number(s.RankedRating) || 0, leaderboardRank: Number(s.LeaderboardRank) || 0 };
   const l = mmr?.LatestCompetitiveUpdate;
+  if (seasonId && l?.SeasonID && String(l.SeasonID).toLowerCase() !== seasonId.toLowerCase()) return { tier: 0, rr: 0, leaderboardRank: 0 };
   return { tier: Number(l?.TierAfterUpdate) || 0, rr: Number(l?.RankedRatingAfterUpdate) || 0, leaderboardRank: 0 };
 }
 
@@ -126,6 +119,11 @@ export function currentAndPeak(mmr: any, actId?: string): { currentTier: number;
   if (currentTier <= 2) {
     currentTier = 0;
     rr = 0;
+  }
+  // Some responses only include the most recent competitive update.
+  if (Number(latest?.TierAfterUpdate) > peakTier) {
+    peakTier = Number(latest.TierAfterUpdate);
+    peakSeasonId = latest.SeasonID ? String(latest.SeasonID).toLowerCase() : undefined;
   }
   if (peakTier <= 2) {
     peakTier = 0;

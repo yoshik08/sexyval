@@ -2,6 +2,7 @@ import { trsTone } from './RoundBreakdown';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { LiveDensity, MatchSummary, PlayerRow, RankInfo } from '../../../shared/types';
+import { selectRank } from '../../../shared/pregameRoster';
 import { trackerUrl } from '../../../shared/tracker';
 import { api } from '../lib/api';
 import { cx, kd } from '../lib/format';
@@ -11,7 +12,7 @@ import { openPlayer } from '../lib/store';
 import { Img, Skeleton } from './ui';
 import { LifetimeLine, MmrChip } from './lifetime';
 
-export const isHidden = (p: PlayerRow) => p.incognito && !p.isMe && !p.name;
+export const isHidden = (p: PlayerRow) => !!p.nameUnavailable && !p.name;
 
 // ---------------- density + expansion ----------------
 
@@ -216,13 +217,14 @@ function RankIcon({ rank, size, className }: { rank?: RankInfo; size: number; cl
  */
 export function RankPair({ p, open }: { p: PlayerRow; open?: boolean }) {
   const grow = { transform: open ? 'scale(1.14)' : 'scale(1)', transition: 'transform 220ms var(--ease-out)' };
-  if (!p.mmr) {
+  const rank = selectRank(p);
+  if (!p.mmr || (rank && p.mmr.status !== 'done')) {
     return (
-      <span className="flex items-center gap-1.5" title={p.rank && p.rank.tier > 2 ? p.rank.name : 'Unrated'}>
+      <span className="flex items-center gap-1.5" title={rank?.name ?? 'Unrated'}>
         <span style={grow} className="inline-flex origin-center">
-          <RankIcon rank={p.rank && p.rank.tier > 2 ? p.rank : undefined} size={24} />
+          <RankIcon rank={rank} size={24} />
         </span>
-        <span className="w-[22px]" />
+        {p.mmr?.status === 'loading' ? <Skeleton className="h-[18px] w-[18px] rounded-full" /> : <span className="w-[22px]" />}
       </span>
     );
   }
@@ -261,7 +263,7 @@ export function RankPair({ p, open }: { p: PlayerRow; open?: boolean }) {
 // ---------------- tracker ----------------
 
 export function TrackerButton({ p, compact }: { p: Pick<PlayerRow, 'name' | 'tag' | 'incognito' | 'isMe'>; compact?: boolean }) {
-  if ((p.incognito && !p.isMe) || !trackerUrl(p.name, p.tag)) return null;
+  if (!trackerUrl(p.name, p.tag)) return null;
   return (
     <button
       type="button"
@@ -373,6 +375,7 @@ function OpenedExtras({ p, open, narrow }: { p: PlayerRow; open?: boolean; narro
 
 /** Expanded content: rank names, peak act, score breakdown, last 5 as mini rows, lifetime line, tracker.gg. */
 export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boolean; open?: boolean }) {
+  const rank = selectRank(p);
   const cur = p.mmr?.status === 'done' ? p.mmr.current : undefined;
   const peak = p.mmr?.status === 'done' ? p.mmr.peak : undefined;
   const s = p.svScore;
@@ -380,7 +383,7 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
     <div className="flex flex-col gap-3 pb-1 pt-3">
       <div className={cx('grid gap-3', narrow ? 'grid-cols-1' : 'grid-cols-2')}>
         <div className="flex min-w-0 items-center gap-2.5">
-          {p.mmr?.status === 'done' ? <RankIcon rank={cur?.rank} size={32} /> : <Skeleton className="h-8 w-8 rounded-full" />}
+          {rank || p.mmr?.status === 'done' ? <RankIcon rank={rank} size={32} /> : p.mmr?.status === 'error' ? <span>—</span> : <Skeleton className="h-8 w-8 rounded-full" />}
           <div className="min-w-0">
             <div className="text-2xs text-faint">Current</div>
             {narrow && cur?.rank ? (
@@ -389,12 +392,12 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
                 <div className="num text-xs text-muted">{cur.rr} RR</div>
               </>
             ) : (
-              <div className="truncate text-sm font-medium text-ink">{p.mmr?.status === 'error' ? '—' : cur?.rank ? `${cur.rank.name} · ${cur.rr} RR` : p.mmr?.status === 'done' ? 'Unrated' : '…'}</div>
+              <div className="truncate text-sm font-medium text-ink">{cur?.rank ? `${cur.rank.name} · ${cur.rr} RR` : rank?.name ?? (p.mmr?.status === 'error' ? '—' : p.mmr?.status === 'done' ? 'Unrated' : '…')}</div>
             )}
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2.5">
-          {p.mmr?.status === 'done' ? <RankIcon rank={peak?.rank} size={32} /> : <Skeleton className="h-8 w-8 rounded-full" />}
+          {p.mmr?.status === 'done' ? <RankIcon rank={peak?.rank} size={32} /> : p.mmr?.status === 'error' ? <span>—</span> : <Skeleton className="h-8 w-8 rounded-full" />}
           <div className="min-w-0">
             <div className="text-2xs text-faint">Peak</div>
             {narrow && peak?.rank ? (

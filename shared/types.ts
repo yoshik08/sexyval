@@ -128,6 +128,7 @@ export interface MmrState {
 
 export interface PlayerRow {
   puuid: string;
+  nameUnavailable?: boolean;
   name?: string;
   tag?: string;
   incognito: boolean;

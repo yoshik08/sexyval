@@ -81,8 +81,8 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
                         <button className="press shrink-0 rounded-sm" title="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           {r.agentIcon ? <Img src={r.agentIcon} alt={r.agentName ?? ''} className="h-7 w-7 rounded-sm" /> : <span className="block h-7 w-7 rounded-sm bg-white/5" />}
                         </button>
-                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 truncate" fallback={<span className="italic text-faint">{r.hidden ? 'Hidden' : 'Unknown player'}</span>} />
-                        <EncounterChip puuid={r.puuid} skip={r.puuid === myPuuid || r.hidden} />
+                        <PlayerName name={r.name} tag={r.tag} className="min-w-0 whitespace-normal [overflow-wrap:anywhere]" fallback={<span className="italic text-faint">Name unavailable</span>} />
+                        <EncounterChip puuid={r.puuid} skip={r.puuid === myPuuid} />
                         <button className="press ml-1 shrink-0 text-faint hover:text-ink" title="Open profile" aria-label="Open profile" onClick={() => onOpenProfile(r.puuid)}>
                           <ArrowRight size={12} weight="bold" />
                         </button>
@@ -185,7 +185,7 @@ function RecentPlayers({ onOpen }: { onOpen: (puuid: string) => void }) {
         <div key={e.puuid} className="flex items-center gap-3 border-b border-line px-5 py-2.5 last:border-b-0">
           <Img src={e.agentIcon} alt="" className="h-8 w-8 rounded-lg bg-white/5" />
           <div className="min-w-0 flex-1">
-            <PlayerName name={e.name} tag={e.tag} className="truncate text-sm" fallback={<span className="text-faint">Unknown player</span>} />
+            <PlayerName name={e.name} tag={e.tag} className="min-w-0 whitespace-normal text-sm [overflow-wrap:anywhere]" fallback={<span className="text-faint">Unknown player</span>} />
             <div className="text-xs text-muted">
               {e.with ? `${e.with}× teammates (${e.winsWith}–${e.with - e.winsWith})` : ''}
               {e.with && e.against ? ' · ' : ''}
@@ -281,8 +281,8 @@ export function ProfilesScreen({ connected, myPuuid, initialQuery, historyQueue,
             <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4 p-6">
               <div>
                 <div className="label">{profile.title ?? 'No title'}</div>
-                <h2 className="mt-1 font-display text-stat font-bold uppercase tracking-wide">
-                  <PlayerName name={profile.name} tag={profile.tag} fallback={profile.hidden ? 'Hidden' : 'Unknown'} />
+                <h2 className="mt-1 text-stat font-bold [overflow-wrap:anywhere]">
+                  <PlayerName name={profile.name} tag={profile.tag} fallback="Name unavailable" />
                 </h2>
                 <div className="mt-1 text-sm text-muted">Level {profile.level ?? '–'}{profile.leaderboardRank ? ` · Leaderboard #${profile.leaderboardRank}` : ''}</div>
                 <div className="mt-3 flex flex-wrap gap-2">
