@@ -37,7 +37,6 @@ export class PerformanceService {
   }
 
   private label(puuid: string, d?: TrimmedDetails): { name?: string; tag?: string } {
-    if (this.names.isMasked(puuid)) return {};
     const n = this.names.get(puuid);
     const p = d?.players.find((x) => x.subject === puuid);
     return { name: p?.gameName || n?.name, tag: p?.tagLine || n?.tag };

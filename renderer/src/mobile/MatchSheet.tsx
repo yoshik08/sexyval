@@ -108,7 +108,7 @@ export function MatchSheet({ matchId, myPuuid, onClose, onOpenPlayer }: { matchI
                       .filter((r) => r.teamId === t.teamId)
                       .sort((a, b) => b.acs - a.acs)
                       .map((r, i) => (
-                        <PlayerRow key={r.puuid} r={r} me={r.puuid === myPuuid} first={i === 0} peak={peaks?.[r.puuid]} onOpen={r.name || r.hidden ? () => onOpenPlayer(r.puuid) : undefined} />
+                        <PlayerRow key={r.puuid} r={r} me={r.puuid === myPuuid} first={i === 0} peak={peaks?.[r.puuid]} onOpen={r.puuid ? () => onOpenPlayer(r.puuid) : undefined} />
                       ))}
                   </div>
                 </section>
@@ -131,11 +131,11 @@ function PlayerRow({ r, me, first, peak, onOpen }: { r: ScoreboardRow; me: boole
     <>
       {r.agentIcon ? <Img src={img(r.agentIcon)} alt={r.agentName ?? ''} className="h-10 w-10 shrink-0 rounded-[12px] bg-white/[0.05]" /> : <span className="h-10 w-10 shrink-0 rounded-[12px] bg-white/[0.05]" />}
       <div className="min-w-0 flex-1">
-        <div className={cx('flex items-center gap-1.5 truncate text-[14px] font-medium', me ? 'text-ink' : 'text-ink/90')}>
-          <span className="truncate">{r.name ?? <span className="text-faint">Hidden</span>}</span>
-          {r.tag && <span className="shrink-0 text-faint">#{r.tag}</span>}
+        <div className={cx('whitespace-normal [overflow-wrap:anywhere] text-[14px] font-medium', me ? 'text-ink' : 'text-ink/90')}>
+          <bdi>{r.name || <span className="text-faint">Unavailable</span>}</bdi>
+          {r.tag && <span className="text-faint">#{r.tag}</span>}
         </div>
-        <div className="num truncate text-[11px] text-muted">
+        <div className="num whitespace-normal text-[11px] text-muted">
           {r.adr != null ? `${r.adr} ADR` : '– ADR'} · {r.hsPct != null ? `${r.hsPct}% HS` : '– HS'} · {r.firstBloods ?? '–'} FB
         </div>
       </div>

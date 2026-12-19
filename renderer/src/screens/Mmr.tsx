@@ -503,7 +503,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   const tv = shown ?? undefined;
   const mode: 'solo' | 'team' = !tv ? 'solo' : pref === 'auto' ? (stackedGames(tv.team.estimate.team) ? 'team' : 'solo') : pref;
   const soloView = tv?.solo;
-  const picks = players.filter((p) => !p.isMe && !(p.incognito && !p.isMe) && p.name);
+  const picks = players.filter((p) => !p.isMe && p.name);
   return (
     <div className="mx-auto max-w-[1180px] px-6 pb-16 pt-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader

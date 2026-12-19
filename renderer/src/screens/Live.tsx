@@ -260,7 +260,7 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
         <div className="min-w-0">
           <div className="t-head truncate text-[19px]">{p.agent?.name ?? '—'}</div>
           <div className="truncate text-sm text-muted">
-            {hidden ? <span className="italic text-faint">Hidden</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
+            {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
           </div>
           {hidden && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
           {!hidden && !p.isMe && <div className="mt-1"><EncounterChip puuid={p.puuid} /></div>}
@@ -301,7 +301,7 @@ function EnemyRanks({ v }: { v: PregameView }) {
               {rank?.icon && <Img src={rank.icon} alt="" className="h-7 w-7 shrink-0 object-contain" />}
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink">{label}</div>
-                <div className="max-w-[120px] truncate text-xs text-muted">{isHidden(p) ? 'Hidden' : p.name || p.agent?.name || 'Opponent'}</div>
+                <div className="max-w-[120px] truncate text-xs text-muted">{isHidden(p) ? 'Unavailable' : p.name || p.agent?.name || 'Opponent'}</div>
               </div>
             </div>
           );
@@ -424,7 +424,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
             <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
               <span className="min-w-0 truncate">
                 {hidden ? (
-                  <span className="italic text-faint">Hidden</span>
+                  <span className="italic text-faint">Unavailable</span>
                 ) : p.name ? (
                   <PlayerName name={p.name} tag={p.tag} />
                 ) : (
@@ -467,7 +467,7 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium">
               <span className="min-w-0 truncate">
-                {hidden ? <span className="italic text-faint">Hidden</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="h-3.5 w-28" />}
+                {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="h-3.5 w-28" />}
               </span>
               {p.isMe && <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-semibold text-ink">You</span>}
               <PartyChip p={p} enemy={enemy} />
@@ -539,7 +539,7 @@ function InGame({ v }: { v: CoreGameView }) {
       <div className="flex items-center justify-between gap-4 px-6 pt-5 xl:px-8 m:flex-col m:items-stretch m:gap-3 m:px-4">
         <p className="text-xs text-faint">{onPhone ? 'Tap' : 'Click'} a player for ranks, SV Score, their last five, lifetime stats and estimated MMR. Players who hide their name show as Hidden, with their stats.</p>
         <div className="flex shrink-0 items-center gap-2">
-          <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !(p.incognito && !p.isMe)).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
+          <CopyLobby players={[...v.myTeam.map((p) => ({ p, team: 'A' })), ...v.enemyTeam.map((p) => ({ p, team: 'B' }))].filter(({ p }) => !!p.name).map(({ p, team }) => ({ name: p.name, tag: p.tag, team }))} />
           {!onPhone && <DensityToggle />}
         </div>
       </div>

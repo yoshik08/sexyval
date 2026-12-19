@@ -217,14 +217,9 @@ export class HistoryService {
   }
 }
 
-/**
- * Batches name lookups (PUT name-service) and caches forever in memory. Players a live match marked
- * incognito are masked for the rest of the session: Riot withholds their name in that view, so it is
- * never asked for, returned or indexed, even though their stats are.
- */
+/** Cache only names returned by Riot. An incognito flag is not a name-service result. */
 export class NameService {
   private names = new Map<string, { name: string; tag: string }>();
-  private masked = new Set<string>();
   private queue = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failed = new Map<string, number>();
@@ -235,34 +230,25 @@ export class NameService {
   ) {}
 
   get(puuid: string): { name: string; tag: string } | undefined {
-    return this.masked.has(puuid) ? undefined : this.names.get(puuid);
-  }
-
-  /** Marks players whose name Riot withholds (PlayerIdentity.Incognito). */
-  mask(puuids: string[]): void {
-    for (const p of puuids) if (p) this.masked.add(p);
-  }
-
-  isMasked(puuid: string): boolean {
-    return this.masked.has(puuid);
+    return this.names.get(puuid);
   }
 
   /** Requests names and waits (bounded) until they arrive. */
   async waitFor(puuids: string[], timeoutMs = 2500): Promise<void> {
     this.request(puuids);
     const end = Date.now() + timeoutMs;
-    while (Date.now() < end && puuids.some((p) => !this.names.has(p) && !this.masked.has(p) && Date.now() - (this.failed.get(p) ?? 0) > 30_000)) {
+    while (Date.now() < end && puuids.some((p) => !this.names.has(p) && Date.now() - (this.failed.get(p) ?? 0) > 30_000)) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
 
   entries(): [string, { name: string; tag: string }][] {
-    return [...this.names.entries()].filter(([p]) => !this.masked.has(p));
+    return [...this.names.entries()];
   }
 
   request(puuids: string[]): void {
     for (const p of puuids) {
-      if (this.names.has(p) || this.masked.has(p)) continue;
+      if (!p || this.names.has(p)) continue;
       if (Date.now() - (this.failed.get(p) ?? 0) < 30_000) continue;
       this.queue.add(p);
     }

@@ -44,16 +44,15 @@ describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () =>
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
-  it('returns a cached profile header without fetching match details or a masked name', async () => {
-    const maskedNames = new NameService(api, () => undefined);
-    maskedNames.mask([PERSONA.at]);
-    const maskedProfiles = new ProfileService(api, assets, catalog, history, maskedNames);
+  it('returns a cached profile header without fetching match details or an uncached name', async () => {
+    const coldNames = new NameService(api, () => undefined);
+    const coldProfiles = new ProfileService(api, assets, catalog, history, coldNames);
     const before = mock.requests.length;
     const rank = assets.rank(18);
-    const header = await maskedProfiles.header(PERSONA.at, () => ({
+    const header = await coldProfiles.header(PERSONA.at, () => ({
       status: 'done', current: { rank, rr: 42 }, peak: { rank },
     }));
-    expect(header).toMatchObject({ rank, peak: rank, rr: 42, hidden: true, matchesLoading: true, matches: [] });
+    expect(header).toMatchObject({ rank, peak: rank, rr: 42, matchesLoading: true, matches: [] });
     expect(header.name).toBeUndefined();
     expect(mock.requests).toHaveLength(before);
   });
@@ -113,24 +112,19 @@ describe('lifetime + estimated MMR against the mock', { timeout: 20_000 }, () =>
     expect(peak).toBeLessThanOrEqual(4);
   }, 60_000);
 
-  it('hidden-name players get lifetime, estimate and profile stats, but never a name', async () => {
-    names.mask([PERSONA.below]);
-    const before = mock.requests.length;
+  it('keeps the supplied Riot ID across estimates, profiles and match scoreboards', async () => {
     const v = await mk().get(PERSONA.below, 20);
     expect(v.totalMatches).toBeGreaterThan(20);
     const est = new MmrEstimateService(api, assets, catalog, history, names, profiles, path.join(dir, 'mmr'));
-    expect((await est.get(PERSONA.below)).name).toBeUndefined();
+    const estimate = await est.get(PERSONA.below);
     const prof = await profiles.profile(PERSONA.below);
-    expect(prof.hidden).toBe(true);
-    expect(prof.name ?? prof.tag).toBeUndefined();
+    expect(prof.name).toBeTruthy();
+    expect(prof.tag).toBeTruthy();
+    expect(estimate.name).toBe(prof.name);
     expect(prof.matches.length).toBeGreaterThan(0);
-    const calls = mock.requests.slice(before);
-    expect(calls.some((c) => c.includes('/name-service/'))).toBe(false);
-    // A scoreboard with them in it shows them as Hidden too.
     const board = await profiles.matchDetail(prof.matches[0].matchId);
     const row = board.rows.find((r) => r.puuid === PERSONA.below)!;
-    expect(row.hidden).toBe(true);
-    expect(row.name).toBeUndefined();
+    expect(row).toMatchObject({ name: prof.name, tag: prof.tag });
     await expect(profiles.resolve('nobody#hidden')).rejects.toThrow();
   });
 

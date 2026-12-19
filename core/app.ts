@@ -317,7 +317,7 @@ export async function createApp(shell: AppShell) {
   const profiles = new ProfileService(api, assets, catalog, history, names);
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
   // Who someone is (Squad's premade names, the encounter list) stays out for players who hide their name.
-  const hiddenInMatch = (p: string) => (loop?.isHidden(p) ?? false) || names.isMasked(p);
+  const hiddenInMatch = (p: string) => loop?.isHidden(p) ?? false;
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'), hiddenInMatch);
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles, hiddenInMatch);
   const squad = new SquadService({ api, assets, catalog, history, names, profiles, mmr: mmrEstimate, isHidden: hiddenInMatch, livePenalty: () => loop?.partyPenalty(), onUpdate: (v) => shell.emit('mmr-team', v) });

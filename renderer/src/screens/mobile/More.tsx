@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AppState } from '../../../../shared/types';
+import { accountScreen } from '../../../../shared/accountScreen';
+import { SignInScreen } from './SignIn';
 import type { AccountInfo } from '../../../../shared/features';
 import { api } from '../../lib/api';
 import { Btn, ErrorNote } from '../../components/kit';
@@ -20,15 +21,32 @@ const STATUS: Record<AccountInfo['status'], string> = {
  * The account at the top of More (docs/android-design.md C6 "More" and "Settings › Accounts"): each signed-in
  * account with Sign in again and Remove, the same `accounts:*` calls as desktop Settings.
  */
-export function AccountSection({ state }: { state: AppState | null }) {
-  const [list, setList] = useState<AccountInfo[]>([]);
+export function AccountSection({ recovery = false, mock = false }: { recovery?: boolean; mock?: boolean }) {
+  const [list, setList] = useState<AccountInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
-  // Account statuses change with every re-auth, which also publishes a new state.
   useEffect(() => {
-    void api.rpc<AccountInfo[]>('accounts:list').then(setList);
-  }, [state]);
+    let current = true;
+    const off = api.on<AccountInfo[]>('accounts', (accounts) => {
+      current = false; // Never replace a newer event with the initial snapshot.
+      setList(accounts);
+      setError(null);
+    });
+    void api.rpc<AccountInfo[]>('accounts:list').then(
+      (accounts) => { if (current) setList(accounts); },
+      () => { if (current) setError('Could not load saved accounts'); },
+    );
+    return () => { current = false; off(); };
+  }, [attempt]);
+
+  if (!list) return (
+    <div className="px-5 pt-[calc(var(--sat)+32px)] text-muted">
+      {error ? <Btn onClick={() => { setError(null); setAttempt((n) => n + 1); }}>Retry loading accounts</Btn> : 'Checking saved accounts…'}
+    </div>
+  );
+  if (accountScreen(recovery, list) === 'welcome') return <SignInScreen mock={mock} />;
 
   // Another Riot account on this phone: Riot's own sign-in page, like the first one (2.2.1: the phone had no button).
   const add = async () => {
@@ -49,7 +67,6 @@ export function AccountSection({ state }: { state: AppState | null }) {
       setError((e as Error).message);
     } finally {
       setBusy(null);
-      setList(await api.rpc<AccountInfo[]>('accounts:list'));
     }
   };
   const use = async (id: string) => {
@@ -62,15 +79,16 @@ export function AccountSection({ state }: { state: AppState | null }) {
       setError((e as Error).message);
     } finally {
       setBusy(null);
-      setList(await api.rpc<AccountInfo[]>('accounts:list'));
     }
   };
 
-  const run = async (id: string, what: 'again' | 'remove') => {
+  const run = async (id: string, what: 'again' | 'remove' | 'retry') => {
     setBusy(id);
     setError(null);
     try {
-      if (what === 'again') {
+      if (what === 'retry') {
+        if (!(await api.rpc<boolean>('accounts:retry', id))) setError('Could not reconnect. Try again or sign in again.');
+      } else if (what === 'again') {
         if (await api.rpc<boolean>('accounts:signInAgain', id)) showToast('Signed in again', 'ok');
       } else {
         await api.rpc('accounts:remove', id);
@@ -80,12 +98,12 @@ export function AccountSection({ state }: { state: AppState | null }) {
       setError((e as Error).message);
     } finally {
       setBusy(null);
-      setList(await api.rpc<AccountInfo[]>('accounts:list'));
     }
   };
 
   return (
-    <div>
+    <div className={recovery ? 'px-[var(--gutter)] pb-[calc(var(--sab)+48px)] pt-[calc(var(--sat)+16px)]' : undefined}>
+      {recovery && <p className="text-sm text-muted">Your accounts are saved. Sign in again or choose another account.</p>}
       <h2 className="t-head mb-3 mt-7 text-lg">{list.length > 1 ? 'Accounts' : 'Account'}</h2>
       <div className="flex flex-col gap-2">
         {list.map((a) => (
@@ -102,6 +120,9 @@ export function AccountSection({ state }: { state: AppState | null }) {
               {STATUS[a.status]}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
+              {recovery && a.active && a.status !== 'expired' && (
+                <Btn size="sm" className="tap" disabled={busy != null} onClick={() => void run(a.id, 'retry')}>Try again</Btn>
+              )}
               {!a.active && (
                 <Btn size="sm" tone="primary" className="tap" disabled={busy != null} onClick={() => void use(a.id)}>
                   Use this account
@@ -128,7 +149,7 @@ export function AccountSection({ state }: { state: AppState | null }) {
       </Btn>
       <p className="mt-2 text-xs text-faint">
         Each account signs in on Riot’s own page and keeps its own store history, matches and widget.
-        {list.length > 1 && ' Double-tap More at the bottom to switch between them.'}
+        {!recovery && list.length > 1 && ' Double-tap More at the bottom to switch between them.'}
       </p>
       {error && (
         <div className="mt-3">

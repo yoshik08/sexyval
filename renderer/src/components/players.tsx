@@ -11,7 +11,7 @@ import { openPlayer } from '../lib/store';
 import { Img, Skeleton } from './ui';
 import { LifetimeLine, MmrChip } from './lifetime';
 
-export const isHidden = (p: PlayerRow) => p.incognito && !p.isMe;
+export const isHidden = (p: PlayerRow) => p.incognito && !p.isMe && !p.name;
 
 // ---------------- density + expansion ----------------
 
@@ -423,7 +423,7 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
       ) : (
         <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5 text-xs text-muted">{p.last5.status === 'loading' || p.last5.status === 'idle' ? 'Loading recent matches…' : 'No SV Score: fewer than 3 recent matches with round data.'}</div>
       )}
-      {isHidden(p) && <div className="text-2xs text-faint">This player hides their name, so Riot doesn’t show it here. Their stats still load.</div>}
+      {isHidden(p) && <div className="text-2xs text-faint">Name unavailable from Riot</div>}
       <Mains p={p} />
       {p.last5.matches.length > 0 && (
         <div className="-mx-1.5 flex flex-col">

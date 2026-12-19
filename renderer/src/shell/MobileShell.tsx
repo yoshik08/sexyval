@@ -24,7 +24,7 @@ import { AppBar, BarButton } from '../components/mobile/AppBar';
 import { showToast, Toasts } from '../components/ui';
 import { haptic } from '../lib/haptics';
 import { nextAccount, tap, type TapState } from '../../../shared/doubleTap';
-import { SignInScreen } from '../screens/mobile/SignIn';
+import { AccountSection } from '../screens/mobile/More';
 import { NotifyPrompt } from '../screens/mobile/NotifyPrompt';
 import { onBack } from './back';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
@@ -352,7 +352,7 @@ export function MobileShell() {
   if (state.conn.tokenSource === 'none') {
     return (
       <div className="screen-in h-full overflow-y-auto overscroll-y-contain">
-        <SignInScreen mock={state.conn.mock} />
+        <AccountSection recovery mock={state.conn.mock} />
         <Toasts className={TOASTS} />
       </div>
     );

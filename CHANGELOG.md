@@ -6,6 +6,8 @@ See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md
 
 ## What's new in 2.9.10 (SexyVal for Android 2.3.4)
 
+- **Same-version rebuild.** Show available Riot IDs in live play and match results. Long names wrap on Android. When a session expires, saved accounts stay available for switching and signing in again. Install this rebuild over the existing app to keep your data.
+
 - **Enemy ranks in agent select.** See available ranks above your team as soon as Riot shares opponents. When Riot withholds the roster, ranks wait until player IDs arrive.
 - **Competitive alerts on Android.** The match alert includes the map and whether you start on ATK or DEF. Live watch waits for both details and stays quiet for other queues.
 - **Account switching.** Home, Store, History and the Android widget follow the active player. Queued requests check the account again before sending.

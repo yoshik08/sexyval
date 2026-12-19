@@ -42,7 +42,7 @@ export function SettingsScreen({ state, initialTab }: { state: AppState | null; 
       <PageHeader title="Settings" />
       <Segmented value={tab} options={TABS} onChange={setTab} className="mb-8" />
       {tab === 'general' && <General state={state} />}
-      {tab === 'accounts' && (onPhone ? <AccountSection state={state} /> : <Accounts state={state} />)}
+      {tab === 'accounts' && (onPhone ? <AccountSection /> : <Accounts state={state} />)}
       {tab === 'data' && <DataRecoveryTab />}
       {tab === 'network' && <NetworkTab />}
       {tab === 'performance' && <PerformanceTab />}
