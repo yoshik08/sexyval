@@ -1,0 +1,25 @@
+name: Start SexyVal 2.9.10 release once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dispatch-2-9-10.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    if: github.event.before == 'ac918168a68cda78fed873440e9b0e086f4edb04' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start Release from the clean main tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..40}; do
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.tree.sha)
+            if [ "$tree" = "4f861f509a84532baad656bc9749421fde0f36ce" ]; then break; fi
+            sleep 5
+          done
+          test "$tree" = "4f861f509a84532baad656bc9749421fde0f36ce"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f android=true -f publish=true
