@@ -116,7 +116,7 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
     void SvNotify.show({ channel: o?.channel ?? 'store', title, body, nav: o?.skin ? `skin:${o.skin}` : o?.nav, tag: o?.tag, image: o?.image, color: o?.color }).catch((e) => log.warn('notification failed', e));
   };
 
-  // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a heads-up "Match found" with its own
+  // The match on the PC, on the phone (shared/liveNotify.ts, design spec C8): a Competitive map and starting-side alert with its own
   // double-pulse haptic, then one ongoing notice through agent select and the match, gone back in the menus.
   let lastPhase: AppState['phase'] = 'idle';
   let liveKey: string | null = null;

@@ -239,7 +239,7 @@ function General({ state }: { state: AppState | null }) {
               checked={s.liveWatch}
               onChange={(v) => set({ liveWatch: v })}
               label="Live watch"
-              hint="While Valorant is open on your PC, SexyVal checks your party every 10 seconds (every second in queue) and tells you when your match is found, even with the app closed. A quiet notification shows while it watches; it stops by itself 15 minutes after the game closes."
+              hint="Get the map and starting side (ATK or DEF) for Competitive matches even with the app closed. A quiet notification stays visible while watching. Live watch stops 15 minutes after Valorant closes."
             />
             <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No skin videos and nothing loaded ahead of time. Animations are kept to a minimum." />
           </>
