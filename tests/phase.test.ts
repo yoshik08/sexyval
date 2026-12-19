@@ -1,3 +1,4 @@
+import { selectRank } from '../shared/pregameRoster';
 import { describe, expect, it, vi } from 'vitest';
 import { FAST_MS, nextDelay, phaseEventUri, phaseFrom, phaseLabel, WAIT_MS } from '../shared/phase';
 import { parsePartyCore, parseQueueEntryTime } from '../shared/party';
@@ -228,6 +229,38 @@ describe('GameLoop', () => {
     expect(v.enemies![1]).toMatchObject({ teamId: 'Blue', incognito: true, name: undefined });
     expect(h.history.ensure.mock.calls.map((c) => c[0])).toContain('enemy-2');
     expect(h.loop.isHidden('enemy-2')).toBe(true);
+  });
+
+  it('starts enemy ranks from Teams before lock-in and merges late direct rows without exposing names', async () => {
+    const h = harness();
+    const ally = { TeamID: 'Blue', Players: [{ Subject: ME }, { Subject: 'ally' }] };
+    const enemy = { Subject: 'rival', CompetitiveTier: 14, PlayerIdentity: ident(true) };
+    h.r.pregame = {
+      ID: 'M1', AllyTeam: ally, EnemyTeam: null, EnemyTeamSize: 5, EnemyTeamLockCount: 0,
+      Teams: [ally, { TeamID: 'Red', Players: [enemy, { Subject: ME }, { Subject: 'ally' }, { Subject: ' ' }] },
+        { TeamID: 'Observer', Players: [{ Subject: 'observer' }] }],
+    };
+    await h.loop.tick();
+    expect(h.loop.snapshot().pregame?.enemies?.map((p) => p.puuid)).toEqual(['rival']);
+    expect(h.mmr.ensure.mock.calls.map((c) => c[0])).toEqual([ME, 'ally', 'rival']);
+    expect(h.api.coreGamePlayer).not.toHaveBeenCalled();
+    h.r.pregame.EnemyTeam = { TeamID: 'Red', Players: [{ Subject: 'rival' }, { Subject: 'late' }] };
+    await h.loop.tick();
+    const v = h.loop.snapshot().pregame!;
+    expect(v.enemies?.map((p) => p.puuid)).toEqual(['rival', 'late']);
+    expect(v.enemies?.[0]).toMatchObject({ incognito: true, name: undefined, teamId: 'Red' });
+    expect(h.loop.isHidden('rival')).toBe(true);
+    expect(h.mmr.ensure).toHaveBeenCalledWith('late');
+  });
+
+  it('uses a visible lobby tier while loading and prefers the current rank over peak', () => {
+    const rank = { tier: 14, name: 'Gold 3' };
+    const current = { tier: 15, name: 'Platinum 1' };
+    expect(selectRank({ rank, mmr: { status: 'loading' } })).toBe(rank);
+    expect(selectRank({ rank, mmr: { status: 'error' } })).toBe(rank);
+    expect(selectRank({ rank, mmr: { status: 'done', current: { rank: current, rr: 12 }, peak: { rank } } })).toBe(current);
+    expect(selectRank({ rank, mmr: { status: 'done', current: { rr: 0 } } })).toBeUndefined();
+    expect(selectRank({ mmr: { status: 'done', peak: { rank } } })).toBeUndefined();
   });
 
   it('competitive agent select without an enemy roster shows none and looks up none', async () => {

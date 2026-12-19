@@ -337,13 +337,14 @@ export function MobileShell() {
   if (puuid) lastPuuid.current = puuid;
 
   const pregameAllies = state?.pregame?.allies;
+  const pregameEnemies = state?.pregame?.enemies;
   const coreMine = state?.coregame?.myTeam;
   const coreEnemy = state?.coregame?.enemyTeam;
   const matchPlayers = useMemo(() => {
-    const all = [...(pregameAllies ?? []), ...(coreMine ?? []), ...(coreEnemy ?? [])];
+    const all = [...(pregameAllies ?? []), ...(pregameEnemies ?? []), ...(coreMine ?? []), ...(coreEnemy ?? [])];
     return all.length ? all : NO_PLAYERS;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify([pregameAllies, coreMine, coreEnemy])]);
+  }, [JSON.stringify([pregameAllies, pregameEnemies, coreMine, coreEnemy])]);
 
   // Black until the first state arrives (the splash is black too), so the sign-in screen never flashes for a
   // signed-in account.
