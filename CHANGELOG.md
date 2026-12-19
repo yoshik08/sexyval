@@ -4,6 +4,14 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.10 (SexyVal for Android 2.3.4)
+
+- **Enemy ranks in agent select.** See available ranks above your team as soon as Riot shares opponents. When Riot withholds the roster, ranks wait until player IDs arrive.
+- **Competitive alerts on Android.** The match alert includes the map and whether you start on ATK or DEF. Live watch waits for both details and stays quiet for other queues.
+- **Account switching.** Home, Store, History and the Android widget follow the active player. Queued requests check the account again before sending.
+- **Store recovery.** Android retries after reconnecting, marks expired offers as out of date and avoids repeated error messages.
+- **Navigation and stats.** Back closes filters and detail views first. Friends and Explore have matching titles. Home and Career use the same MMR estimate.
+
 ## What's new in 2.9.9 (SexyVal for Android 2.3.3)
 
 - **Store sync after switching accounts.** The store and wallet check which player is active before sending each request. If Riot reports an account mismatch, they share a sign-in refresh and retry.

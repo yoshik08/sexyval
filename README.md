@@ -37,14 +37,16 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.9</a> and SexyVal for Android 2.3.3, see <a href="#whats-new-in-299-sexyval-for-android-233">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.10</a> and SexyVal for Android 2.3.4, see <a href="#whats-new-in-2910-sexyval-for-android-234">what's new</a></td></tr>
 </table>
 
-## What's new in 2.9.9 (SexyVal for Android 2.3.3)
+## What's new in 2.9.10 (SexyVal for Android 2.3.4)
 
-- **Store sync after switching accounts.** The store and wallet check which player is active before sending each request. If Riot reports an account mismatch, they share a sign-in refresh and retry.
-- **Safer sign-in on Android.** Signing in again with the wrong Riot account keeps your existing sign-in intact. A successful sign-in reloads the store. Automatic retries wait after a failure and you can still retry manually.
-- **Stale offers and balances.** Disconnecting clears the previous store view. Late responses from removed accounts no longer update the archive or trigger watchlist alerts.
+- **Enemy ranks in agent select.** See available ranks above your team as soon as Riot shares opponents. When Riot withholds the roster, ranks wait until player IDs arrive.
+- **Competitive alerts on Android.** The match alert includes the map and whether you start on ATK or DEF. Live watch waits for both details and stays quiet for other queues.
+- **Account switching.** Home, Store, History and the Android widget follow the active player. Queued requests check the account again before sending.
+- **Store recovery.** Android retries after reconnecting, marks expired offers as out of date and avoids repeated error messages.
+- **Navigation and stats.** Back closes filters and detail views first. Friends and Explore have matching titles. Home and Career use the same MMR estimate.
 
 Older versions are in the [changelog](CHANGELOG.md).
 
