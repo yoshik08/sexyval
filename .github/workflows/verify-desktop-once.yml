@@ -1,0 +1,30 @@
+name: Desktop verification
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/verify-desktop-once.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.event.before == '914eadd0eb74800bd96c2cae709ee34fcfc718dc'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 914eadd0eb74800bd96c2cae709ee34fcfc718dc
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run check
+      - run: npm run icon
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SexyVal-Windows-914eadd
+          path: release/*.exe
+          if-no-files-found: error
+          compression-level: 0
