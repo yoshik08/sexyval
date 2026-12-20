@@ -2057,6 +2057,8 @@
   "overlayScale": "medium",
   "overlayDisplay": null,
   "overlayMatchFound": true,
+  "overlayRanks": true,
+  "overlayTab": true,
   "henrikKey": "",
   "liveDensity": "auto",
   "mmrView": "auto",

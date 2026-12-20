@@ -10,6 +10,9 @@ import { createApp, type App } from '../core/app';
 import { desktopRiotPage } from './platform/riotPage';
 import { defaultLockfilePath, defaultShooterLogPath, defaultVaultDir, demosDir } from './riot/localPaths';
 import { AgentSelectOverlay, listDisplays } from './overlay';
+import { RosterOverlay } from './rosterOverlay';
+import { TabHold } from './tabHold';
+import { helperExe } from './services/gameSystem';
 import { promises as fsp } from 'node:fs';
 import { ShopService } from './services/shop';
 import { AccountManager, REAL_AUTH_URLS, type AuthUrls } from './auth/accounts';
@@ -49,6 +52,13 @@ let loop: GameLoop | null = null;
 let shop: ShopService | null = null;
 let valWebSync: ValWebSync | null = null;
 const overlay = new AgentSelectOverlay(getSettings);
+let tabHold: TabHold | null = null;
+// Ranks overlay. Tab is read only during a match (watchTab), never in mock mode: screenshots simulate it.
+const rosterOverlay = new RosterOverlay(getSettings, (on) => {
+  if (MOCK) return;
+  if (on) (tabHold ??= new TabHold(helperExe(), (held) => rosterOverlay.setTab(held))).start();
+  else tabHold?.stop();
+});
 let mock: MockHandle | null = null;
 let accounts: AccountManager | null = null;
 let events: RiotEvents | null = null;
@@ -372,6 +382,7 @@ async function startServices(): Promise<void> {
     deferWhileLite,
     onState: (s) => {
       overlay.update(s);
+      rosterOverlay.update(s);
       onPhase(s);
     },
     eventsState: () => events?.state ?? 'off',
@@ -481,6 +492,8 @@ async function startServices(): Promise<void> {
       overlay.update(loop?.state);
     }
     if (s.overlayPosition !== prev.overlayPosition || s.overlayScale !== prev.overlayScale || s.overlayDisplay !== prev.overlayDisplay) overlay.relayout();
+    if (s.overlayDisplay !== prev.overlayDisplay) rosterOverlay.relayout();
+    if (s.overlayRanks !== prev.overlayRanks || s.overlayTab !== prev.overlayTab) rosterOverlay.update(loop?.state);
     if (s.overlayEnabled && !prev.overlayEnabled) void checkDisplayMode();
   });
 }
@@ -605,7 +618,10 @@ if (!app.requestSingleInstanceLock()) {
       if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => toast('error', msg));
       else toast('error', msg);
     }
-    for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as any, () => overlay.relayout());
+    for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as any, () => {
+        overlay.relayout();
+        rosterOverlay.relayout();
+      });
 
     updater = new AppUpdater({
       getWindow: () => win,
@@ -625,7 +641,7 @@ if (!app.requestSingleInstanceLock()) {
 
     if (process.env.SEXYVAL_SCREENSHOTS && mock) {
       const { runScreenshots } = await import('./screenshots');
-      await runScreenshots(win, mock, () => loop?.pollNow(), path.resolve(process.env.SEXYVAL_SCREENSHOTS), () => overlay.webContents);
+      await runScreenshots(win, mock, () => loop?.pollNow(), path.resolve(process.env.SEXYVAL_SCREENSHOTS), () => overlay.webContents, { webContents: () => rosterOverlay.webContents, tab: (held) => rosterOverlay.setTab(held) });
       quitting = true;
       app.quit();
     }
@@ -642,6 +658,8 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     overlay.destroy();
+    tabHold?.stop();
+    rosterOverlay.destroy();
     quitting = true;
     loop?.stop();
     events?.stop();

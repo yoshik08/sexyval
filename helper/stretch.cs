@@ -9,6 +9,7 @@
 //   stretch.exe foreground                            exe name of the foreground window's process
 //   stretch.exe watchdog <pid> <stateFile>            restores native if <pid> dies while stretched
 //   stretch.exe procwatch <name> <pid> <ms>           prints 1/0 whenever a process named <name> starts/exits; ends with <pid>
+//   stretch.exe keywatch <vk> <name> <pid> <ms>       prints 1/0 when key <vk> is held/released while <name> is in front; ends with <pid>
 //   stretch.exe run <commandFile> <resultFile> [--dry-run]   allow-listed reg/sc/powercfg/schtasks lines
 using System;
 using System.Collections.Generic;
@@ -57,6 +58,7 @@ static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
 
     public static DEVMODE NewMode()
     {
@@ -100,8 +102,9 @@ static class Program
             if (cmd == "foreground") { Console.WriteLine(Foreground()); return 0; }
             if (cmd == "watchdog" && a.Count >= 3) { Watchdog(Int(a[1]), a[2]); return 0; }
             if (cmd == "procwatch" && a.Count >= 4) { ProcWatch(a[1], Int(a[2]), Int(a[3])); return 0; }
+            if (cmd == "keywatch" && a.Count >= 5) { KeyWatch(Int(a[1]), a[2], Int(a[3]), Int(a[4])); return 0; }
             if (cmd == "run" && a.Count >= 3) { return Run(a[1], a[2]); }
-            Console.WriteLine("{\"ok\":false,\"error\":\"usage: list | apply <device> <w> <h> <hz> | restore <device> <w> <h> <hz> <fixed> | foreground | watchdog <pid> <state> | run <cmd> <result> [--dry-run]\"}");
+            Console.WriteLine("{\"ok\":false,\"error\":\"usage: list | apply <device> <w> <h> <hz> | restore <device> <w> <h> <hz> <fixed> | foreground | watchdog <pid> <state> | procwatch <name> <pid> <ms> | keywatch <vk> <name> <pid> <ms> | run <cmd> <result> [--dry-run]\"}");
             return 2;
         }
         catch (Exception e)
@@ -222,6 +225,41 @@ static class Program
 
     // Replaces SexyVal spawning tasklist.exe every 2 s: one long-lived process checks the process list
     // in-process. Names only, from the system process snapshot: no handle to the game is ever opened.
+    // Hold-to-show for the ranks overlay. Reads whether one key is down (GetAsyncKeyState) a few dozen times
+    // a second, and only while a window of the named process is in front. Not a keyboard hook: nothing is
+    // installed in any input chain, no key is consumed or sent, and the game still gets every key press.
+    // The game's process ids come from the system snapshot (names only); no handle to the game is opened.
+    static void KeyWatch(int vk, string name, int parentPid, int everyMs)
+    {
+        Process parent;
+        try { parent = Process.GetProcessById(parentPid); } catch { return; }
+        int ms = Math.Max(10, Math.Min(everyMs, 100));
+        int last = 0;
+        HashSet<int> pids = new HashSet<int>();
+        DateTime pidsAt = DateTime.MinValue;
+        Console.WriteLine(0);
+        Console.Out.Flush();
+        while (!parent.WaitForExit(ms))
+        {
+            if ((DateTime.UtcNow - pidsAt).TotalMilliseconds > 2000)
+            {
+                pids.Clear();
+                Process[] ps = Process.GetProcessesByName(name);
+                foreach (Process p in ps) { pids.Add(p.Id); p.Dispose(); }
+                pidsAt = DateTime.UtcNow;
+            }
+            int fg;
+            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out fg);
+            int now = pids.Contains(fg) && (Native.GetAsyncKeyState(vk) & 0x8000) != 0 ? 1 : 0;
+            if (now != last)
+            {
+                Console.WriteLine(now);
+                Console.Out.Flush();
+                last = now;
+            }
+        }
+    }
+
     static void ProcWatch(string name, int parentPid, int everyMs)
     {
         Process parent;

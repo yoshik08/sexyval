@@ -27,6 +27,8 @@ const DEFAULTS: Settings = {
   overlayScale: 'medium',
   overlayDisplay: null,
   overlayMatchFound: true,
+  overlayRanks: true,
+  overlayTab: true,
   henrikKey: '',
   liveDensity: 'auto',
   mmrView: 'auto',
@@ -131,6 +133,8 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (OVERLAY_SCALES.includes(patch.overlayScale as any)) next.overlayScale = patch.overlayScale!;
   if (patch.overlayDisplay === null || (typeof patch.overlayDisplay === 'number' && Number.isSafeInteger(patch.overlayDisplay))) next.overlayDisplay = patch.overlayDisplay;
   if (typeof patch.overlayMatchFound === 'boolean') next.overlayMatchFound = patch.overlayMatchFound;
+  if (typeof patch.overlayRanks === 'boolean') next.overlayRanks = patch.overlayRanks;
+  if (typeof patch.overlayTab === 'boolean') next.overlayTab = patch.overlayTab;
   if (DENSITIES.includes(patch.liveDensity as any)) next.liveDensity = patch.liveDensity!;
   if (MMR_VIEWS.includes(patch.mmrView as any)) next.mmrView = patch.mmrView!;
   if (typeof patch.autoUpdate === 'boolean') next.autoUpdate = patch.autoUpdate;

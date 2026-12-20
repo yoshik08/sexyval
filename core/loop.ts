@@ -3,7 +3,8 @@ import type { AgentInfo, AppState, CoreGameView, Last5State, MmrState, Phase, Pl
 import { modeName, queueName, queueTag } from '../shared/queues';
 import { nextDelay, phaseFrom, phaseLabel, WAIT_MS } from '../shared/phase';
 import { groupParties, parsePartyCore, partyOfPresence } from '../shared/party';
-import { decodePresence } from './services/hub';
+import { decodePresence, presenceFields } from './services/hub';
+import { presenceLoading } from '../shared/rosterOverlay';
 import { getStartSide, isStartSideVerified } from '../shared/side';
 import { HttpError } from './io';
 import { RiotSession, WaitingError } from './riot/session';
@@ -89,6 +90,8 @@ export class GameLoop {
   /** puuid -> partyId from local chat presences, refreshed at most every PRESENCE_MS in a match. */
   private presenceParty = new Map<string, string>();
   private presenceAt = 0;
+  /** Your own presence in the current match: loading screen (unverified field) and rounds played so far. */
+  private mePresence: { loading?: boolean; rounds: number } = { rounds: 0 };
   private emitNow = false;
   private again = false;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -320,7 +323,10 @@ export class GameLoop {
     }
     if (coreMatch) this.afterCore(coreMatch);
     if (pregameMatch || coreMatch) await this.pollPresences();
-    else this.presenceParty.clear();
+    else {
+      this.presenceParty.clear();
+      this.mePresence = { rounds: 0 };
+    }
     if ((phase === 'idle' || phase === 'queue') && this.state.phase !== 'ingame') this.d.history.ensure(me);
     return phase;
   }
@@ -333,10 +339,16 @@ export class GameLoop {
       const r = await this.d.api.local('GET', '/chat/v4/presences', undefined, 'presences');
       const list: any[] = Array.isArray(r.json?.presences) ? r.json.presences : [];
       const next = new Map<string, string>();
+      const me = this.d.session.puuid;
       for (const p of list) {
         if (p?.product !== 'valorant' || typeof p?.puuid !== 'string') continue;
-        const id = partyOfPresence(decodePresence(p.private));
+        const dec = decodePresence(p.private);
+        const id = partyOfPresence(dec);
         if (id) next.set(p.puuid, id);
+        if (p.puuid === me && dec) {
+          const f = presenceFields(dec);
+          this.mePresence = { loading: presenceLoading(dec), rounds: (f.ally ?? 0) + (f.enemy ?? 0) };
+        }
       }
       this.presenceParty = next;
     } catch (e) {
@@ -375,6 +387,9 @@ export class GameLoop {
     log.info(`phase ${prev} -> ${phase}`);
     this.state.phase = phase;
     this.emitNow = true;
+    // The last match's score must not hide the next loading screen: read your presence again on the next tick.
+    this.mePresence = { rounds: 0 };
+    this.presenceAt = 0;
     if ((phase === 'idle' || phase === 'queue') && prev === 'ingame') {
       const me = this.d.session.puuid;
       if (me) {
@@ -568,6 +583,8 @@ export class GameLoop {
       ffa: /deathmatch/i.test(mode) || (rows.length > 10 && new Set(rows.map((r) => r.teamId)).size === 1),
       myTeam: rows.filter((r) => r.teamId === myTeamId),
       enemyTeam: rows.filter((r) => r.teamId !== myTeamId),
+      loading: this.mePresence.loading,
+      roundsPlayed: this.mePresence.rounds,
     };
   }
 }

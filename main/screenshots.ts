@@ -18,6 +18,10 @@ interface Step {
   check?: string;
   /** Capture the agent-select overlay window instead of the main window. */
   overlay?: boolean;
+  /** Capture the ranks overlay window instead of the main window. */
+  roster?: boolean;
+  /** Stand in for holding (true) or releasing (false) Tab before the step. */
+  tab?: boolean;
   /** Only when MOCK_SQUAD has this value (squad variants need their own run). */
   squad?: string;
 }
@@ -79,9 +83,14 @@ const STEPS: Step[] = [
   { name: '21a-overlay-match-found', phase: 'pregame', elapsed: 0, nav: 'live', wait: 700, overlay: true },
   { name: '21-agent-select', phase: 'pregame', elapsed: 22, nav: 'live', wait: 7000 },
   { name: '21b-agent-select-overlay', wait: 1200, overlay: true },
+  { name: '21e-agent-select-ranks', wait: 1200, roster: true },
   { name: '21c-agent-select-overlay-small', wait: 1200, overlay: true, js: setS({ overlayScale: 'small' }) },
   { name: '21d-agent-select-expanded', nav: 'live', wait: 5000, js: `${setS({ overlayScale: 'medium' })} const c = document.querySelectorAll('[data-row][role=button]')[1]; c?.click(); setTimeout(() => c?.scrollIntoView({ block: 'end' }), 450);` },
   { name: '22-in-game', phase: 'ingame', nav: 'live', wait: 10000, check: `[...document.querySelectorAll('[data-score]')].map((e) => e.textContent.slice(0, 4)).join(' ')` },
+  // The mock's presence has no loading-screen field, so the enemy panel shows for the 30 s fallback.
+  { name: '22f-loading-screen-ranks', wait: 600, roster: true },
+  { name: '22g-hold-tab-ranks', wait: 600, roster: true, tab: true },
+  { name: '22h-tab-released', wait: 900, tab: false, check: 'true' },
   { name: '22b-in-game-expanded', wait: 1500, js: `document.querySelectorAll('.ig-team [data-row][role=button]')[1]?.click();` },
   { name: '22c-in-game-detailed', wait: 1800, js: clickTab('Detailed') },
   { name: '22d-in-game-score-tip', wait: 1200, js: `${clickTab('Compact')} setTimeout(() => document.querySelectorAll('.ig-team [data-score]')[6]?.parentElement?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 500);` },
@@ -100,7 +109,7 @@ const STEPS: Step[] = [
 ];
 
 /** Drives the mock scenario through every screen and saves PNGs. Dev only. */
-export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollNow: () => void, dir: string, overlay?: () => WebContents | null): Promise<void> {
+export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollNow: () => void, dir: string, overlay?: () => WebContents | null, roster?: { webContents: () => WebContents | null; tab: (held: boolean) => void }): Promise<void> {
   await fs.mkdir(dir, { recursive: true });
   win.webContents.on('console-message', (e) => {
     if (e.level === 'warning' || e.level === 'error') log.warn(`renderer: ${e.message}`);
@@ -122,6 +131,7 @@ export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollN
   const squad = process.env.MOCK_SQUAD ?? 'on';
   for (const s of steps.filter((x) => (!only || only.split(',').some((o) => x.name.startsWith(o))) && (!x.squad || x.squad === squad))) {
     if (s.phase) mock.setPhase(s.phase, (s.elapsed ?? 0) * 1000);
+    if (s.tab !== undefined) roster?.tab(s.tab);
     if (s.nav) win.webContents.send('nav', s.nav);
     pollNow();
     if (s.js) {
@@ -134,7 +144,7 @@ export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollN
     if (process.env.SEXYVAL_EVAL) log.info(`step ${s.name}: eval = ${JSON.stringify(await win.webContents.executeJavaScript(process.env.SEXYVAL_EVAL).catch((e) => String(e)))}`);
     win.webContents.invalidate();
     await sleep(150);
-    const target = s.overlay ? overlay?.() : win.webContents;
+    const target = s.overlay ? overlay?.() : s.roster ? roster?.webContents() : win.webContents;
     if (!target) {
       log.warn(`step ${s.name}: overlay not visible`);
       continue;

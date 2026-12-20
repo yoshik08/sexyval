@@ -185,6 +185,10 @@ export interface CoreGameView {
   ffa?: boolean;
   myTeam: PlayerRow[];
   enemyTeam: PlayerRow[];
+  /** Your presence says you are on the loading screen; undefined when Riot's presence doesn't say (unverified field). */
+  loading?: boolean;
+  /** Rounds played so far, from your presence's score. */
+  roundsPlayed?: number;
 }
 
 export interface AppState {
@@ -271,6 +275,10 @@ export interface Settings {
   overlayDisplay: number | null;
   /** Overlay pops up with "Match found" the moment the queue pops. */
   overlayMatchFound: boolean;
+  /** Ranks overlay: your team's ranks in agent select and the enemy team's on the loading screen. */
+  overlayRanks: boolean;
+  /** Ranks overlay: both teams' ranks while you hold Tab in a match (reads only whether Tab is held). */
+  overlayTab: boolean;
   /** HenrikDev API key (price source). The renderer only ever gets a masked copy; never logged. */
   henrikKey: string;
   /** Live player rows: auto = compact when narrow or 10 players in game. */

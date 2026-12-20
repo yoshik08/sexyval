@@ -299,6 +299,23 @@ function General({ state }: { state: AppState | null }) {
       </Group>
       )}
 
+      {!onPhone && (
+      <Group title="Ranks overlay" note="Ranks and peaks over the game, in the same kind of window as the map overlay. It uses the ranks SexyVal already loads for Live, and shows names because Valorant’s own rows can’t be matched to players.">
+        <Toggle
+          checked={s.overlayRanks}
+          onChange={(v) => set({ overlayRanks: v })}
+          label="Ranks in agent select and on the loading screen"
+          hint="Your team’s ranks next to their cards in agent select, then the enemy team’s ranks and peaks under VS while the match loads."
+        />
+        <Toggle
+          checked={s.overlayTab}
+          onChange={(v) => set({ overlayTab: v })}
+          label="Hold Tab for ranks"
+          hint="While you hold Tab in a match, both teams’ ranks and peaks show next to the scoreboard. SexyVal only checks whether Tab is held while Valorant is in front, and only during a match; the game still gets the key."
+        />
+      </Group>
+      )}
+
       <Group title="Skin videos" note="Videos are 1080p and range from about 3 to 150 MB. They stream while you watch; caching keeps the ones you play so they start instantly next time.">
         <Toggle checked={s.soundOn} onChange={(v) => set({ soundOn: v })} label="Play with sound" hint="Skin videos in the detail view start with their weapon audio." />
         {/* Hover previews and the video cache are desktop features. */}
