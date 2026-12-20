@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.13 for Windows
+
+- **Ranks overlay** shows your team during agent select and the enemy team on the loading screen. Hold **Tab** in a team match to see both teams with names, ranks, RR and peaks when available.
+- **Controls** are in Settings → General → Ranks overlay. Both options start enabled. The Tab option checks the key state only during a match while Valorant is in front. Use Windowed or Windowed Fullscreen.
+- **Squad and encounters** use available player data even when the name lookup is pending or the player is marked incognito. An unavailable name no longer blocks individual estimates.
+- **Android** stays on 2.3.6 with the same signed APK.
+
 ## What's new in 2.9.12 (SexyVal for Android 2.3.6)
 
 - **Live** prioritizes the newest match for each player before older games. Ranks and names still go first. Windows uses match events to start the right lookup sooner.

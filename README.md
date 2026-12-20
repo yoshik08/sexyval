@@ -35,16 +35,16 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Platform</b></td><td>Windows 10 and 11 (64-bit), the SexyVal Android app (Android 8+), plus a phone web page, an Android widget (Android 8+) and an iPhone widget</td></tr>
   <tr><td><b>Price</b></td><td>Free. No ads, no account to create, no in-app purchases</td></tr>
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
-  <tr><td><b>Touches the game?</b></td><td>No. No injection, no memory reading, no automation, nothing near Vanguard</td></tr>
+  <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">2.9.11</a> and SexyVal for Android 2.3.5, see <a href="#whats-new-in-2911-sexyval-for-android-235">what's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Windows 2.9.13</a> and Android 2.3.6 · <a href="#whats-new-in-2913-for-windows">What's new</a></td></tr>
 </table>
 
-## What's new in 2.9.11 (SexyVal for Android 2.3.5)
+## What's new in 2.9.13 for Windows
 
-- **Competitive history on Windows** opens by default for your own profile. Scroll down to load older matches until Riot has no more to show. Changing queues starts a fresh history request.
-- **Your Riot ID** can come from the matching saved account or verified Riot account details when the name service misses you. Windows shows You if neither source has your name.
-- **Android** now uses matching saved account names as a fallback and includes the latest competitive peak and roster fixes.
+- See your team's ranks and peaks during agent select and the enemy team's while the match loads. Hold **Tab** during a team match to see both teams beside the scoreboard.
+- Both options are on by default under **Settings → General → Ranks overlay**. The Tab option checks whether Tab is down while Valorant is in front during a match. Use Windowed or Windowed Fullscreen.
+- Squad and encounters keep available stats even when a player's name has not loaded. The Android download remains version 2.3.6.
 
 Older versions are in the [changelog](CHANGELOG.md).
 

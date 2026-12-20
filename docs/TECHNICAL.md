@@ -18,7 +18,7 @@ For what SexyVal is and how to use it, see the [README](../README.md). For what 
 - [SV Score (our own metric)](#sv-score-our-own-metric)
 - [ATK/DEF (starting side)](#atkdef-starting-side)
 - [Agent select overlay](#agent-select-overlay)
-- [Ranks overlay (unreleased)](#ranks-overlay-unreleased)
+- [Ranks overlay (Windows 2.9.13)](#ranks-overlay-windows-2913)
 - [Stretched resolution](#stretched-resolution)
 - [Game boost](#game-boost)
 - [Run from source](#run-from-source)
@@ -206,7 +206,7 @@ A small black panel with the map (image + name) and "Attack first" (red) or "Def
 
 Side data saved by earlier versions (`calibration.json`) is deleted on first start.
 
-## Ranks overlay (unreleased)
+## Ranks overlay (Windows 2.9.13)
 
 A second click-through window (`main/rosterOverlay.ts`, logic in `shared/rosterOverlay.ts`) that covers the overlay's display and draws one panel at a time, from the same Live rows (rank, RR and peak from mmr/v1, party letters from presences, names for every player Riot names, "Unavailable" after an unsuccessful name lookup):
 
@@ -358,7 +358,7 @@ Needs Node 24+ (Capacitor 9's CLI), JDK 21 and the Android SDK (compileSdk 37). 
 ## Untested against the live game
 
 Built from the docs and verified only against the mock:
-- **Ranks overlay (unreleased):** panel placement was checked by drawing the panels over the owner's 1920×1080 screenshots of agent select, the loading screen and the Tab scoreboard, and in mock mode under xvfb. The follow-up review checked all three panels with long names in headless Chromium at 1920×1080 and tested window and helper events with mocks. The desktop screenshot run could not start Electron in the review environment. Not run over a live Valorant window. Unconfirmed: the loading-screen presence field, other aspect ratios and scaling, `stretch.exe keywatch` on Windows (compiled with Mono's `mcs` only), and how the key read behaves alongside Vanguard.
+- **Ranks overlay (Windows 2.9.13):** panel placement was checked by drawing the panels over the owner's 1920×1080 screenshots of agent select, the loading screen and the Tab scoreboard, and in mock mode under xvfb. The follow-up review checked all three panels with long names in headless Chromium at 1920×1080 and tested window and helper events with mocks. The desktop screenshot run could not start Electron in the review environment. Not run over a live Valorant window. Unconfirmed: the loading-screen presence field, other aspect ratios and scaling, `stretch.exe keywatch` on Windows (compiled with Mono's `mcs` only), and how the key read behaves alongside Vanguard.
 - **Android production audit (branch `audit/android-production`, 2026-12-18):** account switching with two accounts (the owner's phone has one) ran only against the mock's two bound accounts on the emulator: the NONSELF_OPERATION guard for queued self-only reads (`core/riot/api.ts`), the widget following a switch (`WidgetFeed`, `WidgetRules.dropStoreOnConfigure`), the retry when the network returns (`Host.onOnline`) and the store error copy and refresh floor. The rest of the audit's fixes (Back over popovers and in-screen views, popover placement, MMR chip refresh, notification card, Diagnostics log) were checked on the Nord 4 with the owner's account (docs/quality/).
 - **2.9.8 / Android 2.3.2:** the store's recovery after expired tokens (one shared refresh in `RiotApi`, the account generation kept across a same-account refresh, `ShopService` retry after a dropped answer) was checked against the mock and in unit tests with two test accounts, not on a real account after a night in the background (docs/android-port.md B13, 2026-12-18).
 - **Android 2.2:** Live watch (`LiveWatchService`, glz party/pregame/core-game from the phone) and the native Match found notice have only run in JUnit and the CI build; the Web Worker backend, swipe, long-press, sheets, share cards and the rail were checked in headless Chromium against the mock and in the CI emulator smoke tests, not on a phone (docs/android-port.md B13, 2026-12-17).
