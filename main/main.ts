@@ -412,7 +412,7 @@ async function startServices(): Promise<void> {
     () => core.session.lockInfo,
     (uri) => {
       log.info(`event ${uri.replace(/[0-9a-f-]{36}/gi, '…')}`);
-      loop?.nudge();
+      loop?.nudge(uri);
     },
     () => loop?.requestEmit(),
   );

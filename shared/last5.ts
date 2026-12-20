@@ -239,12 +239,20 @@ export function summarizeMatch(d: TrimmedDetails, puuid: string): RawMatchSummar
   };
 }
 
+// Trimmed matches are immutable. Keep just the player lines so one shared
+// game only needs one analysis regardless of how many players appear in Live.
+const roundLines = new WeakMap<TrimmedDetails, ReturnType<typeof analyzeMatch>['players']>();
+
 /** This player's ≈ Tracker Score, rating and round swing in a match with round data. */
 export function roundLine(d: TrimmedDetails, puuid: string): { trs?: number; rating?: number; swing?: number } {
   if (!d.rounds?.length || !isRoundBased(d.players.find((x) => x.subject === puuid)?.roundsPlayed ?? 0)) return {};
   try {
-    const m = analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams });
-    const me = m.players.find((x) => x.p === puuid);
+    let lines = roundLines.get(d);
+    if (!lines) {
+      lines = analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams }).players;
+      roundLines.set(d, lines);
+    }
+    const me = lines.find((x) => x.p === puuid);
     return me ? { trs: me.trs, rating: Math.round(me.rating * 100) / 100, swing: me.swing } : {};
   } catch {
     return {};

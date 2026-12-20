@@ -1,6 +1,12 @@
 import type { TrimmedDetails } from '../../shared/last5';
 import type { Encounter } from '../../shared/features';
-import { files, log } from '../io';
+import { files, log, readJson, writeJson } from '../io';
+
+interface Snapshot {
+  owner: string;
+  files: string[];
+  entries: Encounter[];
+}
 
 const REBUILD_MS = 5 * 60 * 1000;
 
@@ -21,20 +27,35 @@ export class EncounterService {
 
   private async build(me: string): Promise<void> {
     const idx = new Map<string, Encounter>();
-    let names: string[] = [];
+    let names: string[];
     try {
       names = (await files.list(this.dir)).filter((f) => f.endsWith('.v2.json'));
     } catch {
-      // no cache yet
+      names = [];
     }
+    // Completed match files are immutable. Reuse the aggregate only for the
+    // same account and rebuild from scratch if any source file disappeared.
+    const path = files.join(this.dir, '..', 'encounters-v1.json');
+    const saved = await readJson<Snapshot | null>(path, null);
+    const present = new Set(names);
+    const indexed = new Set<string>();
+    if (saved?.owner === me && Array.isArray(saved.files) && saved.files.every(f => present.has(f))
+      && Array.isArray(saved.entries) && saved.entries.every(e => e && typeof e.puuid === 'string')) {
+      for (const e of saved.entries) idx.set(e.puuid, e);
+      for (const f of saved.files) indexed.add(f);
+    }
+    const reused = indexed.size;
     for (const f of names) {
+      if (indexed.has(f)) continue;
       let d: TrimmedDetails;
       try {
         d = JSON.parse(await files.readText(files.join(this.dir, f)));
       } catch {
         continue;
       }
-      const mine = d.players?.find((p) => p.subject === me);
+      if (!Array.isArray(d?.players)) continue;
+      indexed.add(f);
+      const mine = d.players.find((p) => p.subject === me);
       if (!mine) continue;
       const myTeam = d.teams?.find((t) => t.teamId === mine.teamId);
       const won = myTeam?.won ?? false;
@@ -59,6 +80,11 @@ export class EncounterService {
         idx.set(p.subject, e);
       }
     }
+    if (this.me() !== me) return;
+    if (indexed.size !== reused) {
+      const snapshot: Snapshot = { owner: me, files: [...indexed], entries: [...idx.values()] };
+      await writeJson(path, snapshot).catch(e => log.warn('encounter index save failed', e));
+    }
     this.index = idx;
     this.builtFor = me;
     this.builtAt = Date.now();
@@ -71,8 +97,10 @@ export class EncounterService {
     if (this.builtFor !== me || Date.now() - this.builtAt > REBUILD_MS) {
       this.building ??= this.build(me).finally(() => (this.building = null));
       await this.building;
+      if (this.me() !== me) return null;
+      if (this.builtFor !== me) return this.ready();
     }
-    return me;
+    return this.builtFor === me && this.me() === me ? me : null;
   }
 
   async get(puuids: string[]): Promise<Record<string, Encounter>> {

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { startMockServer, type MockHandle } from '../mock/server';
+import { EncounterService } from '../core/services/encounters';
 import { PERSONA } from '../mock/career';
 import { ME, uuid } from '../mock/data';
 import { RiotSession } from '../main/riot/session';
@@ -63,6 +64,45 @@ describe('Live roster loading against the mock', { timeout: 30_000 }, () => {
     // Only details already holding one of the 4 limiter slots can go out before the last new rank read.
     expect(calls.slice(0, lastRank).filter((c) => c.startsWith('/pd/match-details/')).length).toBeLessThanOrEqual(4);
     expect(mock.requests.slice(before).filter((c) => c.includes('/pd/match-details/')).length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('runs the newest game across players before older queued games, sharing duplicate IDs', async () => {
+    const { api, history } = await rig();
+    const before = mock.requests.length;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const blockers = Array.from({ length: 4 }, () => api.pdLimiter.schedule(() => gate));
+    const requests = [4, 3, 2, 1, 0].flatMap(i => ['a', 'b', 'c', 'd'].map(p =>
+      history.getDetails(`wave-${p}-${i}`, { liveIndex: i })));
+    requests.push(history.getDetails('wave-a-0', { liveIndex: 0 }));
+    const deadline = Date.now() + 5000;
+    while (api.pdLimiter.pending < 20 && Date.now() < deadline) await new Promise(r => setTimeout(r, 5));
+    const count = api.pdLimiter.pending;
+    release();
+    await Promise.all([...requests, ...blockers]);
+    expect(count).toBe(20);
+    const paths = mock.requests.slice(before).filter(s => s.includes('/wave-'));
+    expect(paths.slice(0, 4).every(s => s.includes('-0'))).toBe(true);
+    expect(new Set(paths).size).toBe(20);
+  });
+
+  it('extends the encounter index without double counting and rebuilds on deletion or account change', async () => {
+    const folder = path.join(dir, 'index-test', 'matches');
+    await fs.mkdir(folder, { recursive: true });
+    let me = 'a';
+    const open = () => new EncounterService(folder, () => me);
+    const add = (matchId: string) => fs.writeFile(path.join(folder, matchId + '.v2.json'), JSON.stringify({
+      matchId, startTime: 1, players: [{ subject: 'a', teamId: 'Blue' }, { subject: 'b', teamId: 'Red' }],
+      teams: [{ teamId: 'Blue', won: true }],
+    }));
+    await add('first');
+    expect((await open().get(['b'])).b.against).toBe(1);
+    await add('second');
+    expect((await open().get(['b'])).b.winsAgainst).toBe(2);
+    await fs.unlink(path.join(folder, 'first.v2.json'));
+    expect((await open().get(['b'])).b.against).toBe(1);
+    me = 'c';
+    expect(await open().get(['b'])).toEqual({});
   });
 
   it('a new session shows cached ranks and last five before the network answers', async () => {

@@ -26,6 +26,7 @@ export class HistoryService {
   /** Matches Riot answered 404 for (remakes, some penalty games): not asked again for a while. */
   private notFound = new Map<string, number>();
   /** Each player's last-5 match ids, so a known player's rows paint from cached details before the network answers. */
+  private summaries: PlayerDiskCache<{ at: number; rows: RawMatchSummary[] }>;
   private index: PlayerDiskCache<{ at: number; ids: string[] }>;
 
   constructor(
@@ -35,11 +36,22 @@ export class HistoryService {
     private readonly onChange: () => void,
   ) {
     this.index = new PlayerDiskCache(files.join(dir, '..', 'last5-index.json'));
+    // Bounded, versioned separately from the larger ID index. No Riot names or tokens.
+    this.summaries = new PlayerDiskCache(files.join(dir, '..', 'last5-summaries-v1.json'), 250);
+    void this.summaries.load();
+    void this.index.load();
   }
 
   /** Rows from the last-5 ids seen before and match details already on disk; no network. */
   private async fromDisk(puuid: string, entry: Entry): Promise<void> {
     try {
+      await this.summaries.load();
+      const saved = this.summaries.get(puuid)?.rows;
+      if (Array.isArray(saved) && saved.length && saved.every(r => r && typeof r.matchId === 'string')) {
+        entry.rows = saved;
+        this.onChange();
+        return;
+      }
       await this.index.load();
       const ids = this.index.get(puuid)?.ids ?? [];
       if (!ids.length) return;
@@ -99,7 +111,7 @@ export class HistoryService {
   /** Starts a load if not cached or stale. Safe to call every tick. */
   ensure(puuid: string, force = false): void {
     const e = this.entries.get(puuid);
-    const fresh = e && e.status === 'done' && Date.now() - e.fetchedAt < HISTORY_TTL;
+    const fresh = e && e.status === 'done' && Date.now() - e.fetchedAt < (e.error ? 30_000 : HISTORY_TTL);
     if ((fresh && !force) || this.loadInflight.has(puuid)) return;
     if (e?.status === 'error' && Date.now() - e.fetchedAt < 30_000 && !force) return;
     const p = this.load(puuid).finally(() => this.loadInflight.delete(puuid));
@@ -122,27 +134,33 @@ export class HistoryService {
       const res = await this.api.history(puuid, 5);
       const ids = pickHistoryIds(res.json, 5);
       await cached;
-      if (ids.length) this.index.set(puuid, { at: Date.now(), ids });
-      const keep = entry.rows;
+      this.index.set(puuid, { at: Date.now(), ids });
+      const previous = new Map(entry.rows.map(r => [r.matchId, r]));
       const rows: (RawMatchSummary | null)[] = ids.map(() => null);
       let failures = 0;
       await Promise.all(
         ids.map(async (id, i) => {
           try {
-            const d = await this.getDetails(id, { needRounds: true });
+            const cachedRow = previous.get(id);
+            if (cachedRow?.trs != null) {
+              rows[i] = cachedRow;
+              return;
+            }
+            const d = await this.getDetails(id, { needRounds: true, liveIndex: i });
             rows[i] = d ? summarizeMatch(d, puuid) : null;
           } catch (err) {
             failures++;
+            rows[i] = previous.get(id) ?? null;
             log.warn(`details ${id.slice(0, 8)} failed`, err);
           }
-          // Progressive render: publish what we have so far (cached rows stay until the fresh set is longer).
-          const fresh = rows.filter((r): r is RawMatchSummary => !!r);
-          if (fresh.length >= keep.length || fresh.length === ids.length) entry.rows = fresh;
+          // Merge by ID in Riot order, so a new result need not wait for four older games.
+          entry.rows = ids.map((key, j) => rows[j] ?? previous.get(key)).filter((r): r is RawMatchSummary => !!r);
           this.onChange();
         }),
       );
       entry.rows = rows.filter((r): r is RawMatchSummary => !!r);
       entry.status = failures && !entry.rows.length ? 'error' : 'done';
+      if (!failures) this.summaries.set(puuid, { at: Date.now(), rows: entry.rows });
       if (failures) entry.error = `${failures} match(es) failed to load`;
       entry.fetchedAt = Date.now();
     } catch (err) {
@@ -163,7 +181,7 @@ export class HistoryService {
    * cachedOnly: never touches the network (null when not cached).
    * needParty: a cached copy from before partyId was kept is fetched again, once per session.
    */
-  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean } = {}): Promise<TrimmedDetails | null> {
+  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number } = {}): Promise<TrimmedDetails | null> {
     // needRounds: a copy cached before rounds were kept (2.5) is fetched again, once per session.
     const stale = (d: TrimmedDetails) => !this.partyRefetched.has(id) && ((!!opts.needParty && lacksPartyData(d)) || (!!opts.needRounds && lacksRounds(d)));
     const mem = this.details.get(id);
@@ -189,7 +207,7 @@ export class HistoryService {
       const keepOld = () => (old ? (this.details.set(id, old), old) : null);
       let res;
       try {
-        res = await this.api.matchDetails(id);
+        res = await this.api.matchDetails(id, opts.liveIndex);
       } catch (e) {
         if (old) return keepOld();
         throw e;
@@ -293,7 +311,7 @@ export class NameService {
       if (this.failed.has(p) && Date.now() - this.failed.get(p)! < 30_000) continue;
       this.queue.add(p);
     }
-    if (this.queue.size && !this.timer) this.timer = setTimeout(() => void this.flush(), 120);
+    if (this.queue.size && !this.timer) this.timer = setTimeout(() => void this.flush(), 0);
   }
 
   private async flush(): Promise<void> {

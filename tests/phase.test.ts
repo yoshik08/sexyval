@@ -115,6 +115,38 @@ function harness() {
 }
 
 describe('GameLoop', () => {
+  it('uses a core event as a hint, skips unrelated probes and falls back on stale hints', async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    try {
+      h.r.core = { MatchID: 'M1', Players: [] };
+      h.loop.start();
+      h.loop.nudge('/ares-core-game/core-game/v1/players/me');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(h.loop.state.phase).toBe('ingame');
+      expect(h.api.pregamePlayer).not.toHaveBeenCalled();
+      h.r.core = null;
+      h.r.pregame = { ID: 'M2', AllyTeam: { Players: [] } };
+      await h.loop.tick();
+      expect(h.loop.state.phase).toBe('pregame');
+      expect(h.api.pregamePlayer).toHaveBeenCalledOnce();
+    } finally {
+      h.loop.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('refreshes current rank and history after a direct requeue', async () => {
+    const h = harness();
+    h.r.core = { MatchID: 'M1', Players: [] };
+    await h.loop.tick();
+    h.r.core = null;
+    h.r.party = party('MATCHMAKING');
+    await h.loop.tick();
+    expect(h.mmr.ensure).toHaveBeenCalledWith(ME, true);
+    expect(h.history.invalidate).toHaveBeenCalledWith(ME);
+  });
+
   it('goes idle -> queue -> pregame -> ingame -> idle and builds the queue view', async () => {
     const h = harness();
     const phases: string[] = [];

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import type { LiveDensity, MatchSummary, PlayerRow, RankInfo } from '../../../shared/types';
 import { selectRank } from '../../../shared/pregameRoster';
-import { trackerUrl } from '../../../shared/tracker';
+import { recentTrackerEstimate, trackerUrl } from '../../../shared/tracker';
 import { api } from '../lib/api';
 import { cx, kd } from '../lib/format';
 import { ArrowRight, ArrowSquareOut, ArrowUp } from '../lib/icons';
@@ -187,6 +187,14 @@ function ScoreTip({ p }: { p: PlayerRow }) {
 export function ScoreBadge({ p, className }: { p: PlayerRow; className?: string }) {
   const busy = p.last5.status === 'loading' || p.last5.status === 'idle';
   if (!p.svScore) {
+    const estimate = recentTrackerEstimate(p.last5.matches);
+    if (estimate != null) {
+      return (
+        <span className={cx('num text-sm text-faint', className)} title="Estimated Tracker Score. SV Score requires three matches with round data.">
+          —<span className={cx('mt-0.5 block text-2xs leading-none', trsTone(estimate))}>≈{estimate}</span>
+        </span>
+      );
+    }
     if (busy) return <Skeleton className={cx('h-3.5 w-8', className)} />;
     return (
       <span className={cx('num text-sm text-faint', className)} title="Fewer than 3 recent matches with round data">

@@ -180,8 +180,11 @@ export class RiotApi {
     const want = endIndex - startIndex;
     return Array.isArray(list) && list.length > want ? { ...res, json: { ...res.json, History: list.slice(0, want), EndIndex: endIndex } } : res;
   }
-  matchDetails(id: string) {
-    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority: PRIORITY.detail });
+  matchDetails(id: string, liveIndex?: number) {
+    // Prioritize the newest available match across the roster. Don't wait for
+    // slow players before using spare slots. Lists and ranks still go first.
+    const priority = liveIndex == null ? PRIORITY.detail : 1 - liveIndex / 5;
+    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority });
   }
   names(puuids: string[]) {
     return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.rank });

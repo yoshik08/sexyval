@@ -62,10 +62,10 @@ export class MmrService {
     return this.catalog.browse.seasons.find((s: any) => s.type === 'Act' && Date.parse(s.start) <= now && now < Date.parse(s.end))?.id;
   }
 
-  ensure(puuid: string): void {
+  ensure(puuid: string, force = false): void {
     if (!puuid || this.inflight.has(puuid)) return;
     const e = this.entries.get(puuid) ?? this.seed(puuid);
-    if (e && e.status === 'done' && Date.now() - e.at < TTL) return;
+    if (!force && e && e.status === 'done' && Date.now() - e.at < TTL) return;
     if (e && e.status === 'error' && Date.now() - e.at < ERROR_RETRY) return;
     this.inflight.add(puuid);
     if (!e) this.entries.set(puuid, { status: 'loading', at: Date.now(), currentTier: 0, rr: 0, peakTier: 0 });

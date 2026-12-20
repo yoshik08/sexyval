@@ -25,7 +25,7 @@ export interface LoopDeps {
   mock: boolean;
   pollMs: () => number;
   /** Current + peak rank per player, hidden-name players included (CLAUDE.md rule 1). */
-  mmr: { ensure(puuid: string): void; get(puuid: string): MmrState | undefined };
+  mmr: { ensure(puuid: string, force?: boolean): void; get(puuid: string): MmrState | undefined };
   /** Riot Client WebSocket state, shown in the connection info. */
   eventsState?: () => 'connected' | 'connecting' | 'off';
   /** Tokens available for a (new) account: owned items, etc. */
@@ -135,13 +135,19 @@ export class GameLoop {
    * Tick soon because the Riot Client reported a party/pregame/core-game event. Bursts collapse into
    * one tick, and an active 429/5xx backoff is respected (the event is dropped; polling resumes after it).
    */
-  nudge(): void {
-    if (Date.now() < this.backoffUntil || this.nudgeTimer) return;
+  nudge(uri = ''): void {
+    if (Date.now() < this.backoffUntil) return;
+    const matchEvent = /ares-(pregame|core-game)/.exec(uri);
+    if (matchEvent) this.phaseHint = matchEvent[1] === 'core-game' ? 'ingame' : 'pregame';
+    if (this.nudgeTimer) {
+      if (!matchEvent) return;
+      clearTimeout(this.nudgeTimer);
+    }
     this.nudgeTimer = setTimeout(() => {
       this.nudgeTimer = null;
       if (Date.now() < this.backoffUntil) return;
       this.pollNow();
-    }, NUDGE_MS);
+    }, matchEvent ? 0 : NUDGE_MS);
   }
 
   private schedule(ms: number): void {
@@ -270,29 +276,35 @@ export class GameLoop {
     this.d.shop.stop();
   }
 
+  private phaseHint?: 'ingame' | 'pregame';
+
   private async pollPhase(me: string): Promise<Phase> {
     let pregameMatch: any = null;
     let coreMatch: any = null;
     let party: any = null;
-    const pp = await this.d.api.pregamePlayer(me);
-    const preId = pp.status === 200 ? str(pp.json?.MatchID) : '';
-    if (preId) {
-      const pm = await this.d.api.pregameMatch(preId);
-      if (pm.status === 200 && pm.json) pregameMatch = pm.json;
-    }
-    if (!pregameMatch) {
-      const cp = await this.d.api.coreGamePlayer(me);
-      const coreId = cp.status === 200 ? str(cp.json?.MatchID) : '';
-      if (coreId) {
-        const cm = await this.d.api.coreGameMatch(coreId);
-        if (cm.status === 200 && cm.json) coreMatch = cm.json;
-      }
+    // A socket event only changes probe order. Always verify membership
+    // and fall back when a delayed event points at an expired match.
+    const coreFirst = (this.phaseHint ?? this.state.phase) === 'ingame';
+    this.phaseHint = undefined;
+    for (const core of [coreFirst, !coreFirst]) {
+      const player = core ? await this.d.api.coreGamePlayer(me) : await this.d.api.pregamePlayer(me);
+      const id = player.status === 200 ? str(player.json?.MatchID) : '';
+      if (!id) continue;
+      const match = core ? await this.d.api.coreGameMatch(id) : await this.d.api.pregameMatch(id);
+      if (match.status !== 200 || !match.json) continue;
+      if (core) coreMatch = match.json;
+      else pregameMatch = match.json;
+      break;
     }
     if (!pregameMatch && !coreMatch) party = await this.fetchParty();
     const phase = phaseFrom({ pregameMatch, coreMatch, party });
     // In queue the only roster known is your own party: warm their ranks and history so those rows are
     // ready the moment Match Found turns into agent select.
-    if (phase === 'queue') this.lookup(partyMembers(party));
+    if (phase === 'queue') {
+      const members = partyMembers(party);
+      // On immediate requeue setPhase invalidates our pre-match caches first.
+      this.lookup(this.state.phase === 'ingame' ? members.filter(p => p.puuid !== me) : members);
+    }
 
     this.rawPregame = pregameMatch ? { json: pregameMatch, at: Date.now() } : null;
     this.rawCore = coreMatch;
@@ -309,7 +321,7 @@ export class GameLoop {
     if (coreMatch) this.afterCore(coreMatch);
     if (pregameMatch || coreMatch) await this.pollPresences();
     else this.presenceParty.clear();
-    if (phase === 'idle' || phase === 'queue') this.d.history.ensure(me);
+    if ((phase === 'idle' || phase === 'queue') && this.state.phase !== 'ingame') this.d.history.ensure(me);
     return phase;
   }
 
@@ -363,11 +375,12 @@ export class GameLoop {
     log.info(`phase ${prev} -> ${phase}`);
     this.state.phase = phase;
     this.emitNow = true;
-    if (phase === 'idle' && prev === 'ingame') {
+    if ((phase === 'idle' || phase === 'queue') && prev === 'ingame') {
       const me = this.d.session.puuid;
       if (me) {
         // Your match just ended: rank, RR and history changed, so shared reads for you start fresh.
         this.d.api.forget?.(me);
+        this.d.mmr.ensure(me, true);
         this.d.history.invalidate(me);
         this.d.history.ensure(me);
       }

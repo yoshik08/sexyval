@@ -4,6 +4,13 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 2.9.12 (SexyVal for Android 2.3.6)
+
+- **Live** prioritizes the newest match for each player before older games. Ranks and names still go first. Windows uses match events to start the right lookup sooner.
+- **Returning players** can see recent results from saved summaries while Riot refreshes them. Shared matches reuse round analysis and encounter lookups skip files already indexed.
+- **Reliability** fixes a request limit race and respects Riot's cooldown before the next queued request. Incomplete histories can retry after 30 seconds. Your rank refreshes after a match even when you requeue immediately.
+- **Short histories** now show an estimated Tracker Score even with only one or two scored matches. SV Score still requires three.
+
 ## What's new in 2.9.11 (SexyVal for Android 2.3.5)
 
 - **Competitive history on Windows** opens by default for your own profile. Scroll down to load older matches until Riot has no more to show. Changing queues starts a fresh history request.

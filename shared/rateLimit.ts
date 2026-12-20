@@ -60,8 +60,9 @@ export class RateLimiter {
         while (i > 0 && this.queue[i - 1].priority < priority) i--;
         this.queue.splice(i, 0, item);
       });
+    } else {
+      this.active++;
     }
-    this.active++;
     try {
       let wait = this.pauseRemaining;
       while (wait > 0) {
@@ -70,9 +71,11 @@ export class RateLimiter {
       }
       return await fn();
     } finally {
-      this.active--;
+      // Transfer ownership before waking a waiter. Otherwise a new microtask
+      // can take its slot before the suspended schedule() resumes.
       const next = this.queue.shift();
       if (next) next.run();
+      else this.active--;
     }
   }
 }
@@ -98,12 +101,19 @@ export async function withRetry<R extends RetryableResponse>(doRequest: () => Pr
   const sleep = opts.sleep ?? defaultSleep;
   let attempt = 0;
   for (;;) {
-    const run = () => doRequest();
+    const run = async () => {
+      const response = await doRequest();
+      // Set the shared pause before releasing this slot to the next request,
+      // including when this caller has no retries left.
+      if (response.status === 429 && opts.limiter) {
+        opts.limiter.pause(parseRetryAfter(response.headers.get('retry-after')) ?? base * 2 ** attempt);
+      }
+      return response;
+    };
     const res = opts.limiter ? await opts.limiter.schedule(run, opts.priority ?? 0) : await run();
     if (res.status === 429 && attempt < max) {
       const ra = parseRetryAfter(res.headers.get('retry-after')) ?? base * 2 ** attempt;
-      if (opts.limiter) opts.limiter.pause(ra);
-      else await sleep(ra);
+      if (!opts.limiter) await sleep(ra);
       attempt++;
       continue;
     }

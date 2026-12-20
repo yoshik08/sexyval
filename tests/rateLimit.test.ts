@@ -31,6 +31,26 @@ describe('parseRetryAfter', () => {
 });
 
 describe('RateLimiter', () => {
+  it('reserves a released slot while the next waiter is resuming', async () => {
+    const lim = new RateLimiter({ concurrency: 1 });
+    let release!: () => void;
+    const first = lim.schedule(() => new Promise<void>(resolve => { release = resolve; }));
+    const second = lim.schedule(async () => lim.running);
+    release();
+    const third = Promise.resolve().then(() => lim.schedule(async () => lim.running));
+    expect(await Promise.all([first, second, third])).toEqual([undefined, 1, 1]);
+    expect(lim.running).toBe(0);
+  });
+
+  it('pauses already queued requests even on the last 429 attempt', async () => {
+    const c = fakeClock();
+    const limiter = new RateLimiter({ concurrency: 1, now: c.now, sleep: c.sleep });
+    const first = withRetry(async () => res(429, '2'), { limiter, maxRetries: 0 });
+    const second = limiter.schedule(async () => c.now());
+    await first;
+    expect(await second).toBe(2000);
+  });
+
   it('never exceeds concurrency', async () => {
     const lim = new RateLimiter({ concurrency: 4 });
     let active = 0;

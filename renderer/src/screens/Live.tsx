@@ -561,7 +561,7 @@ function InGame({ v }: { v: CoreGameView }) {
           </>
         )}
       </div>
-      <p className="px-6 xl:px-10 pb-8 text-xs text-faint m:px-4">SV Score is SexyVal’s own 0–1000 rating from the last five matches (ACS, K/D, ADR, HS%, first bloods, wins). The ≈ number under it is an estimated Tracker Score (tracker.gg’s formula is private).</p>
+      <p className="px-6 xl:px-10 pb-8 text-xs text-faint m:px-4">SV Score is SexyVal’s own 0–1000 rating from the last five matches (ACS, K/D, ADR, HS%, first bloods, wins). ≈ marks an estimated Tracker Score from recent scored matches. SV Score requires at least three matches with round data.</p>
     </div>
   );
 }
