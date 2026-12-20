@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import type { AppState, PlayerRow, Settings } from '../shared/types';
-import { fitCanvas, overlayRow, PANEL_BOX, SCOREBOARD, showLoadingPanel, LOADING_MAX_MS, type OverlayRow, type RosterPanel } from '../shared/rosterOverlay';
+import { fitCanvas, overlayRow, PANEL_BOX, SCOREBOARD, showLoadingPanel, LOADING_FALLBACK_MS, LOADING_MAX_MS, type OverlayRow, type RosterPanel } from '../shared/rosterOverlay';
 import { FADE_MS } from './overlay';
 import { log } from './log';
 
@@ -29,12 +29,12 @@ body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webki
 .grp{position:absolute;left:0;right:0;background:rgba(0,0,0,.86);border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);padding:0 10px}
 .flow .grp{position:relative;margin-bottom:8px}
 .hd{height:26px;display:flex;align-items:center;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.5)}
-.row{display:flex;align-items:center;gap:7px;height:var(--rh);border-top:1px solid rgba(255,255,255,.07);white-space:nowrap}
+.row{display:flex;align-items:center;gap:7px;height:var(--rh);box-sizing:border-box;border-top:1px solid rgba(255,255,255,.07);white-space:nowrap}
 .row.me .nm{color:#f5d76e}
 .pt{flex:none;width:14px;height:14px;border-radius:3px;font-size:9px;font-weight:700;line-height:14px;text-align:center;color:#000;background:transparent}
 .pt.A{background:#4aa3ff}.pt.B{background:#f5a623}.pt.C{background:#b48cff}.pt.D{background:#3ddc97}
 .ag{flex:none;width:22px;height:22px;border-radius:4px;object-fit:cover}
-.nm{flex:1 1 auto;min-width:64px;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600}
+.nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600}
 .rk,.pk{flex:none;display:flex;align-items:center;gap:5px}
 .rk img{width:24px;height:24px}.pk img{width:18px;height:18px;opacity:.85}
 .rk span{font-size:12.5px;font-weight:600}
@@ -78,12 +78,14 @@ export class RosterOverlay {
   private win: BrowserWindow | null = null;
   private ready: Promise<void> | null = null;
   private visible = false;
+  // Loading the window is asynchronous. Only the newest request can show it.
+  private revision = 0;
   private shownKey: string | null = null;
   private hideTimer: NodeJS.Timeout | null = null;
   private recheck: NodeJS.Timeout | null = null;
   private last: AppState | null | undefined = null;
   /** When the current match was first seen in game, for the loading-screen panel's timer. */
-  private match: { id: string; at: number } | null = null;
+  private match: { id: string; at: number; finished: boolean } | null = null;
   private tabHeld = false;
 
   constructor(
@@ -95,12 +97,18 @@ export class RosterOverlay {
   /** Called on every state emit. */
   update(state: AppState | null | undefined): void {
     this.last = state;
+    if (this.recheck) clearTimeout(this.recheck);
+    this.recheck = null;
     const s = this.settings();
     const phase = state?.conn.status === 'connected' ? state.phase : null;
     const core = phase === 'ingame' ? state?.coregame : undefined;
-    if (!core || !core.matchId) this.match = null;
-    else if (this.match?.id !== core.matchId) this.match = { id: core.matchId, at: Date.now() };
-    this.watchTab(!!core && !core.ffa && s.overlayTab);
+    // A transient request failure should hide the window without restarting the loading timer.
+    if (state?.phase !== 'ingame') this.match = null;
+    if (core?.matchId && this.match?.id !== core.matchId) this.match = { id: core.matchId, at: Date.now(), finished: false };
+    if (this.match && (core?.loading === false || (core?.roundsPlayed ?? 0) > 0)) this.match.finished = true;
+    const watch = !!core?.matchId && !core.ffa && s.overlayTab;
+    if (!watch) this.tabHeld = false;
+    this.watchTab(watch);
 
     const content = this.content(state, phase, s);
     if (!content) return this.hide();
@@ -122,6 +130,7 @@ export class RosterOverlay {
   }
 
   hide(): void {
+    this.revision++;
     if (!this.visible || !this.win || this.win.isDestroyed()) return;
     this.visible = false;
     this.shownKey = null;
@@ -133,6 +142,10 @@ export class RosterOverlay {
   }
 
   destroy(): void {
+    this.revision++;
+    this.last = null;
+    this.visible = false;
+    if (this.hideTimer) clearTimeout(this.hideTimer);
     if (this.recheck) clearTimeout(this.recheck);
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
     this.win = null;
@@ -150,7 +163,7 @@ export class RosterOverlay {
       return allies.length ? { panel: 'agent-select', groups: [{ title: 'Your team', rows: allies }] } : null;
     }
     const core = phase === 'ingame' ? state?.coregame : undefined;
-    if (!core || core.ffa) return null;
+    if (!core?.matchId || core.ffa) return null;
     if (this.tabHeld && s.overlayTab) {
       return {
         panel: 'scoreboard',
@@ -160,21 +173,24 @@ export class RosterOverlay {
         ],
       };
     }
-    if (s.overlayRanks && this.match) {
+    if (s.overlayRanks && this.match && !this.match.finished) {
       const since = Date.now() - this.match.at;
       const show = showLoadingPanel({ sinceMatchMs: since, loading: core.loading, roundsPlayed: core.roundsPlayed });
       // The panel's timer can run out between state emits: look again when it would.
-      if (this.recheck) clearTimeout(this.recheck);
-      if (show) this.recheck = setTimeout(() => this.update(this.last), Math.max(1000, Math.min(5000, LOADING_MAX_MS - since)));
+      if (show) {
+        const limit = core.loading ? LOADING_MAX_MS : LOADING_FALLBACK_MS;
+        this.recheck = setTimeout(() => this.update(this.last), limit - since + 1);
+      }
       if (show && core.enemyTeam.length) return { panel: 'loading', groups: [{ title: 'Enemy team', rows: rows(core.enemyTeam) }] };
     }
     return null;
   }
 
   private async show(c: RosterContent): Promise<void> {
+    const revision = ++this.revision;
     const win = this.ensure();
     await this.ready;
-    if (win.isDestroyed()) return;
+    if (revision !== this.revision || win.isDestroyed()) return;
     if (this.hideTimer) clearTimeout(this.hideTimer);
     const frame = this.frame();
     const key = JSON.stringify([c, frame]);
@@ -232,7 +248,10 @@ export class RosterOverlay {
       this.ready = null;
       this.visible = false;
     });
-    this.ready = win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(ROSTER_PAGE)}`).catch((e) => log.warn('roster overlay load failed', e));
+    this.ready = win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(ROSTER_PAGE)}`).catch((e) => {
+      log.warn('roster overlay load failed', e);
+      if (!win.isDestroyed()) win.destroy();
+    });
     this.win = win;
     return win;
   }

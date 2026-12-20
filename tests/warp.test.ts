@@ -31,7 +31,7 @@ describe('shared/warp', () => {
 function fakeMachine(o: { installed?: boolean; onPath?: boolean; registered?: boolean; svc?: boolean; connected?: boolean; connectError?: string } = {}) {
   const m = { installed: o.installed ?? true, onPath: o.onPath ?? false, registered: o.registered ?? true, svc: o.svc ?? true, connected: o.connected ?? false, settling: 0, calls: [] as string[] };
   const run = async (file: string, args: string[]): Promise<RunResult> => {
-    const exe = file.split('\\').pop()!.toLowerCase();
+    const exe = file.split(/[\\/]/).pop()!.toLowerCase();
     m.calls.push(`${exe} ${args.join(' ')}`);
     if (exe === 'where.exe') return m.installed && m.onPath ? { code: 0, out: 'C:\\tools\\warp-cli.exe\r\n' } : { code: 1, out: 'INFO: Could not find files for the given pattern(s).' };
     if (exe === 'sc.exe') return { code: 0, out: `STATE : ${m.svc ? '4  RUNNING' : '1  STOPPED'}` };

@@ -22,8 +22,6 @@ export const MAX_SQUAD_LOOKUPS = 6;
 /** New match details fetched per premade for their own estimate (their games without you). */
 export const MAX_PREMADE_DETAIL_FETCH = 10;
 
-const HIDDEN_ERR = 'Hidden player: SexyVal doesn’t look up players who hide their name.';
-
 export interface SquadDeps {
   api: RiotApi;
   assets: AssetService;
@@ -32,8 +30,6 @@ export interface SquadDeps {
   names: NameService;
   profiles: ProfileService;
   mmr: MmrEstimateService;
-  /** Players the live match marks hidden: never looked up, shown as "Hidden teammate". */
-  isHidden: (puuid: string) => boolean;
   /** Your current party's RR penalty (0–1), when Valorant reports one. */
   livePenalty: () => number | undefined;
   /** Pushes a fuller view as premade lookups land. */
@@ -47,7 +43,6 @@ interface Base {
   seen: Map<string, number>;
   /** Premades queued for a lookup. */
   queue: string[];
-  hidden: Set<string>;
   /** Window matches whose details (or party data) couldn't be fetched this time. */
   missing: number;
   /** 2.5: round-by-round impact in those matches (shared/rounds.ts), for the performance adjustment. */
@@ -76,7 +71,6 @@ export class SquadService {
 
   async get(query: string, force = false): Promise<MmrTeamView> {
     const puuid = await this.d.profiles.resolve(query);
-    if (this.d.isHidden(puuid)) throw new Error(HIDDEN_ERR);
     const hit = this.cache.get(puuid);
     const incomplete = (this.bases.get(puuid)?.missing ?? 0) > 0;
     if (hit && !force && Date.now() - hit.fetchedAt < (incomplete ? INCOMPLETE_TTL : TTL)) {
@@ -126,17 +120,16 @@ export class SquadService {
       if (actId && u.seasonId && u.seasonId !== actId) continue;
       for (const p of team[u.matchId]?.premades ?? []) seen.set(p.puuid, (seen.get(p.puuid) ?? 0) + 1);
     }
-    const hidden = new Set([...seen.keys()].filter((p) => this.d.isHidden(p)));
     const queue = [...seen.entries()]
-      .filter(([p, n]) => n >= MIN_LOOKUP_GAMES && !hidden.has(p))
+      .filter(([, n]) => n >= MIN_LOOKUP_GAMES)
       .sort((a, b) => b[1] - a[1])
       .slice(0, MAX_SQUAD_LOOKUPS)
       .map(([p]) => p);
-    // Names for visible premades only (bounded wait; the match details' names are the fallback).
-    await this.d.names.waitFor([puuid, ...[...seen.keys()].filter((p) => !hidden.has(p))], 1500);
+    // Names for all premades (bounded wait; the match details' names are the fallback).
+    await this.d.names.waitFor([puuid, ...seen.keys()], 1500);
     const missing = src.updates.filter((u) => !team[u.matchId]).length;
     if (gaps().length) log.warn(`squad: ${gaps().length} of ${src.updates.length} matches without details or party data (${missing} without details)`);
-    const base: Base = { puuid, input: { updates: src.updates, facts, team, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start, puuid }, seen, queue, hidden, missing, perf: src.updates.map((u) => perf.get(u.matchId)).filter((l): l is NonNullable<typeof l> => !!l) };
+    const base: Base = { puuid, input: { updates: src.updates, facts, team, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start, puuid }, seen, queue, missing, perf: src.updates.map((u) => perf.get(u.matchId)).filter((l): l is NonNullable<typeof l> => !!l) };
     this.bases.set(puuid, base);
     const view = this.rebuild(base);
     void this.lookups(base, gen, force, pd0);
@@ -152,11 +145,10 @@ export class SquadService {
         this.d.onUpdate(this.rebuild(base));
       }),
     );
-    log.debug(`squad: ${this.d.api.pdCalls - pd0} pd calls (${base.input.updates.length} matches, ${base.queue.length} premade lookups, ${base.hidden.size} hidden)`);
+    log.debug(`squad: ${this.d.api.pdCalls - pd0} pd calls (${base.input.updates.length} matches, ${base.queue.length} premade lookups)`);
   }
 
   private infoFor(p: string, base: Base): PremadeInfo {
-    if (base.hidden.has(p)) return { status: 'hidden' };
     const e = this.premades.get(p);
     if (e) return e.info;
     return base.queue.includes(p) ? { status: 'loading' } : { status: 'skipped' };
@@ -169,7 +161,6 @@ export class SquadService {
     const running = this.premadeInflight.get(p);
     if (running) return running;
     const run = (async (): Promise<PremadeInfo> => {
-      if (this.d.isHidden(p)) return { status: 'hidden' };
       try {
         const src = await this.d.mmr.source(p, force);
         const act = this.d.mmr.currentAct();
@@ -214,8 +205,7 @@ export class SquadService {
     return run;
   }
 
-  private nameOf(p: string, base: Base, fallback?: { gameName?: string; tagLine?: string }): string {
-    if (base.hidden.has(p)) return 'Hidden teammate';
+  private nameOf(p: string, fallback?: { gameName?: string; tagLine?: string }): string {
     const n = this.d.names.get(p);
     if (n) return `${n.name}#${n.tag}`;
     return fallback?.gameName ? `${fallback.gameName}${fallback.tagLine ? `#${fallback.tagLine}` : ''}` : 'Teammate';
@@ -239,12 +229,12 @@ export class SquadService {
     const rank = (t?: number) => (t != null && t >= 3 ? this.d.assets.rank(Math.round(t)) : undefined);
     const cards = this.d.catalog.catalog.cards;
     const squad: SquadRowView[] = (teamE.team?.squad ?? []).map((r) => {
-      const n = r.hidden ? undefined : this.d.names.get(r.puuid);
-      const card = r.hidden || !r.cardId ? undefined : cards.find((c) => c.id === String(r.cardId).toLowerCase());
+      const n = this.d.names.get(r.puuid);
+      const card = !r.cardId ? undefined : cards.find((c) => c.id === String(r.cardId).toLowerCase());
       return {
         ...r,
-        name: r.hidden ? undefined : (n?.name ?? r.gameName),
-        tag: r.hidden ? undefined : (n?.tag ?? r.tagLine),
+        name: n?.name ?? r.gameName,
+        tag: n?.tag ?? r.tagLine,
         cardIcon: card ? assetUrl(card.icon) : undefined,
         rank: rank(r.theirTier),
         estRank: rank(r.theirEstMmr),
@@ -261,7 +251,7 @@ export class SquadService {
       }
       return undefined;
     };
-    teamView.matches = teamView.matches.map((m) => ({ ...m, premadeNames: m.premades?.map((p) => this.nameOf(p, base, fallbackLine(p))), enemyStacks: enemyStacks(base.input.team?.[m.matchId]?.enemies ?? []) }));
+    teamView.matches = teamView.matches.map((m) => ({ ...m, premadeNames: m.premades?.map((p) => this.nameOf(p, fallbackLine(p))), enemyStacks: enemyStacks(base.input.team?.[m.matchId]?.enemies ?? []) }));
     const view: MmrTeamView = {
       puuid: base.puuid,
       solo,

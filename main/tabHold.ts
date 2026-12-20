@@ -46,6 +46,8 @@ export class TabHold {
     let buf = '';
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', (d: string) => {
+      // An old pipe can still drain after stop() or after the next match has started.
+      if (this.child !== child) return;
       buf += d;
       let i: number;
       while ((i = buf.indexOf('\n')) >= 0) {

@@ -324,16 +324,14 @@ export async function createApp(shell: AppShell) {
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
   const profiles = new ProfileService(api, assets, catalog, history, names);
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
-  // Who someone is (Squad's premade names, the encounter list) stays out for players who hide their name.
-  const hiddenInMatch = (p: string) => loop?.isHidden(p) ?? false;
-  const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'), hiddenInMatch);
-  const lifetime = new LifetimeService(api, assets, catalog, history, profiles, hiddenInMatch);
-  const squad = new SquadService({ api, assets, catalog, history, names, profiles, mmr: mmrEstimate, isHidden: hiddenInMatch, livePenalty: () => loop?.partyPenalty(), onUpdate: (v) => shell.emit('mmr-team', v) });
+  const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'));
+  const lifetime = new LifetimeService(api, assets, catalog, history, profiles);
+  const squad = new SquadService({ api, assets, catalog, history, names, profiles, mmr: mmrEstimate, livePenalty: () => loop?.partyPenalty(), onUpdate: (v) => shell.emit('mmr-team', v) });
   const hub = new HubService(api, assets, catalog, dataDir('lineups.json'), dataDir('lineups'), shell.chatConnect ? new RiotChat(shell.chatConnect, () => session.tokens()) : undefined);
   const lineupLibrary = new LineupLibrary(dataDir('lineup-library'));
   const encounters = new EncounterService(dataDir('matches'), () => session.puuid);
   // Round-by-round performance (2.5): per-match breakdowns and the last 25 matches' form.
-  const performance = new PerformanceService(api, assets, history, names, profiles, hiddenInMatch);
+  const performance = new PerformanceService(api, assets, history, names, profiles);
   const replays = new ReplayService(api, assets, catalog, history, names, dataDir('replays'), shell.demosDir ?? null, () => (accounts.list() ?? []).flatMap((a) => (a.puuid ? [a.puuid] : [])));
   const spending = new SpendingService(
     api,
@@ -774,10 +772,10 @@ export async function createApp(shell: AppShell) {
     'spending:fetchRiot': () => spending.fetchRiot(),
     'encounters:get': (ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 40) throw new Error('bad argument');
-      return encounters.get(ids.map((x) => str(x, 64)).filter((p) => !hiddenInMatch(p)));
+      return encounters.get(ids.map((x) => str(x, 64)).filter(Boolean));
     },
     'encounters:recent': async () => {
-      const list = (await encounters.recent(40)).filter((e) => !hiddenInMatch(e.puuid));
+      const list = await encounters.recent(40);
       await names.waitFor(list.map((e) => e.puuid), 2500);
       return list.map((e) => ({ ...e, name: names.get(e.puuid)?.name, tag: names.get(e.puuid)?.tag, agentIcon: assets.agent(e.lastAgent)?.icon, mapName: assets.mapName(e.lastMap) }));
     },

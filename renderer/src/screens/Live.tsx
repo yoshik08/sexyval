@@ -263,7 +263,7 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
             {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
           </div>
           {hidden && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
-          {!hidden && !p.isMe && <div className="mt-1"><EncounterChip puuid={p.puuid} /></div>}
+          {!p.isMe && <div className="mt-1"><EncounterChip puuid={p.puuid} /></div>}
           {p.partyGroup && <div className="mt-1.5"><PartyChip p={p} /></div>}
         </div>
         <div className="mt-auto flex flex-col gap-2.5 border-t border-white/[0.07] pt-3">
@@ -441,7 +441,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
               </span>
               {p.isMe && <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-semibold text-ink">You</span>}
               <PartyChip p={p} enemy={enemy} />
-              <EncounterChip puuid={p.puuid} skip={hidden || p.isMe} />
+              <EncounterChip puuid={p.puuid} skip={p.isMe} />
             </div>
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
               <span className="truncate">

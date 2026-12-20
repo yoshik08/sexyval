@@ -27,8 +27,6 @@ export class PerformanceService {
     private readonly history: HistoryService,
     private readonly names: NameService,
     private readonly profiles: ProfileService,
-    /** Unused since hidden-name players get stats (rule 1); kept so callers and tests keep their signature. */
-    _isHidden: (puuid: string) => boolean = () => false,
   ) {}
 
   private analyze(d: TrimmedDetails, model: WinModel = this.model): MatchAnalysis | null {

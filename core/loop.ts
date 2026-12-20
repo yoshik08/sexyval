@@ -309,6 +309,12 @@ export class GameLoop {
       this.lookup(this.state.phase === 'ingame' ? members.filter(p => p.puuid !== me) : members);
     }
 
+    // Reset before polling so the first in-game emit keeps the new score and loading signal.
+    if (phase !== this.state.phase || coreMatch?.MatchID !== this.rawCore?.MatchID || me !== this.state.conn.puuid) {
+      this.mePresence = { rounds: 0 };
+      this.presenceAt = 0;
+      this.presenceParty.clear();
+    }
     this.rawPregame = pregameMatch ? { json: pregameMatch, at: Date.now() } : null;
     this.rawCore = coreMatch;
     this.rawParty = party;
@@ -356,7 +362,7 @@ export class GameLoop {
     }
   }
 
-  /** Brackets only: hidden players get one too, but nothing is looked up for them. */
+  /** Party brackets come from chat presence independently of player names. */
   private withParties(rows: PlayerRow[]): PlayerRow[] {
     const g = groupParties(rows, (p) => this.presenceParty.get(p));
     return rows.map((r) => (g.has(r.puuid) ? { ...r, partyGroup: g.get(r.puuid) } : r));
@@ -387,9 +393,6 @@ export class GameLoop {
     log.info(`phase ${prev} -> ${phase}`);
     this.state.phase = phase;
     this.emitNow = true;
-    // The last match's score must not hide the next loading screen: read your presence again on the next tick.
-    this.mePresence = { rounds: 0 };
-    this.presenceAt = 0;
     if ((phase === 'idle' || phase === 'queue') && prev === 'ingame') {
       const me = this.d.session.puuid;
       if (me) {
@@ -487,17 +490,6 @@ export class GameLoop {
   private buildQueue(json: any): QueueView {
     const core = parsePartyCore(json);
     return { queueId: core.queueId ?? '', queueTag: queueTag(core.queueId ?? ''), queueName: queueName(core.queueId) || 'Custom', enteredAt: core.queueEntryAt, rrPenalty: core.rrPenalty };
-  }
-
-  /** Only unresolved identities are unavailable for encounters and squad lookups. */
-  isHidden(puuid: string): boolean {
-    const me = this.d.session.puuid;
-    if (!puuid || puuid === me || this.d.names.get(puuid)?.name) return false;
-    const ally = this.allyTeam(this.rawPregame?.json, me ?? '');
-    const pre = ally?.Players;
-    const enemies = pregameOpponents(this.rawPregame?.json, ally, me ?? '').players;
-    const lists: any[][] = [Array.isArray(pre) ? pre : [], enemies, Array.isArray(this.rawCore?.Players) ? this.rawCore.Players : []];
-    return lists.some((l) => l.some((p) => p?.Subject === puuid && p?.PlayerIdentity?.Incognito === true));
   }
 
   /** Your current party's RR penalty (SkillDisparityRRPenalty, 0–1) while Valorant runs and you're not in a match. */

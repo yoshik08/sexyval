@@ -658,7 +658,7 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     overlay.destroy();
-    tabHold?.stop();
+    rosterOverlay.update(null);
     rosterOverlay.destroy();
     quitting = true;
     loop?.stop();

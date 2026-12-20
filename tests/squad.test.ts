@@ -117,16 +117,15 @@ describe('SquadService (spy RiotApi)', () => {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
-  const setup = (w: World, hidden = new Set<string>()) => {
+  const setup = (w: World) => {
     const spy = spyApi(w);
     const sub = path.join(dir, String(Math.random()).slice(2));
     const history = new HistoryService(spy.api, assets, path.join(sub, 'matches'), () => undefined);
     const names = new NameService(spy.api, () => undefined);
     const profiles = new ProfileService(spy.api, assets, catalog, history, names);
-    const isHidden = (p: string) => hidden.has(p);
-    const mmr = new MmrEstimateService(spy.api, assets, catalog, history, names, profiles, path.join(sub, 'mmr'), isHidden);
+    const mmr = new MmrEstimateService(spy.api, assets, catalog, history, names, profiles, path.join(sub, 'mmr'));
     const updates: MmrTeamView[] = [];
-    const squad = new SquadService({ api: spy.api, assets, catalog, history, names, profiles, mmr, isHidden, livePenalty: () => undefined, onUpdate: (v) => updates.push(v) });
+    const squad = new SquadService({ api: spy.api, assets, catalog, history, names, profiles, mmr, livePenalty: () => undefined, onUpdate: (v) => updates.push(v) });
     return { ...spy, squad, updates };
   };
 
@@ -143,15 +142,15 @@ describe('SquadService (spy RiotApi)', () => {
   });
 
   it('answers before premade lookups finish, then fills them in', async () => {
-    const t = setup(world(), new Set([HIDDEN]));
+    const t = setup(world());
     const first = await t.squad.get(ME);
     const friend = first.squad.find((r) => r.puuid === FRIEND)!;
     expect(friend.status).toBe('loading');
     expect(friend.theirEstMmr).toBeUndefined();
-    expect(first.lookups).toEqual({ done: 0, total: 1 });
+    expect(first.lookups).toEqual({ done: 0, total: 2 });
     expect(first.team.estimate.team!.window).toBe(25);
     t.release();
-    for (let i = 0; i < 100 && !t.updates.some((v) => v.lookups.done === 1); i++) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 100 && !t.updates.some((v) => v.lookups.done === 2); i++) await new Promise((r) => setTimeout(r, 10));
     const last = t.updates.at(-1)!;
     const f2 = last.squad.find((r) => r.puuid === FRIEND)!;
     expect(f2.status).toBe('ready');
@@ -166,21 +165,20 @@ describe('SquadService (spy RiotApi)', () => {
     expect(t.calls.some((c) => c.args.flat().includes(ONCE) && c.m !== 'names')).toBe(false);
   });
 
-  it('a hidden premade is shown as hidden and never reaches mmr, competitiveUpdates, history or names', async () => {
-    const t = setup(world(), new Set([HIDDEN]));
+  it('uses the regular lookup budget for a second premade even when their updates are empty', async () => {
+    const t = setup(world());
     t.release();
     const v = await t.squad.get(ME);
-    for (let i = 0; i < 100 && !t.updates.length; i++) await new Promise((r) => setTimeout(r, 10));
-    const h = (t.updates.at(-1) ?? v).squad.find((r) => r.puuid === HIDDEN)!;
-    expect(h).toMatchObject({ hidden: true, status: 'hidden', games: 6 });
+    for (let i = 0; i < 100 && t.updates.at(-1)?.lookups.done !== 2; i++) await new Promise((r) => setTimeout(r, 10));
+    const h = t.updates.at(-1)!.squad.find((r) => r.puuid === HIDDEN)!;
+    const name = `name-${HIDDEN.slice(-4)}`;
+    expect(h).toMatchObject({ hidden: false, status: 'ready', games: 6, name });
     expect(h.theirEstMmr).toBeUndefined();
-    expect(h.name).toBeUndefined();
-    expect(h.cardIcon).toBeUndefined();
-    const touched = t.calls.filter((c) => ['mmr', 'competitiveUpdates', 'history', 'names'].includes(c.m) && c.args.flat().includes(HIDDEN));
-    expect(touched).toEqual([]);
-    expect(v.team.matches.find((m) => m.premades?.includes(HIDDEN))!.premadeNames).toEqual(['Hidden teammate']);
-    // And the hidden player can't be opened directly either.
-    await expect(t.squad.get(HIDDEN)).rejects.toThrow(/Hidden player/);
+    for (const method of ['mmr', 'competitiveUpdates', 'names']) {
+      expect(t.calls.filter((c) => c.m === method && c.args.flat().includes(HIDDEN))).toHaveLength(1);
+    }
+    expect(v.team.matches.find((m) => m.premades?.includes(HIDDEN))!.premadeNames).toEqual([`${name}#0001`]);
+    await expect(t.squad.get(HIDDEN)).resolves.toMatchObject({ puuid: HIDDEN });
   });
 
   it('re-fetches a cached copy that predates partyId, once', async () => {
@@ -202,7 +200,7 @@ describe('SquadService (spy RiotApi)', () => {
     const hist = (fresh as any).squad.d.history as HistoryService;
     fresh.release();
     const mmr = new MmrEstimateService(fresh.api, assets, catalog, hist, new NameService(fresh.api, () => undefined), new ProfileService(fresh.api, assets, catalog, hist, new NameService(fresh.api, () => undefined)), path.join(sub, 'mmr2'));
-    const squad = new SquadService({ api: fresh.api, assets, catalog, history: hist, names: new NameService(fresh.api, () => undefined), profiles: new ProfileService(fresh.api, assets, catalog, hist, new NameService(fresh.api, () => undefined)), mmr, isHidden: () => false, livePenalty: () => 0.25, onUpdate: () => undefined });
+    const squad = new SquadService({ api: fresh.api, assets, catalog, history: hist, names: new NameService(fresh.api, () => undefined), profiles: new ProfileService(fresh.api, assets, catalog, hist, new NameService(fresh.api, () => undefined)), mmr, livePenalty: () => 0.25, onUpdate: () => undefined });
     const r = await squad.get(ME);
     expect(r.team.estimate.team!.noPartyData).toBe(0);
     expect(fresh.calls.filter((c) => c.m === 'matchDetails' && !FRIEND_ONLY.has(String(c.args[0])))).toHaveLength(25);

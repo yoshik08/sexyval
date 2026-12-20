@@ -286,10 +286,9 @@ async function squadRig(opts: { squad?: SquadMode; stress?: Stress } = {}) {
     const history = new HistoryService(api, sqAssets, path.join(dir, 'matches'), () => undefined);
     const names = new NameService(api, () => undefined);
     const profiles = new ProfileService(api, sqAssets, sqCatalog, history, names);
-    const isHidden = (p: string) => hidden.has(p);
-    const mmr = new MmrEstimateService(api, sqAssets, sqCatalog, history, names, profiles, path.join(dir, 'mmr'), isHidden);
+    const mmr = new MmrEstimateService(api, sqAssets, sqCatalog, history, names, profiles, path.join(dir, 'mmr'));
     const pushed: MmrTeamView[] = [];
-    const squad = new SquadService({ api, assets: sqAssets, catalog: sqCatalog, history, names, profiles, mmr, isHidden, livePenalty: () => undefined, onUpdate: (v) => pushed.push(v) });
+    const squad = new SquadService({ api, assets: sqAssets, catalog: sqCatalog, history, names, profiles, mmr, livePenalty: () => undefined, onUpdate: (v) => pushed.push(v) });
     /** First answer, then the view once every premade lookup has landed. */
     const open = async () => {
       const first = await squad.get(ME);
@@ -375,7 +374,7 @@ describe('mock squad (MOCK_SQUAD) end to end', () => {
     expect(outside).toBeGreaterThanOrEqual(3);
   });
 
-  it('MOCK_STRESS=hidden: your hidden squad gets zero pd calls and no name lookup', async () => {
+  it('MOCK_STRESS=hidden: Riot names and individual estimates are available for incognito premades', async () => {
     const rig = await squadRig({ stress: 'hidden' });
     try {
       rig.mock.setPhase('ingame');
@@ -387,18 +386,15 @@ describe('mock squad (MOCK_SQUAD) end to end', () => {
       const n0 = rig.named.length;
       const { last } = await rig.build().open();
       const calls = rig.mock.requests.slice(r0);
-      for (const p of rig.hidden) {
-        expect(calls.filter((c) => c.includes(p))).toEqual([]);
-        expect(rig.named.slice(n0)).not.toContain(p);
-      }
+      expect(calls.some((c) => c.includes(SQUAD.drain))).toBe(true);
+      expect(rig.named.slice(n0)).toContain(SQUAD.drain);
       const drain = last.squad.find((r) => r.puuid === SQUAD.drain)!;
-      expect(drain).toMatchObject({ hidden: true, status: 'hidden' });
-      expect(drain.name).toBeUndefined();
-      expect(drain.theirEstMmr).toBeUndefined();
-      // Their lines in your matches still count; the visible regular (Dev) is looked up as usual.
+      expect(drain).toMatchObject({ hidden: false, status: 'ready' });
+      expect(drain.name).toBeTruthy();
+      expect(drain.theirEstMmr).toBeDefined();
       expect(drain.games).toBe(11);
       expect(last.squad.find((r) => r.puuid === SQUAD.rare)!.status).toBe('ready');
-      expect(last.team.matches.some((m) => m.premadeNames?.includes('Hidden teammate'))).toBe(true);
+      expect(last.team.matches.some((m) => m.premadeNames?.includes('Hidden teammate'))).toBe(false);
     } finally {
       await rig.close();
     }

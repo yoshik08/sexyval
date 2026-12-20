@@ -65,7 +65,7 @@ export function overlayRow(p: PlayerRow): OverlayRow {
   return {
     key: p.puuid,
     // Rule 1: the name whenever Riot gives it, hidden-name players included.
-    name: p.name ? p.name : p.nameUnavailable ? 'Name hidden' : 'Player',
+    name: p.name || (p.nameUnavailable ? 'Unavailable' : 'Player'),
     me: p.isMe,
     agentIcon: p.agent?.icon,
     rank: rank ? { name: rank.name, icon: rank.icon, color: rank.color, tier: rank.tier } : undefined,

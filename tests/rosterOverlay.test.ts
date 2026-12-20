@@ -38,9 +38,15 @@ describe('overlayRow', () => {
     expect(r.rank).toBeUndefined();
     expect(r.peak).toBeUndefined();
   });
-  it('shows hidden-name players with their rank (rule 1)', () => {
+  it('keeps every supplied field when the incognito flag changes', () => {
+    const player = { ...base, name: 'Mint', mmr: { status: 'done' as const, current: { rank: gold, rr: 0 }, peak: { rank: asc } } };
+    const row = overlayRow({ ...player, incognito: true });
+    expect(row).toEqual(overlayRow(player));
+    expect(row).toMatchObject({ name: 'Mint', rank: { tier: 13 }, rr: 0, peak: { tier: 22 } });
+  });
+  it('keeps ranks and marks a missing name unavailable without guessing why', () => {
     const r = overlayRow({ ...base, incognito: true, nameUnavailable: true, mmr: { status: 'done', current: { rank: gold, rr: 3 } } });
-    expect(r.name).toBe('Name hidden');
+    expect(r.name).toBe('Unavailable');
     expect(r.rank?.name).toBe('Gold 2');
   });
 });
