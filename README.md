@@ -37,8 +37,15 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Windows 2.9.13</a> and Android 2.3.6 · <a href="#whats-new-in-2913-for-windows">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.0</a> and Windows 2.9.13 · <a href="#whats-new-in-sexyval-for-android-300">What's new</a></td></tr>
 </table>
+
+## What's new in SexyVal for Android 3.0.0
+
+- Holding or opening a skin starts on its best upgrade, and videos you've watched start right away the next time.
+- Profiles, matches, missions, loadout and collection open from the phone first, even offline, and other players' profiles are reused for 15 minutes so Riot is asked less.
+- Career keeps scrolling past Riot's match history with matches you've already seen. Store history's "most repeated" counts the daily store only.
+- Windows stays on 2.9.13.
 
 ## What's new in 2.9.13 for Windows
 
