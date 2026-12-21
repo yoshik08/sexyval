@@ -36,7 +36,19 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const connected = state.conn.status === 'connected';
   const profile = useRpc<ProfileView>('profile:get', [puuid ?? ''], connected && !!puuid);
   const header = useRpc<ProfileView>('profile:header', [puuid ?? ''], connected && !!puuid);
-  const rankProfile = [profile.data, header.data].find((p) => p?.puuid === puuid) ?? null;
+  // A profile that hit Android's deadline before Riot answered has no rank and no matches. Seen on the Nord 4 after
+  // the activity restarted: Home showed "Unranked" next to a header that had the rank. Keep the header's rank then.
+  const full = profile.data?.puuid === puuid ? profile.data : null;
+  const quick = header.data?.puuid === puuid ? header.data : null;
+  const rankProfile = full && !full.rank && quick?.rank ? { ...full, rank: quick.rank, rr: quick.rr, peak: quick.peak ?? full.peak } : (full ?? quick);
+  // ...and ask again: nothing else re-runs profile:get while the screen stays connected. A few tries, spaced out.
+  const retries = useRef(0);
+  const retryProfile = profile.reload;
+  useEffect(() => {
+    if (!(full?.matchesLoading || profile.error) || profile.loading || retries.current >= 3) return;
+    const t = setTimeout(() => { retries.current++; void retryProfile(); }, 8000 * (retries.current + 1));
+    return () => clearTimeout(t);
+  }, [full, profile.error, profile.loading, retryProfile]);
   const chip = useMmrChip(puuid, connected);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
@@ -177,7 +189,7 @@ export function RankCard({ p, chip, loading, now, onOpen, onMmr }: { p: ProfileV
           </div>
         </div>
         <div className="relative grid grid-cols-3 gap-2 px-4 pb-4">
-          <Fact k="Today" v={s?.games ? signed(s.net) : '—'} unit={s?.games ? 'RR' : undefined} tone={s && s.games ? (s.net > 0 ? 'text-win' : s.net < 0 ? 'text-loss' : undefined) : undefined} sub={s?.games ? `${s.wins}W ${s.losses}L` : 'No ranked yet'} />
+          <Fact k="Today" v={s?.games ? signed(s.net) : '—'} unit={s?.games ? 'RR' : undefined} tone={s && s.games ? (s.net > 0 ? 'text-win' : s.net < 0 ? 'text-loss' : undefined) : undefined} sub={s?.games ? `${s.wins}W ${s.losses}L` : 'No games'} />
           <Fact k="Streak" v={s?.streak ? `${Math.abs(s.streak)}${s.streak > 0 ? 'W' : 'L'}` : '—'} tone={s?.streak ? (s.streak > 0 ? 'text-win' : 'text-loss') : undefined} sub={s?.streak && Math.abs(s.streak) >= 3 ? (s.streak > 0 ? 'On fire' : 'Take a break?') : s?.winRate != null ? `${Math.round(s.winRate * 100)}% wins` : ' '} icon={s && s.streak >= 3 ? <Fire size={13} weight="fill" className="text-warn" /> : undefined} />
           <Fact k="Next rank" v={s?.winsNeeded != null ? `~${s.winsNeeded}` : (p.rank?.tier ?? 0) >= 24 ? 'Top' : '—'} unit={s?.winsNeeded != null ? (s.winsNeeded === 1 ? 'win' : 'wins') : undefined} sub={s?.toNext != null ? `${s.toNext} RR to go` : ' '} />
         </div>

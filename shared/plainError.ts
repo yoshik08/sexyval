@@ -21,7 +21,8 @@ export function plainError(raw: unknown): string {
   const text = String((raw as Error)?.message ?? raw ?? '').trim();
   const http = /\bHTTP (\d{3}) on \//.exec(text);
   if (http) return riotStatusText(Number(http[1]));
-  if (/fetch failed|failed to fetch|network ?error|ECONN\w*|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|timed? ?out|aborted/i.test(text)) {
+  // Android's native HTTP rejects with the Java exception's name (no network, DNS, TLS, reset), e.g. UnknownHostException.
+  if (/fetch failed|failed to fetch|network ?error|ECONN\w*|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|timed? ?out|aborted|UnknownHost|unable to resolve host|(?:Socket|Connect|SSL\w*|NoRouteToHost|Interrupted)Exception|connection (?:refused|reset)/i.test(text)) {
     return NETWORK;
   }
   if (!text) return 'Something went wrong. Try again.';

@@ -254,8 +254,8 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
           </Btn>
         }
       />
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {server?.status === 'error' && <ErrorNote>{server.error}</ErrorNote>}
+      {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
+      {server?.status === 'error' && <div className="mb-4"><ErrorNote>{server.error}</ErrorNote></div>}
       {!draft && loading && (
         <div className="grid grid-cols-[minmax(0,1fr)_clamp(320px,30vw,400px)] gap-6 xl:gap-8 m:grid-cols-1">
           <Skeleton className="h-[520px] rounded-[28px]" />

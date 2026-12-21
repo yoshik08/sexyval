@@ -145,3 +145,30 @@ with tests:
 - AND-003 · Check the main heading and collapsed bar when switching between Friends and Explore. The widget emulator test also visits History, Explore and Friends before resuming its watchlist checks.
 - AND-012 · Repeat the 120 Hz History scroll measurements on the Nord 4 before closing this issue. The emulator cannot establish a hardware performance improvement.
 - AND-018 · A slow initial store read could replace a newer account event. Subscribe before fetching and discard obsolete reads. Home and Store filter views by player while the connection and shop events catch up.
+
+## Device QA pass on 2026-12-21 (Nord 4, real account, 2.9.13 code / debug 2.3.6)
+
+Evidence: the debug app built from `main` 927802c (2.9.13) on the Nord 4 with the owner's real account; offline =
+Android airplane mode. The production app (2.3.6) was not touched.
+
+| ID | Sev | Found | Cause | Fix | Verified |
+| --- | --- | --- | --- | --- | --- |
+| AND-019 | P2 | Career refresh offline replaced the profile with "Unranked · Level – · Matches 0" | `ProfileService.profile` caught every Riot failure and returned an empty "ready" view | throws when neither rank nor history answered, or the deadline passed with neither (`tests/profileDeadline.test.ts`) | Nord 4 offline: rank + 95 matches kept |
+| AND-020 | P2 | Home showed "Unranked" after an activity restart (font-scale change) while online, and stayed that way | a late/empty `profile:get` won over the header that had the rank; nothing re-asked | Home keeps the header's rank and retries a late or failed profile 3 times (8/16/24 s) | Nord 4 (cold start + config change) |
+| AND-021 | P2 | Loadout and the leaderboard went blank offline after a Reload | services answer `{ status: 'error' }` and `useRpc` replaced the good answer with it | `useRpc` keeps the last good answer and shows the error beside it | Nord 4 offline |
+| AND-022 | P3 | Raw `UnknownHostException` in the store toast, Loadout and Explore | `plainError` knew only Node/browser names; `ErrorNote` didn't use it | Java network exceptions map to the plain network copy; `ErrorNote` runs strings through `plainError` | vitest + Nord 4 offline |
+| AND-023 | P4 | "No ranked y…" cut off in the Today tile | 70 px text in a 58 px tile | "No games" | Nord 4 |
+| AND-024 | P4 | Missions "Account level" floated right; Mastery "Synced 1m ago" wrapped in two | desktop header layout on the phone | `m:` layout tweaks | Nord 4 |
+| AND-025 | P4 | 29 unlabeled friend-row tap targets | `div role=button` without a name | `aria-label` "Open Name#tag" | Nord 4 walk: 0 unlabeled |
+
+Open, needs the owner: **AND-026** the Estimated MMR chip can read "≈ Silver 2 · Below rank" for a Silver 1 player. The
+label comes from the RR win/loss split while the tier blends in the lobby signal (desktop does the same), and the chip
+switches between the solo (Silver 2) and team (Silver 1) estimate depending on which is ready. Changing it changes the
+tuned model's output, so it was left as is.
+
+Measured on the Nord 4 (no change needed): cold start 590–700 ms to activity, first contentful paint 528 ms; scroll jank
+Home 3.1 %, Store › History 3.9 % (was ~8 %, AND-012), Career 4.4 % with no long tasks, Collection 1.0 %, Friends 2.2 %,
+Mastery 2.1 %, Lineups 1.6 %; memory 160–197 MB PSS flat over two full walks; logcat: no crash, ANR or JS error (OEM
+noise only). Process death in the background restores the tab; Back gestures close sheets, pop screens, then go Home,
+then leave. 130 % font: no sideways overflow. Checks: `npm run check` 90 files / 716 passed / 1 skip, Kotlin unit
+tests green, `android-walk.mjs` 20/20 clean, `android-interact.mjs` 41/41 (before and after the fixes).

@@ -846,8 +846,8 @@ export function MasteryScreen({ myPuuid }: { myPuuid?: string }) {
         title="Agent Mastery"
         right={
           view && (
-            <div className="flex items-center gap-3">
-              <SyncLine v={view} busy={busy} />
+            <div className="flex items-center gap-3 m:flex-wrap">
+              <span className="whitespace-nowrap m:order-last m:basis-full"><SyncLine v={view} busy={busy} /></span>
               {!sel && <Segmented value={sort} options={[['act', 'Act'], ['lifetime', 'Lifetime'], ['name', 'Name']]} onChange={(s) => (setSort(s), store.set(SORT_KEY, s))} size="sm" />}
               {myPuuid && (
                 <Btn size="sm" onClick={() => void refresh()} disabled={busy || view.status === 'loading'} title="Ask Riot again">

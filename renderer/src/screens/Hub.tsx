@@ -33,7 +33,7 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
         <span className={cx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface', dot)} />
       </span>
       <div className="min-w-0 flex-1">
-        <div role={onPhone ? 'button' : undefined} onClick={onPhone ? () => onProfile(`${f.name}#${f.tag}`) : undefined} className="truncate text-sm m:text-[15px] m:font-medium">
+        <div role={onPhone ? 'button' : undefined} aria-label={onPhone ? `Open ${f.name}#${f.tag}` : undefined} onClick={onPhone ? () => onProfile(`${f.name}#${f.tag}`) : undefined} className="truncate text-sm m:text-[15px] m:font-medium">
           <PlayerName name={f.name} tag={f.tag} />
           {f.note && <span className="ml-2 text-xs text-faint">“{f.note}”</span>}
         </div>

@@ -86,9 +86,9 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
         label="Progression"
         title="Missions & passes"
         right={
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 m:justify-between">
             {p?.accountLevel && (
-              <div className="text-right">
+              <div className="text-right m:min-w-0 m:flex-1 m:text-left">
                 <div className="label">Account level</div>
                 <div className="num font-display text-xl font-bold">
                   {p.accountLevel} <span className="text-sm text-muted">· {fmt(p.accountXp ?? 0)} XP into level</span>

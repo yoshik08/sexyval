@@ -141,12 +141,21 @@ export class ProfileService {
     const me = this.api.session.puuid;
     const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, rrHistory: [], matches: [], matchesLoading: false };
     const namesReady = this.names.waitFor([puuid]);
+    // Offline (Nord 4, airplane mode) every call failed and this still returned an empty "Unranked, 0 matches" view,
+    // which replaced the profile Career already showed. When neither the rank nor the history answered, throw instead:
+    // the screen keeps what it has and shows the plain error.
+    let mmrError: unknown = null;
+    let historyError: unknown = null;
     const [mmr, comp, hist, loadout] = await Promise.all([
-      inTime(this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), null))),
+      inTime(this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), (mmrError = e), null))),
       inTime(this.api.competitiveUpdates(puuid, 20).catch((e) => (log.warn('competitive updates failed', e), null))),
-      inTime(this.api.history(puuid, opts.count ?? 15, 0, opts.queue || undefined).catch((e) => (log.warn('history failed', e), null))),
+      inTime(this.api.history(puuid, opts.count ?? 15, 0, opts.queue || undefined).catch((e) => (log.warn('history failed', e), (historyError = e), null))),
       puuid === me ? inTime(this.api.loadout().catch(() => null)) : Promise.resolve(null),
     ]);
+    if (mmrError && historyError) throw historyError;
+    // Same when the deadline passed before either answered: an empty "ready" view would read as Unranked, 0 matches.
+    if (late && !mmr && !hist) throw new Error('Riot is answering slowly. Try again in a minute.');
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
     const act = this.currentActId();
     const sr = seasonRank(mmr?.json, act);
     view.rank = this.assets.rank(sr.tier);

@@ -14,6 +14,11 @@ describe('plainError (AND-006)', () => {
       expect(plainError(new Error(m))).toBe('Riot couldn’t be reached. Check your connection and try again.');
     }
   });
+  it('names Android native network failures as such (seen on the Nord 4 in airplane mode)', () => {
+    for (const m of ['UnknownHostException', 'java.net.UnknownHostException: Unable to resolve host "pd.ap.a.pvp.net"', 'SocketTimeoutException', 'javax.net.ssl.SSLHandshakeException: connection closed', 'ConnectException: Connection refused']) {
+      expect(plainError(new Error(m))).toBe('Riot couldn’t be reached. Check your connection and try again.');
+    }
+  });
   it('keeps plain copy and hides ids anywhere', () => {
     expect(plainError('Party is full.')).toBe('Party is full.');
     expect(plainError(`Player ${id} not found`)).toBe('Player … not found');

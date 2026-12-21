@@ -55,7 +55,9 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl bg-loss/[0.1] px-4 py-3 text-sm text-ink/90">
       <WarningCircle size={18} weight="fill" className="mt-px shrink-0 text-loss" />
-      <div>{children}</div>
+      {/* Screens pass the service's message straight through; Loadout and Explore showed "UnknownHostException" on the
+          Nord 4 offline. A plain string goes through plainError like toasts do (plain copy passes unchanged). */}
+      <div>{typeof children === 'string' ? plainError(children.replace(/^Error invoking remote method 'rpc': (Error: )?/, '')) : children}</div>
     </div>
   );
 }
@@ -132,6 +134,14 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
     try {
       const v = await api.rpc<T>(method, ...JSON.parse(key));
       if (shownKey.current !== cacheKey) return;
+      // Services that answer `{ status: 'error' }` instead of throwing (Loadout offline on the Nord 4) used to replace
+      // the good answer on screen with an empty one. Keep the last good answer and show the error beside it.
+      const failed = (x: unknown) => !!x && typeof x === 'object' && (x as { status?: unknown }).status === 'error';
+      const prev = rpcCache.get(cacheKey);
+      if (failed(v) && prev != null && !failed(prev)) {
+        setError(plainError(String((v as { error?: unknown }).error ?? '')));
+        return;
+      }
       if (v != null) rpcCache.set(cacheKey, v);
       setDataState(v);
     } catch (e) {

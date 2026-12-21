@@ -10,13 +10,14 @@ installPlatform(memoryPlatform() as never);
 const ME = '11111111-2222-3333-4444-555555555555';
 const never = new Promise<never>(() => undefined);
 
-function service() {
+function service(over: Record<string, unknown> = {}) {
   const api = {
     session: { generation: 1, isCurrent: () => true, puuid: ME },
     mmr: async () => ({ json: {} }),
     competitiveUpdates: async () => ({ json: { Matches: [] } }),
     history: async () => ({ json: { History: [{ MatchID: 'fast', GameStartTime: 2 }, { MatchID: 'stuck', GameStartTime: 1 }] } }),
     loadout: async () => null,
+    ...over,
   };
   const history = {
     getDetails: (id: string) =>
@@ -42,5 +43,23 @@ describe('ProfileService deadline', () => {
   it('without a deadline (desktop) it keeps waiting', async () => {
     const r = await Promise.race([service().profile(ME, { count: 15 }).then(() => 'answered'), new Promise((res) => setTimeout(() => res('still waiting'), 400))]);
     expect(r).toBe('still waiting');
+  });
+});
+
+// Nord 4 in airplane mode: every Riot call failed and Career swapped the saved profile for "Unranked, 0 matches".
+describe('ProfileService offline', () => {
+  const offline = async () => { throw new Error('UnknownHostException'); };
+  it('throws when neither the rank nor the history answered, so Career keeps what it shows', async () => {
+    await expect(service({ mmr: offline, competitiveUpdates: offline, history: offline }).profile(ME, { count: 15, deadlineMs: 2000 })).rejects.toThrow('UnknownHostException');
+  });
+  it('still answers with the rank when only the history failed', async () => {
+    const view = await service({ history: offline }).profile(ME, { count: 15, deadlineMs: 2000 });
+    expect(view.matches).toEqual([]);
+  });
+});
+
+describe('ProfileService deadline with nothing answered', () => {
+  it('throws instead of returning an empty Unranked view', async () => {
+    await expect(service({ mmr: () => never, competitiveUpdates: () => never, history: () => never }).profile(ME, { count: 15, deadlineMs: 150 })).rejects.toThrow(/answering slowly/);
   });
 });
