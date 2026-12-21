@@ -19,6 +19,10 @@ on:
         description: Build and attach the Android app (needs the Android signing secrets, docs/TECHNICAL.md#android-release)
         type: boolean
         default: true
+      android_only:
+        description: Android only (tag android-v<android/version.properties>); Windows keeps the latest release's files unchanged
+        type: boolean
+        default: false
 
 # One release at a time; a second run waits instead of racing the first.
 concurrency:
@@ -27,6 +31,8 @@ concurrency:
 
 jobs:
   release:
+    # Android-only releases skip the Windows build: the carry job copies the latest Windows files instead.
+    if: github.event_name == 'push' || !inputs.android_only
     runs-on: windows-latest
     permissions:
       contents: write
@@ -88,6 +94,52 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  carry:
+    # Android-only release: a new release (tag android-v<version>) with the latest release's Windows files copied
+    # unchanged, so installed Windows copies read the same latest.yml (no update) and phones get the new Android app
+    # from releases/latest. electron-updater takes the latest release's tag as is and reads its version from latest.yml.
+    if: github.event_name == 'workflow_dispatch' && inputs.android_only
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carry the Windows files into a new Android release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run the release on main (this run is on ${GITHUB_REF#refs/heads/})."
+            exit 1
+          fi
+          if [ "${{ inputs.android }}" != "true" ]; then
+            echo "::error::Android only needs \"Build and attach the Android app\" ticked."
+            exit 1
+          fi
+          name=$(sed -n 's/^versionName=\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*$/\1/p' android/version.properties)
+          tag="android-v$name"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "::error::$tag already exists. Bump android/version.properties, then run this again."
+            exit 1
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | tr -d '\r')
+          mkdir -p win
+          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir win --pattern latest.yml --pattern 'SexyVal-Setup-*.exe' --pattern 'SexyVal-Setup-*.exe.blockmap' --pattern 'SexyVal-Portable-*.exe'
+          desktop=$(sed -n 's/^version: *//p' win/latest.yml | tr -d '\r')
+          for f in latest.yml "SexyVal-Setup-$desktop.exe" "SexyVal-Setup-$desktop.exe.blockmap" "SexyVal-Portable-$desktop.exe"; do
+            [ -f "win/$f" ] || { echo "::error::$latest has no $f to carry over."; exit 1; }
+          done
+          # The CHANGELOG section for this Android version, as the release notes.
+          awk -v h="## What's new in SexyVal for Android $name" '$0 == h {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md
+          printf '\nWindows stays on %s (same files as %s).\n' "$desktop" "$latest" >> notes.md
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "SexyVal for Android $name" --notes-file notes.md win/*
+          echo "Created draft $tag with Windows $desktop from $latest"
+
   android:
     # Tag pushes always build it; "Run workflow" builds it unless "Build and attach the Android app" is unticked.
     if: github.event_name == 'push' || inputs.android
@@ -108,15 +160,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            tag="v$(node -p "require('./package.json').version")"
-          else
-            tag="$GITHUB_REF_NAME"
-          fi
           name=$(sed -n 's/^versionName=\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*$/\1/p' android/version.properties)
           if [ -z "$name" ]; then
             echo "::error::android/version.properties has no versionName like 1.2.3."
             exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "${{ inputs.android_only }}" = "true" ]; then
+            tag="android-v$name"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="v$(node -p "require('./package.json').version")"
+          else
+            tag="$GITHUB_REF_NAME"
           fi
           code=$(node -e "const [a, b, c] = process.argv[1].split('.').map(Number); console.log(a * 10000 + b * 100 + c)" "$name")
           # The latest published release's Android build (there is none before Android 1.0.0).
@@ -317,9 +371,9 @@ jobs:
           retention-days: 90
 
   publish:
-    needs: [release, android]
-    # Runs when the Android app was built or deliberately left out.
-    if: ${{ !cancelled() && needs.release.result == 'success' && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
+    needs: [release, carry, android]
+    # Runs when Windows was built (or carried over, Android only) and the Android app was built or deliberately left out.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.carry.result == 'success') && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -328,10 +382,18 @@ jobs:
 
       - name: Which release
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then tag="v$version"; else tag="$GITHUB_REF_NAME"; fi
+          if [ "${{ needs.carry.result }}" = "success" ]; then
+            # Android only: the carried Windows files are the previous desktop version's, named in their latest.yml.
+            tag="android-v$(sed -n 's/^versionName=\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*$/\1/p' android/version.properties)"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern latest.yml --output latest.yml
+            version=$(sed -n 's/^version: *//p' latest.yml | tr -d '\r')
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
