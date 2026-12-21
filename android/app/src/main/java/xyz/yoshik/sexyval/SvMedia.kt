@@ -178,6 +178,9 @@ class SvMedia(cacheRoot: File) {
             cached?.close()
             return status(502)
         }
+        // The player asks in ranges and often stops early, so its own tee rarely completed a file: on the Nord 4 the
+        // video cache stayed empty and every replay streamed again (1-2 s). Fetch the whole clip once, beside it.
+        if (cached == null) keep(remote, file, cap, total)
         val (start, end) = if (range == null) 0L to total - 1 else parseRange(range, total) ?: run {
             cached?.close()
             return status(416)
@@ -190,6 +193,48 @@ class SvMedia(cacheRoot: File) {
         if (range == null) return WebResourceResponse("video/mp4", null, 200, "OK", out, stream)
         out["Content-Range"] = "bytes $start-$end/$total"
         return WebResourceResponse("video/mp4", null, 206, "Partial Content", out, stream)
+    }
+
+    private val keeping = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** One background download of a whole clip into the cache, at most one per URL, never past the cap. */
+    private fun keep(remote: String, file: File, cap: Long, total: Long) {
+        if (!shouldKeep(cap, total) || !keeping.add(remote)) return
+        val epoch = videoEpoch
+        Thread({ download(remote, file, cap, total, epoch) }, "sv-video-keep").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }.start()
+    }
+
+    private fun download(remote: String, file: File, cap: Long, total: Long, epoch: Int) {
+        var tmp: File? = null
+        try {
+            videoDir.mkdirs()
+            val part = File.createTempFile("keep", ".tmp", videoDir)
+            tmp = part
+            val c = open(remote, null)
+            try {
+                if (c.responseCode != 200) return
+                c.inputStream.use { input -> FileOutputStream(part).use { out -> input.copyTo(out, 65536); out.fd.sync() } }
+            } finally {
+                c.disconnect()
+            }
+            if (part.length() != total) return
+            synchronized(videoDir) {
+                synchronized(mediaLock) {
+                    if (epoch == videoEpoch && !file.isFile && part.renameTo(file)) {
+                        tmp = null
+                        trimVideos(videoDir, minOf(cap, videoCap))
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "video keep failed (${hostOf(remote)}): ${e.javaClass.simpleName}")
+        } finally {
+            tmp?.delete()
+            keeping.remove(remote)
+        }
     }
 
     private inner class VideoStream(
@@ -369,6 +414,9 @@ class SvMedia(cacheRoot: File) {
 
         internal fun cacheBytes(policy: String?): Long =
             (policy?.toIntOrNull()?.takeIf { it in 256..51200 } ?: 0) * 1024L * 1024L
+
+        /** A clip is kept only when caching is on (cap > 0) and it fits. */
+        internal fun shouldKeep(cap: Long, total: Long): Boolean = cap > 0 && total in 1..cap
 
         internal fun trimVideos(dir: File, cap: Long) {
             val clips = dir.listFiles { file -> file.extension == "mp4" } ?: return

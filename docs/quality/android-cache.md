@@ -109,3 +109,29 @@ loop (party, pregame and core-game every ~2 s, unchanged from the baseline) plus
 Cold empty launch (would need reinstalling and signing in the test package per trial), update over an older APK, TTL
 boundaries on a device, a second real Riot account, a real match, the widget on the launcher. The real debug app was
 taken offline only once; no further device-level offline tests (see above).
+
+## Run 3 · 2026-12-21 (Android 3.0.0 candidate)
+
+Changes: best level by default (`bestLevel` in `shared/collection.ts`), native background download of whole video clips
+(`SvMedia.keep`) and cacheable holds, other players' views reused for 15 minutes (`otherTtl`), matches kept past Riot's
+history (`shared/matchArchive.ts`, `core/services/matchArchive.ts`), Night Market counted once per run and left out of
+"most repeated", profile no longer stuck "loading" for a match without the player. Android `versionName` 3.0.0.
+
+| Case | Build · package · data | Result |
+| --- | --- | --- |
+| Best level | 3.0.0 · `.debug` · real | Kuronami no Yaiba (2 levels): hold plays level 2, sheet opens on level 2 "Animation" |
+| Video cache | 3.0.0 · `.debug` · real | Cache folder was empty on 2.3.6-debug after many plays; now holds the clips. First play 1,256 ms; saved clips start in 159–184 ms (6 holds, 2 skins) |
+| Store › History | 3.0.0 · `.debug` · real | "Seen 8× Minima Vandal" (Night Market) → "Seen 2× Neo Frontier Marshal" (daily) |
+| Walk / interactions | 3.0.0 · `.debug` · real | 20/20 clean; 41/41 |
+| Account stress / races | 3.0.0 · `.cacheqa` · mock | 10/10; 12/12 after limiting the wallet check to Home and Store (a Collection skin costs 4,350 VP, the mock wallet) |
+| Riot unreachable / Live / names | 3.0.0 · `.cacheqa` · mock | Saved paint ~1.4 s, changed wallet 57 s after recovery without a tap; no match or party from disk; Recent names → current in 3 s |
+| Offline cache controls | 3.0.0 · `.cacheqa` · mock | Limit, per-category and full clear, survival as in Run 2. Refresh now reported 4 of 5 until the profile "loading" fix; then 5 of 5 |
+| Update signing | production 2.3.6 | Installed APK = released APK (`c264a42c…`), signer `e64930be…` = `android/release-signer.sha256`; 3.0.0 is versionCode 30000 > 20306 |
+
+Paired trials (5, same method as Run 2), 77f3a53 vs 3.0.0: launch 607 vs 635 ms, FCP 444 vs 496 ms, LCP 2,332 vs
+600 ms, first-6 s requests 56 vs 35, repeat reads profile/missions/leaderboard 167/280/177 vs 4/2/9 ms, Career jank
+4.92 % vs 2.25 % (p99 24 vs 16 ms), PSS 127.0 vs 131.1 MB, origin storage 5.6 vs 8.8 MB. FCP is ~50 ms later than the
+baseline in this run (Run 2: level); not isolated.
+
+Not covered: device-level offline (the phone's network is never toggled: it tethers the PC), a real over-the-air
+update to a signed 3.0.0 (needs the release), cold empty launch, upgrade over an older APK with saved views.

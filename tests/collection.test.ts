@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chromaOwned, countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, levelOwned, parseOwnedItems, previewVideo, skinIndex } from '../shared/collection';
+import { bestLevel, chromaOwned, countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, levelOwned, parseOwnedItems, previewVideo, skinIndex } from '../shared/collection';
 import type { CatalogExtra, CatalogSkin, CatalogTier } from '../shared/features';
 
 const tiers: CatalogTier[] = [
@@ -93,7 +93,15 @@ describe('filters and sort', () => {
     expect(filterExtras(titles, { owned: 'all', search: 'tig' }, null).map((t) => t.id)).toEqual(['t1']);
   });
   it('preview video and skin index', () => {
-    expect(previewVideo(skins[0])).toBe('https://cdn/a-l1.mp4');
+    expect(previewVideo(skins[0])).toBe('https://cdn/a-l2.mp4'); // the best (highest) level, not the first
+    // Ora-like: 5 levels, videos from level 2; level 5 is the best.
+    const ora = { levels: [{}, { video: 'l2' }, { video: 'l3' }, { video: 'l4' }, { video: 'l5' }] } as any;
+    expect(bestLevel(ora)).toBe(4);
+    // Top level without a video (a kill banner only): the highest one that has a video.
+    expect(bestLevel({ levels: [{}, { video: 'l2' }, {}] } as any)).toBe(1);
+    // No videos at all: the top level's still.
+    expect(bestLevel({ levels: [{}, {}] } as any)).toBe(1);
+    expect(bestLevel({ levels: [] } as any)).toBe(0);
     expect(previewVideo(skins[2])).toBeUndefined(); // skin without any video
     const idx = skinIndex(skins);
     expect(idx.get('a-l2')).toBe('a');

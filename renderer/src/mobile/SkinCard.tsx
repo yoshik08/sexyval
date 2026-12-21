@@ -79,6 +79,8 @@ function useHoldPreview(url: string | undefined) {
 
 function HoldVideo({ url }: { url: string }) {
   const ref = useRef<HTMLVideoElement>(null);
+  // A hold is deliberate: with settings the clip goes to the video cache, so the next hold or sheet starts at once.
+  const settings = useSettings();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const v = ref.current;
@@ -90,7 +92,7 @@ function HoldVideo({ url }: { url: string }) {
       unloadVideo(v);
     };
   }, [url]);
-  return <video ref={ref} src={video(url, { preview: true })} muted loop playsInline onPlaying={() => setReady(true)} className={cx('absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms]', ready ? 'opacity-100' : 'opacity-0')} aria-hidden />;
+  return <video ref={ref} src={video(url, { preview: true, settings })} muted loop playsInline onPlaying={() => setReady(true)} className={cx('absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms]', ready ? 'opacity-100' : 'opacity-0')} aria-hidden />;
 }
 
 /**

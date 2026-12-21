@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { onPhone } from '../lib/platform';
 import { api } from '../lib/api';
 import type { CatalogChroma, CatalogLevel, CatalogSkin } from '../../../shared/features';
-import { chromaOwned, isSkinOwned, levelOwned } from '../../../shared/collection';
+import { bestLevel, chromaOwned, isSkinOwned, levelOwned } from '../../../shared/collection';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { cx, fmtNum } from '../lib/format';
 import { img } from '../lib/media';
@@ -157,9 +157,8 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
   const weapon = catalog.weapons.find((w) => w.id === skin.weaponId);
   const color = tier?.color ?? '#a1a1a6';
 
-  // Start on the first thing that has a video; fall back to the base level's still.
-  const firstVideo = skin.levels.findIndex((l) => l.video);
-  const start = ctx?.startLevel != null && skin.levels[ctx.startLevel] ? ctx.startLevel : Math.max(0, firstVideo);
+  // Start on the best upgrade (the highest level with a video), like the hold preview; a caller may ask for another.
+  const start = ctx?.startLevel != null && skin.levels[ctx.startLevel] ? ctx.startLevel : bestLevel(skin);
   const [sel, setSel] = useState<Sel>({ kind: 'level', index: start });
   const [sequence, setSequence] = useState(false);
   const level = skin.levels[sel.kind === 'level' ? sel.index : 0];

@@ -19,12 +19,15 @@ afterEach(() => {
   setMediaBase({ img: 'svasset://img/', video: 'svvideo://v/' });
 });
 
-it('keeps desktop URLs intact and passes the cap only for watched phone videos', () => {
+it('keeps desktop URLs intact and passes the cap for watched and held phone videos', () => {
   expect(video(src, { settings })).toBe(video(src));
   expect(video(src, { preview: true })).toMatch(/^svvideo:.*\?p=1$/);
   setMediaBase(phone);
   expect(video(src, { settings })).toBe(video(src) + '/512');
-  expect(video(src, { settings, preview: true })).toBe(video(src) + '?p=1');
+  // A hold is deliberate (2026-12-21): it may fill the cache like the sheet. Without settings a preview never does.
+  expect(video(src, { settings, preview: true })).toBe(video(src) + '/512?p=1');
+  expect(video(src, { preview: true })).toBe(video(src) + '?p=1');
+  expect(video(src, { settings: { ...settings, dataSaver: true }, preview: true })).toBe(video(src) + '/0?p=1');
   for (const patch of [{ dataSaver: true }, { cacheVideos: false }]) {
     expect(video(src, { settings: { ...settings, ...patch } })).toBe(video(src) + '/0');
   }

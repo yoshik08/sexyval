@@ -150,8 +150,17 @@ export function countSkins(skins: CatalogSkin[], owned: OwnedSets | null): { all
 }
 
 /** First level/chroma with a video, used for card hover previews. */
+/**
+ * The level a skin opens on and previews with: its best (highest) upgrade that has a video, else its top level.
+ * Ora has 5 levels, Kuronami's Phantom 4 and its melee 2: holding or opening one shows the fully upgraded look.
+ */
+export function bestLevel(skin: Pick<CatalogSkin, 'levels'>): number {
+  for (let i = skin.levels.length - 1; i >= 0; i--) if (skin.levels[i]?.video) return i;
+  return Math.max(0, skin.levels.length - 1);
+}
+
 export function previewVideo(skin: CatalogSkin): string | undefined {
-  return skin.levels.find((l) => l.video)?.video ?? skin.chromas.find((c) => c.video)?.video;
+  return skin.levels[bestLevel(skin)]?.video ?? skin.chromas.find((c) => c.video)?.video;
 }
 
 /** Index of skins by any level/chroma id -> skin id (shop offers use level ids). */

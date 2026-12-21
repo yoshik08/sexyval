@@ -20,14 +20,16 @@ export function img(url?: string | null): string | undefined {
 /**
  * `preview: true` marks a hover preview: the main process never caches it and runs at most two at once,
  * so skimming a grid cannot flood the connection. Deliberate plays (detail view) stream and may cache.
+ * On Android a hold (350 ms) is deliberate too: given settings, it may populate the cache like the sheet.
  */
 export function video(url?: string | null, opts: { preview?: boolean; settings?: Pick<Settings, 'cacheVideos' | 'videoCacheMaxMb' | 'dataSaver'> | null } = {}): string | undefined {
   if (!url) return undefined;
   const path = `${base.video}${b64url(url)}`;
-  // MainActivity forwards path segments only. Only a deliberate play may populate the native cache.
+  // MainActivity forwards path segments only. Only a deliberate play (with settings) may populate the native cache.
   const s = opts.settings;
-  if (base.video === '/_sv/video/' && s && !opts.preview) {
-    return `${path}/${s.dataSaver || !s.cacheVideos ? 0 : s.videoCacheMaxMb}`;
+  if (base.video === '/_sv/video/' && s) {
+    const cached = `${path}/${s.dataSaver || !s.cacheVideos ? 0 : s.videoCacheMaxMb}`;
+    return opts.preview ? `${cached}?p=1` : cached;
   }
   return opts.preview ? `${path}?p=1` : path;
 }

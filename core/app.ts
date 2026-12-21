@@ -31,6 +31,7 @@ import { PriceBook } from './services/prices';
 import { ProgressionService } from './services/progression';
 import { PartyService } from './services/party';
 import { LoadoutService } from './services/loadout';
+import { MatchArchiveStore } from './services/matchArchive';
 import { ProfileService } from './services/profiles';
 import { HubService } from './services/hub';
 import { MmrService } from './services/mmr';
@@ -322,7 +323,7 @@ export async function createApp(shell: AppShell) {
   const progression = new ProgressionService(api, catalog, assets);
   const party = new PartyService(api, assets, catalog, names);
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
-  const profiles = new ProfileService(api, assets, catalog, history, names);
+  const profiles = new ProfileService(api, assets, catalog, history, names, new MatchArchiveStore(dataDir('match-archive')));
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'));
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles);

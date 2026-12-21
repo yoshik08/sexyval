@@ -120,6 +120,20 @@ describe('shared/storeArchive: shop days', () => {
     expect(st.bestDay?.date).toBe('2026-10-05');
     expect(st.watchDays).toBe(2);
   });
+
+  it('a Night Market run is one sighting and never makes a skin "most repeated"', () => {
+    const day = (date: string, daily: string[], night: string[] = []): ShopDay => ({ account: 'me', date, daily: daily.map((s) => ({ levelId: s, skinId: s, vp: 1000 })), night: night.map((s) => ({ levelId: s, skinId: s, vp: 500 })), firstSeen: 0, lastSeen: 0 });
+    // One Night Market (minima) over 8 captured days; 'prime' in the daily store twice.
+    const days = Array.from({ length: 8 }, (_, i) => day(`2026-12-${String(10 + i).padStart(2, '0')}`, i === 0 || i === 5 ? ['prime', 'a', 'b', 'c'] : [`x${i}`, `y${i}`, `z${i}`, `w${i}`], ['minima', 'n2']));
+    expect(sightings(days).get('minima')?.count).toBe(1);
+    expect(historyStats(days, new Set()).mostRepeated?.skinId).toBe('prime');
+    expect(sightings(days, { night: false }).get('minima')).toBeUndefined();
+    // A later, separate Night Market with the same skin is a second sighting.
+    const later = [...days, day('2026-12-30', ['q', 'r', 's', 't']), day('2026-12-31', ['u', 'v', 'w', 'x'], ['minima'])];
+    expect(sightings(later).get('minima')?.count).toBe(2);
+    // Only Night Market repeats: no "most repeated" at all.
+    expect(historyStats(days.map((d, i) => ({ ...d, daily: d.daily.map((x) => ({ ...x, skinId: `d${i}${x.skinId}` })) })), new Set()).mostRepeated).toBeUndefined();
+  });
 });
 
 describe('shared/storeArchive: when to fetch', () => {

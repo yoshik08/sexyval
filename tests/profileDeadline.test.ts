@@ -63,3 +63,15 @@ describe('ProfileService deadline with nothing answered', () => {
     await expect(service({ mmr: () => never, competitiveUpdates: () => never, history: () => never }).profile(ME, { count: 15, deadlineMs: 150 })).rejects.toThrow(/answering slowly/);
   });
 });
+
+describe('ProfileService with a match that has no row for the player', () => {
+  it('is complete, not loading', async () => {
+    const history = { History: [{ MatchID: 'fast', GameStartTime: 2 }, { MatchID: 'other', GameStartTime: 1 }] };
+    const s = service({ history: async () => ({ json: history }) });
+    // 'other' has details, but this player isn't in them: no row, nothing missing.
+    (s as any).history.getDetails = async (id: string) => ({ matchId: id, startTime: 1, queueId: 'competitive', mapId: '/Game/Maps/Pitt/Pitt', players: id === 'other' ? [] : [{ subject: ME, teamId: 'Red', characterId: 'x', stats: { kills: 1, deaths: 1, assists: 1, score: 100, roundsPlayed: 13 } }], teams: [{ teamId: 'Red', won: true, roundsWon: 13 }], rounds: [] });
+    const view = await s.profile(ME, { count: 15, deadlineMs: 2000 });
+    expect(view.matches.map((m) => m.matchId)).toEqual(['fast']);
+    expect(view.matchesLoading).toBe(false);
+  });
+});

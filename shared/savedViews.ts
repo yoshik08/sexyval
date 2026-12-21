@@ -30,19 +30,22 @@ const minute = 60_000;
 const day = 1440 * minute;
 const rows = (a: unknown) => Array.isArray(a) && a.length > 0 && a.every(x => x && typeof x === 'object');
 const profile = (v: ProfileView) => !!v.puuid && Array.isArray(v.matches) && Array.isArray(v.rrHistory);
-type Rule = { group: string; ttl: number; valid: (v: any) => boolean; force?: number };
+// `otherTtl`: how long another player's saved view is used (args[0] is not the signed-in account). Your own data
+// stays short and is also expired when a match ends; other players change only when they play, so opening the same
+// profile again within 15 minutes costs Riot nothing (Android 3.0).
+type Rule = { group: string; ttl: number; otherTtl?: number; valid: (v: any) => boolean; force?: number };
 export const viewRules: Record<string, Rule> = {
-  'profile:get': { group: 'Players', ttl: minute, valid: v => profile(v) && !v.matchesLoading && rows(v.matches) && v.matches.every((m: any) => !!m.matchId) },
-  'profile:header': { group: 'Players', ttl: minute, valid: v => profile(v) && !!v.rank },
-  'profile:more': { group: 'Matches', ttl: 5 * minute, valid: v => !!v.puuid && rows(v.matches) && Number.isInteger(v.nextIndex) },
+  'profile:get': { group: 'Players', ttl: minute, otherTtl: 15 * minute, valid: v => profile(v) && !v.matchesLoading && rows(v.matches) && v.matches.every((m: any) => !!m.matchId) },
+  'profile:header': { group: 'Players', ttl: minute, otherTtl: 15 * minute, valid: v => profile(v) && !!v.rank },
+  'profile:more': { group: 'Matches', ttl: 5 * minute, otherTtl: 15 * minute, valid: v => !!v.puuid && rows(v.matches) && Number.isInteger(v.nextIndex) },
   'profile:match': { group: 'Matches', ttl: 30 * day, valid: v => !!v.matchId && rows(v.rows) && Array.isArray(v.teams) && Array.isArray(v.rounds) },
-  'profile:peaks': { group: 'Players', ttl: 10 * minute, valid: v => Object.values(v).length > 0 && Object.values(v).every((x: any) => x?.status === 'done') },
-  'mmr:chip': { group: 'Players', ttl: 5 * minute, valid: v => !!v.puuid && !!v.usable && !!v.est },
-  'mmr:get': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && !!v.estimate },
-  'mmr:team': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && !!v.solo?.estimate && !!v.team?.estimate && Array.isArray(v.squad) && v.lookups?.done === v.lookups?.total },
+  'profile:peaks': { group: 'Players', ttl: 10 * minute, otherTtl: 15 * minute, valid: v => Object.values(v).length > 0 && Object.values(v).every((x: any) => x?.status === 'done') },
+  'mmr:chip': { group: 'Players', ttl: 5 * minute, otherTtl: 15 * minute, valid: v => !!v.puuid && !!v.usable && !!v.est },
+  'mmr:get': { group: 'Players', ttl: 5 * minute, otherTtl: 15 * minute, force: 1, valid: v => !!v.puuid && !!v.estimate },
+  'mmr:team': { group: 'Players', ttl: 5 * minute, otherTtl: 15 * minute, force: 1, valid: v => !!v.puuid && !!v.solo?.estimate && !!v.team?.estimate && Array.isArray(v.squad) && v.lookups?.done === v.lookups?.total },
   'perf:match': { group: 'Matches', ttl: 30 * day, valid: v => !!v.matchId && rows(v.players) && rows(v.rounds) },
-  'perf:form': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && v.rounds > 0 },
-  'lifetime:get': { group: 'Players', ttl: 10 * minute, valid: v => !!v.puuid && !!v.totals && rows(v.matches) && v.loaded > 0 },
+  'perf:form': { group: 'Players', ttl: 5 * minute, otherTtl: 15 * minute, force: 1, valid: v => !!v.puuid && v.rounds > 0 },
+  'lifetime:get': { group: 'Players', ttl: 10 * minute, otherTtl: 15 * minute, valid: v => !!v.puuid && !!v.totals && rows(v.matches) && v.loaded > 0 },
   'loadout:get': { group: 'Collection', ttl: minute, valid: v => rows(v.guns) && v.guns.every((g: any) => g.weaponId && g.skinId) && Array.isArray(v.sprays) },
   'owned:get': { group: 'Collection', ttl: 10 * minute, valid: v => ['levels', 'chromas', 'buddies', 'sprays', 'cards', 'titles', 'agents'].every(k => Array.isArray(v[k])) && v.levels.length > 0 },
   'progress:get': { group: 'Missions', ttl: 2 * minute, valid: v => Array.isArray(v.weeklies) && Array.isArray(v.dailies) && Array.isArray(v.queuedWeeklies) && (rows(v.agentContracts) || rows(v.weeklies) || rows(v.dailies) || !!v.dailyTicket) },
@@ -52,6 +55,14 @@ export const viewRules: Record<string, Rule> = {
   'lineups:library': { group: 'Lineups', ttl: day, force: 2, valid: v => !!v.agent && !!v.map && rows(v.lineups) },
   'replays:list': { group: 'Replays', ttl: 5 * minute, valid: v => rows(v.items) },
 };
+
+/** The refresh window for a saved view: other players' views (args[0] is not `owner`) use `otherTtl` when set. */
+export function ttlFor(method: string, args: readonly unknown[], owner: string): number {
+  const rule = ruleFor(method);
+  if (!rule) return 0;
+  const who = typeof args[0] === 'string' ? args[0] : undefined;
+  return rule.otherTtl != null && who && who.toLowerCase() !== owner.toLowerCase() ? rule.otherTtl : rule.ttl;
+}
 
 export function ruleFor(method: string): Rule | undefined {
   return Object.prototype.hasOwnProperty.call(viewRules, method) ? viewRules[method] : undefined;

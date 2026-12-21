@@ -34,6 +34,16 @@ class SvMediaTest {
     }
 
     @Test
+    fun keepsWholeClipsOnlyWhenCachingIsOnAndTheyFit() {
+        assertTrue(SvMedia.shouldKeep(1024L shl 20, 8L shl 20))
+        assertFalse(SvMedia.shouldKeep(0, 8L shl 20)) // Data saver or video caching off: cap 0
+        assertFalse(SvMedia.shouldKeep(4L shl 20, 8L shl 20)) // larger than the cap
+        assertFalse(SvMedia.shouldKeep(1024L shl 20, 0)) // unknown size
+        assertEquals(1024L shl 20, SvMedia.cacheBytes("1024"))
+        assertEquals(0L, SvMedia.cacheBytes(null)) // a hold without settings (old URL) never keeps
+    }
+
+    @Test
     fun decodesAllowedImageUrls() {
         val art = "https://media.valorant-api.com/weaponskinlevels/abc/displayicon.png"
         assertEquals(art, SvMedia.remote(seg(art), SvMedia::imgHostOk))

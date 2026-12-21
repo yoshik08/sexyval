@@ -1,5 +1,5 @@
 import type { DataFiles } from '../core/platform';
-import { eligible, mergeProfile, ruleFor, savedModel } from '../shared/savedViews';
+import { eligible, mergeProfile, ruleFor, savedModel, ttlFor } from '../shared/savedViews';
 
 interface Entry {
   version: number;
@@ -108,7 +108,7 @@ export class ViewCache {
       check();
       const rule = ruleFor(method)!;
       const saved = () => ({ ...old!.data, savedAt: old!.at });
-      if (old && old.at > this.staleBefore && !force && !(rule.force != null && args[rule.force] === true) && Date.now() - old.at < rule.ttl) return saved();
+      if (old && old.at > this.staleBefore && !force && !(rule.force != null && args[rule.force] === true) && Date.now() - old.at < ttlFor(method, args, this.owner)) return saved();
       let value;
       try {
         value = await fetch();

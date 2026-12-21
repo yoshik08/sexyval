@@ -7,6 +7,8 @@ import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import type { HistoryService, NameService } from './history';
+import type { MatchArchiveStore } from './matchArchive';
+import { archivePage, oldestIn } from '../../shared/matchArchive';
 import { assetUrl, log } from '../io';
 
 /** Profiles, match history with RR impact, full scoreboards. */
@@ -24,7 +26,12 @@ export class ProfileService {
     private readonly catalog: CatalogService,
     private readonly history: HistoryService,
     private readonly names: NameService,
+    /** Matches kept past Riot's history window (Android 3.0); optional so tests and tools can leave it out. */
+    private readonly archive?: MatchArchiveStore,
   ) {}
+
+  /** Where Riot's history ended for a player and queue: its last index and the oldest match it returned. */
+  private riotEnd = new Map<string, { index: number; before: number }>();
 
   private remember(puuid: string, name?: string, tag?: string): void {
     if (puuid && name) this.nameIndex.set(`${name}#${tag ?? ''}`.toLowerCase(), puuid);
@@ -158,6 +165,7 @@ export class ProfileService {
       puuid === me ? inTime(this.api.loadout().catch(() => null)) : Promise.resolve(null),
     ]);
     if (mmrError && historyError) throw historyError;
+    if (hist?.json) void this.archive?.record(puuid, hist.json);
     // Same when the deadline passed before either answered: an empty "ready" view would read as Unranked, 0 matches.
     if (late && !mmr && !hist) throw new Error('Riot is answering slowly. Try again in a minute.');
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
@@ -204,7 +212,10 @@ export class ProfileService {
     view.name = identity?.name || pl?.gameName;
     view.tag = identity?.tag || pl?.tagLine;
     this.remember(puuid, view.name, view.tag);
-    if (late || !!mmrError || !Array.isArray(hist?.json?.History) || missedDetail || view.matches.length < ids.length) {
+    // Missing details are already counted (missedDetail, late). A match without a row for this player (not in its
+    // details) is complete, not loading: counting it kept a profile "loading" forever, so it was never saved and
+    // Settings › Refresh now reported 4 of 5 (mock, after an in-game scenario).
+    if (late || !!mmrError || !Array.isArray(hist?.json?.History) || missedDetail) {
       view.matchesLoading = true;
       if (late) log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${ids.length || '?'} matches at the deadline`);
     }
@@ -224,9 +235,22 @@ export class ProfileService {
     if (changed()) throw new Error('Account changed. Open the profile again.');
     const start = Math.max(0, Math.floor(opts.startIndex));
     const size = Math.max(1, Math.min(HISTORY_PAGE, Math.floor(opts.count ?? HISTORY_PAGE)));
+    const key = `${puuid}|${opts.queue ?? ''}`;
+    const end = this.riotEnd.get(key);
+    // Past Riot's end: the kept matches older than the oldest one Riot still returns. No history call.
+    if (this.archive && end && start >= end.index) return this.archivedPage(puuid, start, size, end, opts.queue, generation);
     const res = await this.api.history(puuid, start + size, start, opts.queue || undefined);
     if (changed()) throw new Error('Account changed. Open the profile again.');
     const page = historyPage(res.json, start, size);
+    if (this.archive) {
+      await this.archive.record(puuid, res.json);
+      const oldest = oldestIn(res.json) ?? this.riotEnd.get(key)?.before;
+      if (oldest != null) this.riotEnd.set(key, { index: page.done ? page.nextIndex : Number.MAX_SAFE_INTEGER, before: oldest });
+      if (page.done && oldest != null) {
+        const more = archivePage(await this.archive.get(puuid), { before: oldest, queue: opts.queue, offset: 0, size: 1 });
+        if (more.ids.length) page.done = false;
+      }
+    }
     let failed = 0;
     const details = await Promise.all(
       page.ids.map((id) =>
@@ -249,6 +273,22 @@ export class ProfileService {
     }
     matches.sort((a, b) => b.startTime - a.startTime);
     return { puuid, matches, nextIndex: page.nextIndex, done: page.done };
+  }
+
+  /** A page of kept matches past Riot's history (shared/matchArchive.ts). Details come from disk when saved. */
+  private async archivedPage(puuid: string, start: number, size: number, end: { index: number; before: number }, queue: string | undefined, generation: number): Promise<ProfilePage> {
+    const kept = await this.archive!.get(puuid);
+    const page = archivePage(kept, { before: end.before, queue, offset: start - end.index, size });
+    // A kept match Riot no longer has details for is skipped, not retried forever.
+    const details = await Promise.all(page.ids.map((id) => this.history.getDetails(id, { needRounds: true }).catch(() => null)));
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
+    const matches: MatchRow[] = [];
+    for (const d of details) {
+      const r = d ? this.matchRow(d, puuid, undefined) : null;
+      if (r) matches.push(r);
+    }
+    matches.sort((a, b) => b.startTime - a.startTime);
+    return { puuid, matches, nextIndex: start + page.ids.length, done: page.done };
   }
 
   /** Competitive updates read so far per player, for the RR column of older pages. */
