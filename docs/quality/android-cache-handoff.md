@@ -50,7 +50,7 @@ beforeProject { p ->
 }
 ```
 
-Build with `node scripts/gradle.mjs -I screenshots/cache-qa/variant.gradle assembleDebug`. It shares the output path, so preserve the standard debug APK separately. Verify the new ID is exactly `xyz.yoshik.sexyval.debug.cacheqa` before installing the new package. Set `$env:SV_PKG = 'xyz.yoshik.sexyval.debug.cacheqa'` for all mock scripts. Check each script honors it. Use a second unused suffix for the baseline build from a clean archive of 77f3a53. Do not overwrite this checkout.
+Build with `node scripts/gradle.mjs -I ../screenshots/cache-qa/variant.gradle assembleDebug`. It shares the output path, so preserve the standard debug APK separately. Verify the new ID is exactly `xyz.yoshik.sexyval.debug.cacheqa` before installing the new package. Set `$env:SV_PKG = 'xyz.yoshik.sexyval.debug.cacheqa'` for all mock scripts. Check each script honors it. Use a second unused suffix for the baseline build from a clean archive of 77f3a53. Do not overwrite this checkout.
 
 Start `node dist-electron/mock/standalone.js 5199` in a separate terminal after building main. Use `adb reverse tcp:5199 tcp:5199` and `$env:SV_MOCK = 'http://127.0.0.1:5199'`. Attach only to the isolated mock package's debug WebView using `scripts/android-device.mjs`. Set `localStorage['sv:dev:mock'] = 'http://127.0.0.1:5199'`, allow the setting to persist, restart that package, and verify `sexyval.isMock()` before signing in. Use the mock server's `/__mock/signin?as=me` and `?as=alt` controls with the Add account flow. Confirm both mock identities. Never point the real debug app at the mock. Remove only test packages you created and restore the standard build output when done.
 

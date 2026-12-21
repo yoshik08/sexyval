@@ -13,6 +13,7 @@ Branch `qa/android-device-2026-12-21` started at `77f3a53`. Use the [master prom
 - [x] Earlier debug build on real account completed 20 route visits and 40 of 41 interaction checks. Saved Friends lacked search in M8. Added the field. Small touch targets were recorded. The latest rerun stopped after C2 at handoff.
 - [x] Earlier offline restart in airplane mode reached saved Home, Store, Career, More, Loadout, Missions, Collection, Friends, MMR, Replays, Mastery, Explore and Lineups. Friends did not claim current presence. After reconnect, still waiting at five seconds, later connected with four noncached offers without a tap.
 - [x] Earlier isolated mock run passed 11 stress checks including A/B switches, lag, resets, process death and backgrounding. No second real account was available. Saved Store can satisfy the stress script, so timings from that check do not prove fresh sync.
+- [x] Desktop mock screenshot run finished with 53 captures. See local `screens.log`.
 - [ ] Investigate six desktop mock capture warnings for overlays that were not visible in steps 21a/b/e/c and 22f/g. Compare with the baseline before attributing them to a change.
 - [ ] Repeat M8, full interaction matrix, offline restart and timed fresh reconnect on the installed build. Exercise all nested controls, media, transitions and live name recovery.
 - [ ] Repeat isolated mock races and partial failures on the latest build. Check rotation under wallet failure, rate limiting, late invalidation, clear and rebuild, limits, LRU, corruption and upgrade.
