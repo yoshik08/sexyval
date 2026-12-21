@@ -61,6 +61,7 @@ export class OwnedService {
       return this.state;
     }
     const gen = this.api.session.generation;
+    const previous = this.puuid === this.api.session.puuid && this.state.status === 'ready' ? this.state : null;
     this.state = { ...this.state, status: 'loading' };
     this.onChange(this.state);
     const next = EMPTY();
@@ -100,7 +101,9 @@ export class OwnedService {
     next.fetchedAt = Date.now();
     next.status = failures === types.length ? 'error' : 'ready';
     if (failures) next.error = `${failures} item type(s) failed; see Debug`;
-    this.state = next;
+    if (previous && (failures || (previous.levels.length && !next.levels.length))) {
+      this.state = { ...previous, error: 'Could not refresh the collection. Showing saved items.' };
+    } else this.state = next;
     this.onChange(this.state);
     return this.state;
   }

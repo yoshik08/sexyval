@@ -155,7 +155,21 @@ export class ShopService {
 
   async loadCache(): Promise<void> {
     const c = await this.platform.json.readJson<Record<string, ShopView>>(this.cacheFile, {});
-    this.cache = c && typeof c === 'object' ? c : {};
+    this.cache = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+    for (const p of Object.keys(this.cache)) if (!this.saved(p)) delete this.cache[p];
+  }
+
+  saved(puuid: string): ShopView | undefined {
+    const c = this.cache[puuid];
+    if (c?.puuid !== puuid || !Array.isArray(c.daily) || !c.daily.length || !c.daily.every(i => i && typeof i === 'object')) return;
+    if (c.bundles && (!Array.isArray(c.bundles) || !c.bundles.every(b => Array.isArray(b?.items)))) return;
+    if (c.night && !Array.isArray(c.night.items)) return;
+    return { ...c, status: 'done', cached: true, error: undefined };
+  }
+
+  clearSaved() {
+    this.cache = {};
+    this.lifecycle++;
   }
 
   private get who(): string | null {
@@ -183,7 +197,7 @@ export class ShopService {
     if (switched) this.lastToast = null;
     // Another account: its own cached store (or nothing) right away, never the previous account's.
     if (switched) {
-      const c = this.cache[puuid];
+      const c = this.saved(puuid);
       this.view = c ? { ...c, status: 'done', cached: true, error: undefined } : { status: 'idle', daily: [], wallet: null };
       this.decorate();
       this.hooks.onChange(this.view);
@@ -340,7 +354,10 @@ export class ShopService {
         b.icon = n.icon;
       }
       if (stale()) return discard();
+      const previous = this.saved(puuid);
+      if ((!parsed.daily.length && !parsed.bundles?.length && !parsed.night?.items.length) || (previous && parsed.daily.length < previous.daily.length)) throw new Error('Incomplete store. Try again shortly.');
       const bal = wallet?.json?.Balances ?? null;
+      if (previous?.wallet && (!bal || bal[VP] == null)) throw new Error('Wallet unavailable. Try again shortly.');
       this.view = {
         status: 'done',
         ...parsed,

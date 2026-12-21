@@ -1,0 +1,77 @@
+import type { ProfileView } from './features';
+import { mergeMatchPages } from './last5';
+
+/** A header, deadline or missing history must not erase rows from the same player and queue. */
+export function mergeProfile(old: ProfileView | null, next: ProfileView): ProfileView {
+  if (!old || old.puuid !== next.puuid) return next;
+  const partial = next.matchesLoading || (!next.matches.length && !!old.matches.length);
+  return {
+    ...next,
+    rank: next.rank ?? old.rank,
+    peak: next.peak ?? old.peak,
+    rr: next.rr ?? old.rr,
+    name: next.name ?? old.name,
+    tag: next.name ? next.tag : old.tag,
+    cardWide: next.cardWide ?? old.cardWide,
+    level: next.level ?? old.level,
+    rrHistory: next.rrHistory.length ? next.rrHistory : old.rrHistory,
+    matches: partial ? mergeMatchPages(next.matches, old.matches) : next.matches,
+    matchesLoading: partial,
+  };
+}
+
+export function homeRetry(count: number, loading: boolean, failed: boolean, complete: boolean) {
+  if (loading) return count;
+  return complete && !failed ? 0 : count;
+}
+
+// Only parsed display models. Auth, diagnostics, raw HTTP, writes and live state never enter this table.
+const minute = 60_000;
+const day = 1440 * minute;
+const rows = (a: unknown) => Array.isArray(a) && a.length > 0 && a.every(x => x && typeof x === 'object');
+const profile = (v: ProfileView) => !!v.puuid && Array.isArray(v.matches) && Array.isArray(v.rrHistory);
+type Rule = { group: string; ttl: number; valid: (v: any) => boolean; force?: number };
+export const viewRules: Record<string, Rule> = {
+  'profile:get': { group: 'Players', ttl: minute, valid: v => profile(v) && !v.matchesLoading && rows(v.matches) && v.matches.every((m: any) => !!m.matchId) },
+  'profile:header': { group: 'Players', ttl: minute, valid: v => profile(v) && !!v.rank },
+  'profile:more': { group: 'Matches', ttl: 5 * minute, valid: v => !!v.puuid && rows(v.matches) && Number.isInteger(v.nextIndex) },
+  'profile:match': { group: 'Matches', ttl: 30 * day, valid: v => !!v.matchId && rows(v.rows) && Array.isArray(v.teams) && Array.isArray(v.rounds) },
+  'profile:peaks': { group: 'Players', ttl: 10 * minute, valid: v => Object.values(v).length > 0 && Object.values(v).every((x: any) => x?.status === 'done') },
+  'mmr:chip': { group: 'Players', ttl: 5 * minute, valid: v => !!v.puuid && !!v.usable && !!v.est },
+  'mmr:get': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && !!v.estimate },
+  'mmr:team': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && !!v.solo?.estimate && !!v.team?.estimate && Array.isArray(v.squad) && v.lookups?.done === v.lookups?.total },
+  'perf:match': { group: 'Matches', ttl: 30 * day, valid: v => !!v.matchId && rows(v.players) && rows(v.rounds) },
+  'perf:form': { group: 'Players', ttl: 5 * minute, force: 1, valid: v => !!v.puuid && v.rounds > 0 },
+  'lifetime:get': { group: 'Players', ttl: 10 * minute, valid: v => !!v.puuid && !!v.totals && rows(v.matches) && v.loaded > 0 },
+  'loadout:get': { group: 'Collection', ttl: minute, valid: v => rows(v.guns) && v.guns.every((g: any) => g.weaponId && g.skinId) && Array.isArray(v.sprays) },
+  'owned:get': { group: 'Collection', ttl: 10 * minute, valid: v => ['levels', 'chromas', 'buddies', 'sprays', 'cards', 'titles', 'agents'].every(k => Array.isArray(v[k])) && v.levels.length > 0 },
+  'progress:get': { group: 'Missions', ttl: 2 * minute, valid: v => Array.isArray(v.weeklies) && Array.isArray(v.dailies) && Array.isArray(v.queuedWeeklies) && (rows(v.agentContracts) || rows(v.weeklies) || rows(v.dailies) || !!v.dailyTicket) },
+  'hub:friends': { group: 'Social', ttl: 0, valid: v => rows(v.friends) && v.friends.every((f: any) => !!f.puuid) },
+  'hub:leaderboard': { group: 'Social', ttl: 5 * minute, valid: v => rows(v.players) && v.players.every((p: any) => Number.isFinite(p.rank)) },
+  'warehouse:get': { group: 'Players', ttl: 5 * minute, valid: v => !!v.puuid && v.total > 0 && Array.isArray(v.agents) && Array.isArray(v.maps) },
+  'lineups:library': { group: 'Lineups', ttl: day, force: 2, valid: v => !!v.agent && !!v.map && rows(v.lineups) },
+  'replays:list': { group: 'Replays', ttl: 5 * minute, valid: v => rows(v.items) },
+};
+
+export function ruleFor(method: string): Rule | undefined {
+  return Object.prototype.hasOwnProperty.call(viewRules, method) ? viewRules[method] : undefined;
+}
+
+export function savedModel(method: string, v: any) {
+  if (method === 'hub:friends') {
+    return { friends: v.friends.map(({ puuid, name, tag, rank, level }: any) => ({ puuid, name, tag, rank, level })), requests: [], saved: true };
+  }
+  if (method === 'owned:get') return { ...v, buddyInstances: {}, shapes: {} };
+  if (method === 'mmr:team') return { ...v, livePenalty: undefined };
+  return v;
+}
+
+export function eligible(method: string, v: any): boolean {
+  return !!v && !v.error && !v.stale && (!v.status || v.status === 'ready') && !!ruleFor(method)?.valid(v);
+}
+
+export interface CacheStats {
+  groups: Record<string, number>;
+  limitMb: number;
+  synced: number;
+}

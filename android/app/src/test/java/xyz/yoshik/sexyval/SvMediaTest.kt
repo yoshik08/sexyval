@@ -13,6 +13,27 @@ class SvMediaTest {
     private fun seg(url: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(url.toByteArray())
 
     @Test
+    fun mediaBudgetAndSelectiveClearKeepOtherFiles() {
+        val root = Files.createTempDirectory("sv-test").toFile()
+        try {
+            val dir = root.resolve("sv-img").also { it.mkdir() }
+            val recent = dir.resolve("new.png").also { it.writeBytes(ByteArray(10)) }
+            val old = dir.resolve("old.png").also { it.writeBytes(ByteArray(10)); it.setLastModified(1000) }
+            val clip = root.resolve("sv-video").also { it.mkdir() }.resolve("x.mp4").also { it.writeBytes(ByteArray(40)) }
+            val other = root.resolve("settings.json").also { it.writeText("kept") }
+            assertEquals(10L, SvMedia.resize(dir, 10))
+            assertFalse(old.exists())
+            assertTrue(recent.exists())
+            assertEquals(0L to 40L, SvMedia.manage(root, 512, "Images"))
+            assertTrue(clip.exists())
+            assertEquals(0L to 0L, SvMedia.manage(root, 512, "all"))
+            assertEquals("kept", other.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun decodesAllowedImageUrls() {
         val art = "https://media.valorant-api.com/weaponskinlevels/abc/displayicon.png"
         assertEquals(art, SvMedia.remote(seg(art), SvMedia::imgHostOk))

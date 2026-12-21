@@ -3,7 +3,7 @@ import type { Last5State, MatchSummary, SvScore } from '../../shared/types';
 import { svScore } from '../../shared/score';
 import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
-import { files, log, readJson, writeJson } from '../io';
+import { files, HttpError, log, readJson, writeJson } from '../io';
 import { PlayerDiskCache } from './playerCache';
 
 const HISTORY_TTL = 10 * 60 * 1000;
@@ -12,6 +12,7 @@ interface Entry {
   status: Last5State['status'];
   fetchedAt: number;
   rows: RawMatchSummary[];
+  checkedSavedNames?: boolean;
   error?: string;
 }
 
@@ -78,6 +79,44 @@ export class HistoryService {
     };
   }
 
+  /** Display only. A name from a past match may predate a rename. Never add it to the current ID index. */
+  recentName(puuid: string): string | undefined {
+    const entry = this.entries.get(puuid);
+    if (!entry?.rows.length || !puuid) return;
+    // Rows are newest first. Check the saved copy if a newer match is missing from memory.
+    for (const { matchId } of entry.rows) {
+      if (!this.details.has(matchId) && entry.status !== 'loading' && !entry.checkedSavedNames) {
+        entry.checkedSavedNames = true;
+        void this.checkSavedNames(puuid, entry);
+      }
+      const name = this.matchName(puuid, matchId);
+      if (name) return name;
+    }
+    return undefined;
+  }
+
+  private matchName(puuid: string, matchId: string): string | undefined {
+    const detail = this.details.get(matchId);
+    if (!detail || detail.matchId !== matchId || !Array.isArray(detail.players)) return;
+    const player = detail.players.find(p => p?.subject === puuid);
+    return typeof player?.gameName === 'string' ? player.gameName.trim() || undefined : undefined;
+  }
+
+  private async checkSavedNames(puuid: string, entry: Entry): Promise<void> {
+    for (const { matchId } of entry.rows) {
+      if (this.details.has(matchId)) {
+        if (this.matchName(puuid, matchId)) return;
+        continue;
+      }
+      await this.getDetails(matchId, { cachedOnly: true }).catch(() => null);
+      if (this.entries.get(puuid) !== entry) return;
+      if (this.matchName(puuid, matchId)) {
+        this.onChange();
+        return;
+      }
+    }
+  }
+
   /** SV Score from the cached last 5 (null under 3 matches with round data). */
   score(puuid: string): SvScore | null {
     const e = this.entries.get(puuid);
@@ -124,6 +163,7 @@ export class HistoryService {
   }
 
   private async load(puuid: string): Promise<void> {
+    const gen = this.api.session?.generation;
     const prev = this.entries.get(puuid);
     const entry: Entry = { status: 'loading', fetchedAt: Date.now(), rows: prev?.rows ?? [] };
     this.entries.set(puuid, entry);
@@ -134,7 +174,12 @@ export class HistoryService {
       const res = await this.api.history(puuid, 5);
       const ids = pickHistoryIds(res.json, 5);
       await cached;
-      this.index.set(puuid, { at: Date.now(), ids });
+      if (gen !== this.api.session?.generation) {
+        if (this.entries.get(puuid) === entry) this.entries.delete(puuid);
+        return;
+      }
+      if (!ids.length && entry.rows.length) throw new Error('Empty history');
+      if (ids.length) this.index.set(puuid, { at: Date.now(), ids });
       const previous = new Map(entry.rows.map(r => [r.matchId, r]));
       const rows: (RawMatchSummary | null)[] = ids.map(() => null);
       let failures = 0;
@@ -158,9 +203,13 @@ export class HistoryService {
           this.onChange();
         }),
       );
+      if (gen !== this.api.session?.generation) {
+        if (this.entries.get(puuid) === entry) this.entries.delete(puuid);
+        return;
+      }
       entry.rows = rows.filter((r): r is RawMatchSummary => !!r);
       entry.status = failures && !entry.rows.length ? 'error' : 'done';
-      if (!failures) this.summaries.set(puuid, { at: Date.now(), rows: entry.rows });
+      if (!failures && entry.rows.length && entry.rows.length === ids.length) this.summaries.set(puuid, { at: Date.now(), rows: entry.rows });
       if (failures) entry.error = `${failures} match(es) failed to load`;
       entry.fetchedAt = Date.now();
     } catch (err) {
@@ -184,24 +233,25 @@ export class HistoryService {
   async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number } = {}): Promise<TrimmedDetails | null> {
     // needRounds: a copy cached before rounds were kept (2.5) is fetched again, once per session.
     const stale = (d: TrimmedDetails) => !this.partyRefetched.has(id) && ((!!opts.needParty && lacksPartyData(d)) || (!!opts.needRounds && lacksRounds(d)));
+    const valid = (d: TrimmedDetails | null): d is TrimmedDetails => !!d && d.matchId === id && Array.isArray(d.players);
     const mem = this.details.get(id);
     if (mem && !stale(mem)) return mem;
     const inflight = this.detailInflight.get(id);
     if (inflight) return inflight;
     if (opts.cachedOnly && !mem) {
       const disk = await readJson<TrimmedDetails | null>(this.file(id), null);
-      if (disk && disk.matchId) this.details.set(id, disk);
-      return disk && disk.matchId ? disk : null;
+      if (valid(disk)) this.details.set(id, disk);
+      return valid(disk) ? disk : null;
     }
     if (opts.cachedOnly) return mem ?? null;
     if (!mem && Date.now() - (this.notFound.get(id) ?? 0) < 5 * 60 * 1000) return null;
     const p = (async () => {
       const disk = mem ?? (await readJson<TrimmedDetails | null>(this.file(id), null));
-      if (disk && disk.matchId && !stale(disk)) {
+      if (valid(disk) && !stale(disk)) {
         this.details.set(id, disk);
         return disk;
       }
-      const old = disk && disk.matchId ? disk : null;
+      const old = valid(disk) ? disk : null;
       // A failed re-fetch keeps the old copy (no party data, still a match) and may be retried later in
       // the session; only an answer from Riot marks it as done.
       const keepOld = () => (old ? (this.details.set(id, old), old) : null);
@@ -218,7 +268,9 @@ export class HistoryService {
         return keepOld();
       }
       const t = trimDetails(res.json, id);
+      if (!t.players.length || (old && t.players.length < old.players.length)) return keepOld();
       this.details.set(id, t);
+      if (this.details.size > 200) this.details.delete(this.details.keys().next().value!);
       await writeJson(this.file(id), t).catch((e) => log.warn('persist details failed', e));
       return t;
     })().finally(() => this.detailInflight.delete(id));
@@ -241,7 +293,8 @@ export class NameService {
   private queue = new Set<string>();
   private pending = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private failed = new Map<string, number>();
+  private failed = new Map<string, { after: number; misses: number }>();
+  private generation: number | undefined;
   private self?: { id: string; generation: number; name: string; tag: string };
   private selfRead?: { generation: number; id: string; promise: Promise<void>; at: number };
 
@@ -255,7 +308,7 @@ export class NameService {
   ) {}
 
   get(puuid: string): { name: string; tag: string } | undefined {
-    const publicId = this.names.get(puuid);
+    const publicId = this.generation === this.api.session?.generation ? this.names.get(puuid) : undefined;
     if (publicId || !this.identity || !puuid || puuid !== this.api.session.puuid) return publicId;
     const self = this.self;
     if (self?.id === puuid && this.api.session.isCurrent(self.generation)) return { name: self.name, tag: self.tag };
@@ -284,7 +337,7 @@ export class NameService {
   }
 
   unavailable(puuid: string): boolean {
-    return this.failed.has(puuid) && !this.get(puuid);
+    return this.generation === this.api.session?.generation && this.failed.has(puuid) && !this.get(puuid);
   }
 
   /** Requests names and waits (bounded) until they arrive. */
@@ -301,14 +354,22 @@ export class NameService {
   }
 
   entries(): [string, { name: string; tag: string }][] {
-    return [...this.names.entries()];
+    return this.generation === this.api.session?.generation ? [...this.names.entries()] : [];
   }
 
   request(puuids: string[]): void {
+    const generation = this.api.session?.generation;
+    if (generation !== this.generation) {
+      this.generation = generation;
+      this.failed.clear();
+      this.queue.clear();
+      this.pending.clear();
+      this.names.clear();
+    }
     for (const p of puuids) {
       if (this.identity && p === this.api.session.puuid) void this.readSelf(p);
       if (!p || this.names.has(p) || this.pending.has(p)) continue;
-      if (this.failed.has(p) && Date.now() - this.failed.get(p)! < 30_000) continue;
+      if (Date.now() < (this.failed.get(p)?.after ?? 0)) continue;
       this.queue.add(p);
     }
     if (this.queue.size && !this.timer) this.timer = setTimeout(() => void this.flush(), 0);
@@ -319,24 +380,40 @@ export class NameService {
     const batch = [...this.queue];
     this.queue.clear();
     if (!batch.length) return;
+    const generation = this.generation;
+    if (generation !== this.api.session?.generation) return;
     for (const id of batch) this.pending.add(id);
+    let cooldown = false;
     try {
       const res = await this.api.names(batch);
+      if (generation !== this.api.session?.generation) return;
       const list: any[] = Array.isArray(res.json) ? res.json : [];
       for (const n of list) {
-        if (n && batch.includes(n.Subject) && typeof n.GameName === 'string' && n.GameName.trim()) {
-          this.names.set(n.Subject, { name: n.GameName, tag: String(n.TagLine ?? '') });
+        const id = n?.Subject ?? n?.subject;
+        const name = n?.GameName ?? n?.gameName;
+        const tag = n?.TagLine ?? n?.tagLine;
+        if (batch.includes(id) && typeof name === 'string' && name.trim()) {
+          this.names.set(id, { name: name.trim(), tag: String(tag ?? '').trim() });
         }
       }
     } catch (e) {
+      cooldown = e instanceof HttpError && e.status >= 400 && e.status < 500;
       log.warn('name-service failed', e);
     } finally {
-      for (const id of batch) {
-        this.pending.delete(id);
-        if (this.names.has(id)) this.failed.delete(id);
-        else this.failed.set(id, Date.now());
+      if (generation === this.api.session?.generation) {
+        for (const id of batch) {
+          this.pending.delete(id);
+          if (this.names.has(id)) {
+            this.failed.delete(id);
+            continue;
+          }
+          // Only a later request for a still-relevant player retries. No timers for departed rosters.
+          const misses = (this.failed.get(id)?.misses ?? 0) + 1;
+          const delay = cooldown || misses >= 3 ? 30_000 : misses === 1 ? 2_000 : 8_000;
+          this.failed.set(id, { after: Date.now() + delay, misses });
+        }
+        this.onChange();
       }
-      this.onChange();
     }
   }
 }

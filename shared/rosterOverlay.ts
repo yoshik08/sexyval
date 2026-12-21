@@ -1,7 +1,7 @@
 // Pure logic for the ranks overlay (main/rosterOverlay.ts): which panel shows when, where it goes on the
 // screen, and what each row says. No Electron here so it can be tested.
 import type { PlayerRow } from './types';
-import { selectRank } from './pregameRoster';
+import { liveName, selectRank } from './pregameRoster';
 
 /** Valorant lays its menus out on a 1920×1080 canvas; the positions below were measured there. */
 export const CANVAS = { width: 1920, height: 1080 } as const;
@@ -64,8 +64,7 @@ export function overlayRow(p: PlayerRow): OverlayRow {
   const peak = p.mmr?.peak?.rank;
   return {
     key: p.puuid,
-    // Rule 1: the name whenever Riot gives it, hidden-name players included.
-    name: p.name || (p.nameUnavailable ? 'Unavailable' : 'Player'),
+    name: liveName(p),
     me: p.isMe,
     agentIcon: p.agent?.icon,
     rank: rank ? { name: rank.name, icon: rank.icon, color: rank.color, tier: rank.tier } : undefined,

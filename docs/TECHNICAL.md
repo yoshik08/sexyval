@@ -93,7 +93,7 @@ What happens from queue to match, and why ranks come first (`core/loop.ts`, `cor
 - **Cached first.** Last known rank per player (`rank-cache.json`) and each player's last-5 match ids (`last5-index.json`, rows rebuilt from the match-details cache on disk) are kept, newest 1500 players. A player seen before shows those at once, marked as loading, while the fresh reads run. Only puuid-keyed game data is stored: no names or tokens.
 - **Shared reads.** `RiotApi.mmr`, `history` and `competitiveUpdates` keep one request in flight per key and reuse the answer for 45 s, keyed by the signed-in account. A longer history page answers a shorter request (sliced). Live, Profiles, Lifetime, MMR and the scoreboard peaks therefore never fetch the same player's rank or list twice in a row. Your own entries are dropped when your match ends.
 - **Mains.** Most-played agents in the matches loaded so far (the last five), on every row and in the open row.
-- **Player names.** Live, the ranks overlay, Squad and encounters use the data Riot returns for each player ID, including players marked `PlayerIdentity.Incognito`. An unavailable name does not suppress rank, history or encounter data.
+- **Player names.** Live, the ranks overlay, Squad and encounters use the data Riot returns for each player ID, including players marked `PlayerIdentity.Incognito`. Missing names do not suppress rank, history or encounter data. The next roster polls retry only unresolved IDs after 2, 8 and then 30 seconds. HTTP 4xx responses keep the 30 second cooldown. Live and the overlay can show the latest matching game name from cached last-five details marked “Recent”, then the agent or player number if needed. These labels are excluded from copying and tracker links.
 
 ## Media rules
 
@@ -208,7 +208,7 @@ Side data saved by earlier versions (`calibration.json`) is deleted on first sta
 
 ## Ranks overlay (Windows 2.9.13)
 
-A second click-through window (`main/rosterOverlay.ts`, logic in `shared/rosterOverlay.ts`) that covers the overlay's display and draws one panel at a time, from the same Live rows (rank, RR and peak from mmr/v1, party letters from presences, names for every player Riot names, "Unavailable" after an unsuccessful name lookup):
+A second click-through window (`main/rosterOverlay.ts`, logic in `shared/rosterOverlay.ts`) that covers the overlay's display and draws one panel at a time, from the same Live rows (rank, RR and peak from mmr/v1, party letters from presences, the same name or fallback label as Live):
 
 - **Agent select:** "Your team" to the right of your team's cards.
 - **Loading screen:** "Enemy team" under VS. Shown while your own presence says the party owner is still loading (`partyOwnerMatchCurrentTeam` is `""`, a field from community notes on the presence format, not confirmed in game), for 30 s when the presence doesn't say, never after 90 s or once a round has been played.

@@ -129,7 +129,7 @@ export class RiotApi {
    * account, so a switch never serves another account's answer. Failures are not kept.
    */
   private shared(key: string, fn: () => Promise<HttpResult>, end?: number): Promise<HttpResult> {
-    const k = `${this.session.puuid ?? ''}|${key}`;
+    const k = `${this.session.generation}:${this.session.puuid ?? ''}|${key}`;
     const hit = this.reads.get(k);
     if (hit && Date.now() - hit.at < SHARED_TTL && (end == null || (hit.end ?? 0) >= end)) return hit.p;
     if (this.reads.size > 400) for (const [x, v] of this.reads) if (Date.now() - v.at >= SHARED_TTL) this.reads.delete(x);

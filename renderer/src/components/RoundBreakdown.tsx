@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormView, MatchAnalysisView, PlayerAnalysisView, ReasonView, RoundView } from '../../../shared/features';
 import { cx } from '../lib/format';
-import { act, Btn, ErrorNote } from './kit';
+import { peek, SavedNote, act, Btn, ErrorNote } from './kit';
 import { Img, Panel, RankBadge, Skeleton } from './ui';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -200,22 +200,29 @@ export function FormPanel({ query }: { query: string }) {
   const [f, setF] = useState<FormView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = (force = false) => {
+  const request = useRef(0);
+  const load = async (force = false) => {
+    const id = ++request.current;
     setBusy(true);
     setErr(null);
+    const hit = await peek<FormView>('perf:form', query);
+    if (id !== request.current) return;
+    if (hit) setF(hit);
     void act<FormView>('perf:form', query, force).then((r) => {
+      if (id !== request.current) return;
       setBusy(false);
       if (r.ok) setF(r.data);
       else setErr(r.error);
     });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => load(), [query]);
+  useEffect(() => { setF(null); void load(); }, [query]);
   if (err) return <ErrorNote>{err}</ErrorNote>;
   if (!f) return <Skeleton className="h-72" />;
   if (!f.matches) return <ErrorNote>No recent matches with round data yet.</ErrorNote>;
   return (
     <div className="flex flex-col gap-5">
+      <SavedNote data={f} />
       <Panel className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div>

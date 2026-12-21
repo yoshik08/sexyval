@@ -11,6 +11,11 @@ import { assetUrl, log } from '../io';
 
 /** Profiles, match history with RR impact, full scoreboards. */
 export class ProfileService {
+  reset() {
+    this.nameIndex.clear();
+    this.rrPages.clear();
+  }
+
   private nameIndex = new Map<string, string>(); // "name#tag" lowercased -> puuid
 
   constructor(
@@ -159,7 +164,7 @@ export class ProfileService {
     const act = this.currentActId();
     const sr = seasonRank(mmr?.json, act);
     view.rank = this.assets.rank(sr.tier);
-    view.rr = sr.rr;
+    view.rr = mmr?.json ? sr.rr : undefined;
     view.peak = this.assets.rank(peakTier(mmr?.json));
     view.leaderboardRank = sr.leaderboardRank || undefined;
     const updates: any[] = Array.isArray(comp?.json?.Matches) ? comp.json.Matches : [];
@@ -172,6 +177,7 @@ export class ProfileService {
     const ids = page.ids;
     let missedDetail = false;
     const details = await Promise.all(ids.map((id) => inTime(this.history.getDetails(id, { needRounds: true }).catch(() => { missedDetail = true; return null; }))));
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed.');
     for (const d of details) {
       if (!d) continue;
       const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
@@ -198,9 +204,9 @@ export class ProfileService {
     view.name = identity?.name || pl?.gameName;
     view.tag = identity?.tag || pl?.tagLine;
     this.remember(puuid, view.name, view.tag);
-    if (late) {
+    if (late || !!mmrError || !Array.isArray(hist?.json?.History) || missedDetail || view.matches.length < ids.length) {
       view.matchesLoading = true;
-      log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${ids.length || '?'} matches at the deadline`);
+      if (late) log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${ids.length || '?'} matches at the deadline`);
     }
     return view;
   }
@@ -235,6 +241,7 @@ export class ProfileService {
     if (failed) throw new Error('Riot is busy. Trying again shortly.');
     const rrBy = await this.rrFor(puuid, details.filter((d): d is TrimmedDetails => !!d && isCompetitive(d)).map((d) => d.matchId), generation);
     const matches: MatchRow[] = [];
+    if (!this.api.session.isCurrent(generation)) throw new Error('Account changed.');
     for (const d of details) {
       if (!d) continue;
       const r = this.matchRow(d, puuid, rrBy.get(d.matchId));

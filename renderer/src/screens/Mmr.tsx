@@ -9,7 +9,7 @@ import { ArrowClockwise, ArrowDown, ArrowUp, Minus } from '../lib/icons';
 import { api } from '../lib/api';
 import { saveSettings, useSettings } from '../lib/store';
 import { Img, Panel, Segmented, Skeleton } from '../components/ui';
-import { act, Btn, ErrorNote, PageHeader } from '../components/kit';
+import { peek, SavedNote, act, Btn, ErrorNote, PageHeader } from '../components/kit';
 import { MultiLineChart, SERIES, STACK_RAMP } from '../components/charts';
 import { HistoryInsights } from './Insights';
 import { SquadList, STACK_LABEL, StackIcon, StackTiles } from '../components/squad';
@@ -483,6 +483,9 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
     setLoading(true);
     setErr(null);
     // One call carries both views (solo and team-adjusted) on the same matches, for anyone.
+    const cached = await peek<MmrTeamView>('mmr:team', q);
+    if (target.current !== q) return;
+    if (cached) setShown(cached);
     const r = await act<MmrTeamView>('mmr:team', q, force);
     if (target.current !== q) return;
     setLoading(false);
@@ -491,13 +494,13 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   };
   useEffect(() => {
     if (initialQuery) void load(initialQuery);
-    else if (connected && myPuuid && (!shown || (shown.solo.isMe && shown.puuid !== myPuuid))) void load(myPuuid);
+    else if ((connected || onPhone) && myPuuid && (!shown || shown.solo.isMe)) void load(myPuuid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, myPuuid, initialQuery]);
   // Premade lookups land after the first answer; each one pushes a fuller team view.
   useEffect(() => api.on<MmrTeamView>('mmr-team', (v) => target.current === v.puuid && setShown(v)), []);
 
-  if (!connected) return <div className="px-6 py-7 xl:px-8"><PageHeader title="Estimated MMR" /><ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote></div>;
+  if (!connected && !onPhone) return <div className="px-6 py-7 xl:px-8"><PageHeader title="Estimated MMR" /><ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote></div>;
 
   const pref = settings?.mmrView ?? 'auto';
   const tv = shown ?? undefined;
@@ -506,6 +509,7 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   const picks = players.filter((p) => !p.isMe && p.name);
   return (
     <div className="mx-auto max-w-[1180px] px-6 pb-16 pt-7 xl:px-8 m:px-4 m:pt-2">
+      <SavedNote data={shown} />
       <PageHeader
         title="Estimated MMR"
         right={

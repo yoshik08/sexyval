@@ -4,7 +4,7 @@ import type { FriendRequestView, FriendView, LeaderboardView } from '../../../sh
 import { ago, cx } from '../lib/format';
 import { img } from '../lib/media';
 import { Img, Panel, RankBadge, Skeleton } from '../components/ui';
-import { act, Btn, ErrorNote, Note, PageHeader, TabBar, useRpc } from '../components/kit';
+import { savedAt, SavedNote, act, Btn, ErrorNote, Note, PageHeader, TabBar, useRpc } from '../components/kit';
 import { useInterval } from '../lib/store';
 import { ArrowRight, Desktop, DeviceMobile, GameController, Star, type IconProps } from '../lib/icons';
 import { PlayerName } from '../components/PlayerName';
@@ -70,6 +70,16 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
     const r = await act<string[]>('hub:watch', p, on);
     if (r.ok) setWatch(r.data);
   };
+  if (data && savedAt(data)) return (
+    <Panel className="p-4">
+      <SavedNote data={data} />
+      <p className="mb-3 text-xs text-muted">Presence and requests unavailable</p>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="field h-10 w-full" />
+      {data.friends.filter(f => (f.name + '#' + f.tag).toLowerCase().includes(q.trim().toLowerCase())).map(f => <button key={f.puuid} className="block w-full border-b border-line py-3 text-left" onClick={() => onProfile(f.puuid)}>
+        <PlayerName name={f.name} tag={f.tag} />
+      </button>)}
+    </Panel>
+  );
   if (!riotClient)
     return <Note>{onPhone ? 'Sign in to see your friends.' : 'Friends and presence come from the Riot Client’s local chat API. Start the Riot Client to see them (a web sign-in can’t reach chat).'}</Note>;
   const ql = q.trim().toLowerCase();
@@ -156,10 +166,11 @@ function Leaderboard({ connected }: { connected: boolean }) {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const lb = useRpc<LeaderboardView>('hub:leaderboard', [season, start, search], connected);
-  if (!connected) return <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>;
+  if (!connected && !(onPhone && lb.data)) return <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>;
   const v = lb.data;
   return (
     <div className="flex flex-col gap-4">
+      <SavedNote data={v} />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
           <span className="label">Act</span>

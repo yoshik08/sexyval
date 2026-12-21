@@ -215,6 +215,27 @@ describe('GameLoop', () => {
     expect(local).toHaveBeenCalledTimes(3);
   });
 
+  it('replaces a recent Deathmatch label as soon as the current ID arrives', async () => {
+    const h = harness();
+    let ready = false;
+    Object.assign(h.names, {
+      unavailable: (id: string) => id === HIDDEN && !ready,
+      get: (id: string) => id === HIDDEN && !ready ? undefined : { name: 'Current', tag: '123' },
+    });
+    const recentName = vi.fn(() => 'Past');
+    Object.assign(h.history, { recentName });
+    h.r.core = { MatchID: 'M1', ModeID: 'Deathmatch', Players: [
+      { Subject: ME, TeamID: 'Red' },
+      { Subject: HIDDEN, TeamID: 'Red', PlayerIdentity: ident(true) },
+    ] };
+    await h.loop.tick();
+    const player = () => h.loop.snapshot().coregame!.myTeam[1];
+    expect(player()).toMatchObject({ name: undefined, tag: undefined, recentName: 'Past', rosterNumber: 2 });
+    expect(recentName).toHaveBeenCalledWith(HIDDEN);
+    ready = true;
+    expect(player()).toMatchObject({ name: 'Current', tag: '123', recentName: undefined, nameUnavailable: false });
+  });
+
   it('uses supplied Riot IDs for incognito players alongside rank, history and score', async () => {
     const h = harness();
     h.r.pregame = {

@@ -6,7 +6,7 @@ import { cx, fmtBytes } from '../lib/format';
 import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, CaretRight, FilmStrip, FolderOpen, Info, Pause, Play, SkipBack, SkipForward, Skull, X } from '../lib/icons';
 import { Img, Panel, Segmented, Select, Skeleton } from '../components/ui';
-import { act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { SavedNote, act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
 import { useBackWhile } from '../lib/popover';
 import { PlayerName } from '../components/PlayerName';
 
@@ -69,6 +69,7 @@ function ReplayList({ onOpen }: { onOpen: (id: string) => void }) {
   );
   return (
     <div className="flex flex-col gap-5">
+      <SavedNote data={data} />
       <div className="flex items-start gap-3 rounded-2xl bg-white/[0.05] px-4 py-3 text-sm text-muted">
         <Info size={18} className="mt-0.5 shrink-0" />
         <div className="flex-1">
@@ -694,7 +695,7 @@ export function ReplaysScreen({ connected }: { connected: boolean }) {
   return (
     <div className="mx-auto max-w-[1400px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       {!open && <PageHeader title="Replays" right={onPhone ? undefined : <FilmStrip size={22} className="text-faint" />} />}
-      {!connected && !open ? <ErrorNote>Needs tokens: start the Riot Client or sign in. Replays are rebuilt from Riot’s match data.</ErrorNote> : open ? <Viewer key={open} id={open} onBack={() => setOpen(null)} /> : <ReplayList onOpen={setOpen} />}
+      {!connected && !onPhone && !open ? <ErrorNote>Needs tokens: start the Riot Client or sign in. Replays are rebuilt from Riot’s match data.</ErrorNote> : open ? <Viewer key={open} id={open} onBack={() => setOpen(null)} /> : <ReplayList onOpen={setOpen} />}
     </div>
   );
 }

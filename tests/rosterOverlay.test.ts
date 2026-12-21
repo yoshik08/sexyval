@@ -44,9 +44,15 @@ describe('overlayRow', () => {
     expect(row).toEqual(overlayRow(player));
     expect(row).toMatchObject({ name: 'Mint', rank: { tier: 13 }, rr: 0, peak: { tier: 22 } });
   });
-  it('keeps ranks and marks a missing name unavailable without guessing why', () => {
+  it('uses a display label without losing rank when Riot omits a name', () => {
     const r = overlayRow({ ...base, incognito: true, nameUnavailable: true, mmr: { status: 'done', current: { rank: gold, rr: 3 } } });
-    expect(r.name).toBe('Unavailable');
+    expect(r.name).toBe('Player');
+    const p = { ...base, nameUnavailable: true, rosterNumber: 6 };
+    expect(overlayRow(p).name).toBe('Player 6');
+    const withAgent = { ...p, agent: { id: 'agent', name: 'Waylay' } };
+    expect(overlayRow(withAgent).name).toBe('Waylay');
+    expect(overlayRow({ ...withAgent, recentName: 'Old' }).name).toBe('Old · Recent');
+    expect(overlayRow({ ...withAgent, recentName: 'Old', name: 'Now' }).name).toBe('Now');
     expect(r.rank?.name).toBe('Gold 2');
   });
 });

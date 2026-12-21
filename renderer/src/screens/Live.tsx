@@ -1,4 +1,4 @@
-import { selectRank } from '../../../shared/pregameRoster';
+import { liveName, selectRank } from '../../../shared/pregameRoster';
 import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { AppState, CoreGameView, LiveDensity, MatchResult, PlayerRow, PlayerSummary, PregameView, QueueView } from '../../../shared/types';
@@ -10,7 +10,7 @@ import { lockIn, staggerIn } from '../lib/motion';
 import { openPlayer, saveSettings, useSettings } from '../lib/store';
 import { Btn, useRpc } from '../components/kit';
 import { Img, Last5Pips, Panel, SectionTitle, Segmented, SideBadge, Skeleton, tint } from '../components/ui';
-import { ExpandPanel, isHidden, Mains, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
+import { ExpandPanel, missingLiveName, Mains, PartyBar, PartyChip, PlayerDetail, RankPair, rowHandlers, ScoreBadge, useDensity, useExpansion } from '../components/players';
 import { CopyLobby, PlayerName } from '../components/PlayerName';
 import { EncounterChip } from '../components/Encounter';
 
@@ -219,6 +219,12 @@ function PhaseTimer({ endsAt }: { endsAt?: number }) {
   return <span className={cx('t-num text-[56px] leading-none', secs <= 10 ? 'text-warn' : 'text-ink')}>{secs}</span>;
 }
 
+function LiveName({ p, card = false }: { p: PlayerRow; card?: boolean }) {
+  if (p.name) return <PlayerName name={p.name} tag={p.tag} />;
+  if (!missingLiveName(p)) return <Skeleton className={card ? 'mt-1 h-3.5 w-24' : 'h-3.5 w-28'} />;
+  return <bdi title={p.recentName ? 'Name from a recent match' : 'Checking the Riot ID'}>{liveName(p, !card)}</bdi>;
+}
+
 function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion> }) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef(p.selectionState);
@@ -228,7 +234,6 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
   }, [p.selectionState]);
   const locked = p.selectionState === 'locked';
   const picking = p.selectionState === 'selected';
-  const hidden = isHidden(p);
   return (
     <div
       ref={ref}
@@ -260,9 +265,9 @@ function AllyCard({ p, open, x }: { p: PlayerRow; open: boolean; x: ReturnType<t
         <div className="min-w-0">
           <div className="t-head truncate text-[19px]">{p.agent?.name ?? '—'}</div>
           <div className="whitespace-normal [overflow-wrap:anywhere] text-sm text-muted">
-            {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="mt-1 h-3.5 w-24" />}
+            <LiveName p={p} card />
           </div>
-          {hidden && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
+          {missingLiveName(p) && !!p.accountLevel && <div className="text-xs text-faint">Level {p.accountLevel}</div>}
           {!p.isMe && <div className="mt-1"><EncounterChip puuid={p.puuid} /></div>}
           {p.partyGroup && <div className="mt-1.5"><PartyChip p={p} /></div>}
         </div>
@@ -304,7 +309,7 @@ function EnemyRanks({ v }: { v: PregameView }) {
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink">{label}</div>
                 <div className="max-w-[200px] whitespace-normal text-xs text-muted [overflow-wrap:anywhere]">
-                  <bdi>{p.name || p.agent?.name || 'Opponent'}{p.tag && `#${p.tag}`}</bdi>
+                  <bdi>{liveName(p)}{p.name && p.tag && `#${p.tag}`}</bdi>
                 </div>
                 {peak?.rank && <div className="mt-0.5 flex items-center gap-1 text-xs text-muted" title={peak.act}>
                   {peak.rank.icon && <Img src={peak.rank.icon} alt="" className="h-4 w-4" />}
@@ -416,7 +421,6 @@ const COLS = 'ig-cols';
 
 /** Compact line: agent, name#tag, current + peak rank, SV Score, last-5 pips. Everything else is in tooltips or the expanded panel. */
 function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion>; enemy?: boolean }) {
-  const hidden = isHidden(p);
   if (onPhone) return <PlayerLinePhone p={p} open={open} x={x} enemy={enemy} />;
   return (
     <div
@@ -431,13 +435,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
               <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
-                {hidden ? (
-                  <span className="italic text-faint">Unavailable</span>
-                ) : p.name ? (
-                  <PlayerName name={p.name} tag={p.tag} />
-                ) : (
-                  <Skeleton className="h-3.5 w-28" />
-                )}
+                <LiveName p={p} />
               </span>
               {p.isMe && <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-semibold text-ink">You</span>}
               <PartyChip p={p} enemy={enemy} />
@@ -445,7 +443,7 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
             </div>
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
               <span className="truncate">
-                {p.agent?.name ?? '—'}
+                {missingLiveName(p) && !p.recentName && p.agent?.name ? liveName(p, false) : p.agent?.name ?? '—'}
                 {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
               </span>
               <Mains p={p} compact />
@@ -465,7 +463,6 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
 
 /** Phone: two lines so names never truncate to three letters. Name and rank; agent, SV/≈TRS and the last five. */
 function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: ReturnType<typeof useExpansion>; enemy?: boolean }) {
-  const hidden = isHidden(p);
   return (
     <div data-row {...rowHandlers(p.puuid, open, x, true)} className={cx('relative mx-1.5 rounded-2xl px-2.5 py-2.5 outline-none', p.isMe && 'bg-white/[0.05]', open && !p.isMe && 'bg-white/[0.03]')}>
       <PartyBar p={p} />
@@ -475,7 +472,7 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium">
               <span className="min-w-0 truncate">
-                {hidden ? <span className="italic text-faint">Unavailable</span> : p.name ? <PlayerName name={p.name} tag={p.tag} /> : <Skeleton className="h-3.5 w-28" />}
+                <LiveName p={p} />
               </span>
               {p.isMe && <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-semibold text-ink">You</span>}
               <PartyChip p={p} enemy={enemy} />
@@ -486,7 +483,7 @@ function PlayerLinePhone({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x
             <span className="min-w-0 truncate text-xs text-muted">
               {/* Agent select: whether they've locked in yet. */}
               {p.selectionState === 'locked' ? <span className="font-semibold text-def">Locked · </span> : p.selectionState ? <span className="text-faint">{p.selectionState === 'selected' ? 'Picking · ' : 'Choosing · '}</span> : null}
-              {p.agent?.name ?? '—'}
+              {missingLiveName(p) && !p.recentName && p.agent?.name ? liveName(p, false) : p.agent?.name ?? '—'}
               {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
             </span>
             <div className="flex shrink-0 items-center gap-3">

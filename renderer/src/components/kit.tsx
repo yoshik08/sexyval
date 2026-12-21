@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { onPhone } from '../lib/platform';
+import { ruleFor } from '../../../shared/savedViews';
 import { api } from '../lib/api';
 import { cx } from '../lib/format';
 import { WarningCircle } from '../lib/icons';
@@ -102,12 +104,36 @@ export function Bar({ value, max, tone = 'bg-white' }: { value: number; max: num
 // Last answer per method + args, so a screen you come back to paints its data at once and refreshes
 // behind it (stale-while-revalidate). One account at a time: App clears it on an account switch.
 const rpcCache = new Map<string, unknown>();
+let generation = 0;
 export function clearRpcCache(): void {
+  generation++;
   rpcCache.clear();
+}
+
+function remember(key: string, value: unknown) {
+  rpcCache.delete(key);
+  if (!key.startsWith('party:') && !key.startsWith('hub:friends')) rpcCache.set(key, value);
+  if (rpcCache.size > 64) rpcCache.delete(rpcCache.keys().next().value!);
+}
+
+export function savedAt(data: unknown): number | undefined {
+  return (data as { savedAt?: number } | null)?.savedAt;
+}
+
+export function SavedNote({ data }: { data: unknown }) {
+  const at = savedAt(data);
+  return at ? <p className="my-2 text-xs text-warn">Saved {new Date(at).toLocaleString()}</p> : null;
+}
+
+export function peek<T>(method: string, ...args: unknown[]): Promise<T | null> {
+  if (!onPhone || !ruleFor(method)) return Promise.resolve(null);
+  return api.rpc<T | null>('cache:peek', method, ...args).catch(() => null);
 }
 
 /** rpc call with loading/error state; `reload` re-runs it. Shows the cached answer while it loads. */
 export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) {
+  const epoch = generation;
+  const request = useRef(0);
   const key = JSON.stringify(args);
   const cacheKey = `${method}\u0000${key}`;
   const [data, setDataState] = useState<T | null>(() => (rpcCache.get(cacheKey) as T | undefined) ?? null);
@@ -116,24 +142,47 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
   // New args (a leaderboard page, a season): show that answer's cache, or nothing, never the old one.
   const shownKey = useRef(cacheKey);
   if (shownKey.current !== cacheKey) {
+    request.current++;
     shownKey.current = cacheKey;
+    setLoading(false);
+    setError(null);
     setDataState((rpcCache.get(cacheKey) as T | undefined) ?? null);
   }
   const setData = useCallback(
     (v: T | null | ((p: T | null) => T | null)) =>
       setDataState((prev) => {
+        if (epoch !== generation || shownKey.current !== cacheKey) return prev;
         const next = typeof v === 'function' ? (v as (p: T | null) => T | null)(prev) : v;
-        if (next != null) rpcCache.set(cacheKey, next);
+        if (next != null) remember(cacheKey, next);
         return next;
       }),
-    [cacheKey],
+    [cacheKey, epoch],
   );
-  const reload = useCallback(async () => {
+  const read = useCallback(async (manual: boolean) => {
+    const id = ++request.current;
+    const current = () => epoch === generation && request.current === id && shownKey.current === cacheKey;
+    if (!current()) return;
+    const params = JSON.parse(key);
+    const saved = onPhone && ruleFor(method);
+    if (saved) {
+      const hit = await peek<T>(method, ...params);
+      if (!current()) return;
+      if (hit && (!rpcCache.has(cacheKey) || !enabled)) {
+        remember(cacheKey, hit);
+        setDataState(hit);
+      }
+      if (!enabled && !manual) {
+        setLoading(false);
+        if (!hit && method === 'hub:friends') setDataState(null);
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
-      const v = await api.rpc<T>(method, ...JSON.parse(key));
-      if (shownKey.current !== cacheKey) return;
+      const v = await (saved && manual ? api.rpc<T>('cache:refresh', method, ...params) : api.rpc<T>(method, ...params));
+      if (!current()) return;
+      if ((v as { refreshFailed?: boolean })?.refreshFailed) setError('Could not refresh. Showing saved data.');
       // Services that answer `{ status: 'error' }` instead of throwing (Loadout offline on the Nord 4) used to replace
       // the good answer on screen with an empty one. Keep the last good answer and show the error beside it.
       const failed = (x: unknown) => !!x && typeof x === 'object' && (x as { status?: unknown }).status === 'error';
@@ -142,17 +191,33 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
         setError(plainError(String((v as { error?: unknown }).error ?? '')));
         return;
       }
-      if (v != null) rpcCache.set(cacheKey, v);
+      if (v != null) remember(cacheKey, v);
       setDataState(v);
     } catch (e) {
-      if (shownKey.current === cacheKey) setError(plainError(String((e as Error).message ?? e).replace(/^Error invoking remote method 'rpc': (Error: )?/, '')));
+      if (current()) setError(plainError(String((e as Error).message ?? e).replace(/^Error invoking remote method 'rpc': (Error: )?/, '')));
     } finally {
-      if (shownKey.current === cacheKey) setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [method, key, cacheKey]);
+  }, [method, key, cacheKey, epoch, enabled]);
+  const reload = useCallback(() => read(true), [read]);
   useEffect(() => {
-    if (enabled) void reload();
-  }, [reload, enabled]);
+    if (enabled || (onPhone && ruleFor(method))) void read(false);
+    const resume = () => {
+      if (enabled && navigator.onLine && document.visibilityState === 'visible') void read(false);
+    };
+    if (onPhone && ruleFor(method)) {
+      window.addEventListener('online', resume);
+      document.addEventListener('visibilitychange', resume);
+    }
+    const off = onPhone && enabled && ruleFor(method) ? api.on('cache:expired', resume) : undefined;
+    const cancel = () => { request.current++; };
+    return () => {
+      cancel();
+      off?.();
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [read, method, enabled]);
   return { data, setData, error, loading, reload };
 }
 

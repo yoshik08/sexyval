@@ -42,7 +42,8 @@ export class ProgressionService {
   ) {}
 
   async refresh(): Promise<ProgressionView> {
-    this.view = { ...this.view, status: 'loading', error: undefined };
+    const gen = this.api.session?.generation;
+    const current = () => this.api.session?.generation === gen;
     try {
       await this.catalog.load();
       const [contractsRes, xpRes, ticketRes] = await Promise.all([
@@ -50,6 +51,7 @@ export class ProgressionService {
         this.api.accountXp().catch((e) => (log.warn('account-xp failed', e), null)),
         this.api.dailyTicket().catch((e) => (log.warn('daily-ticket failed', e), null)),
       ]);
+      if (!current()) throw new Error('Account changed.');
       const cj = contractsRes.json ?? {};
       const missionDefs = new Map(this.catalog.browse.missions.map((m: any) => [m.id, m]));
       const contractDefs = new Map(this.catalog.browse.contracts.map((c: any) => [c.id, c]));
@@ -128,7 +130,8 @@ export class ProgressionService {
         activeSpecialContract: cj.ActiveSpecialContract,
       };
     } catch (e) {
-      this.view = { ...this.view, status: 'error', error: (e as Error).message };
+      if (!current()) throw e;
+      this.view = { status: 'error', dailies: [], weeklies: [], queuedWeeklies: [], agentContracts: [], error: (e as Error).message };
     }
     return this.view;
   }

@@ -5,9 +5,11 @@ import { queueName } from '../../../shared/queues';
 import { HISTORY_FIRST_PAGE, isCompetitive, mergeMatchPages, pageRetryDelay, shouldLoadMore, type ProfilePage } from '../../../shared/last5';
 import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
+import { api } from '../lib/api';
 import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, MagnifyingGlass, ShareNetwork, UsersThree, X } from '../lib/icons';
-import { act, ErrorNote } from '../components/kit';
+import { mergeProfile } from '../../../shared/savedViews';
+import { act, ErrorNote, peek, SavedNote } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection } from '../components/lifetime';
@@ -35,11 +37,11 @@ const FIRST_PAGING: Paging = { next: HISTORY_FIRST_PAGE, done: false, inFlight: 
 /** Failed pages in a row before Career stops retrying by itself and offers a button. */
 const MAX_PAGE_FAILURES = 4;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const RECENT_KEY = 'sv:recentLookups';
+const recentKey = (owner?: string) => 'sv:recentLookups:' + owner;
 
-function recentLookups(): string[] {
+function recentLookups(owner?: string): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(recentKey(owner)) ?? '[]');
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 6) : [];
   } catch {
     return [];
@@ -99,7 +101,7 @@ export function CareerScreen({
   const [older, setOlder] = useState<MatchRow[]>([]);
   const [paging, setPaging] = useState<Paging>(FIRST_PAGING);
   const pageGen = useRef(0);
-  const [recent, setRecent] = useState<string[]>(recentLookups);
+  const [recent, setRecent] = useState<string[]>(() => recentLookups(myPuuid));
   const now = useNow(30_000);
   const chip = useMmrChip(profile?.puuid, true);
   const request = useRef(0);
@@ -107,44 +109,58 @@ export function CareerScreen({
   // each restart threw the slow request away, so on a busy account Matches never finished loading (2.2.1).
   const wasConnected = useRef(false);
   if (connected) wasConnected.current = true;
-  const live = connected || wasConnected.current;
+  const live = connected || wasConnected.current || !!myPuuid;
+  useLayoutEffect(() => {
+    pageGen.current++;
+    setOlder([]);
+    setProfile(null);
+    setPaging(FIRST_PAGING);
+    setOpenMatch(null);
+    const cancel = () => { pageGen.current++; };
+    return cancel;
+  }, [myPuuid, target, historyQueue]);
   useLayoutEffect(() => () => { request.current++; }, [myPuuid, target]);
 
   useEffect(() => {
     if (initialQuery) setTarget(initialQuery);
   }, [initialQuery]);
 
-  const load = async (q: string) => {
+  const load = async (q: string, force = false) => {
     const id = ++request.current;
-    pageGen.current++;
-    setOlder([]);
-    setPaging(FIRST_PAGING);
     setLoading(true);
     setErr(null);
-    void act<ProfileView>('profile:header', q).then((r) => {
-      if (request.current === id && r.ok) setProfile(r.data);
+    const hit = await peek<ProfileView>('profile:get', q, historyQueue);
+    if (id !== request.current) return;
+    if (hit) setProfile(prev => prev?.matches.length ? prev : hit);
+    if (!hit) void act<ProfileView>('profile:header', q).then((r) => {
+      if (request.current === id && r.ok) setProfile(prev => prev?.matches.length ? prev : r.data);
     });
-    const r = await act<ProfileView>('profile:get', q, historyQueue);
+    const r = force ? await act<ProfileView>('cache:refresh', 'profile:get', q, historyQueue) : await act<ProfileView>('profile:get', q, historyQueue);
     if (request.current !== id) return;
     request.current++;
     setLoading(false);
     if (r.ok) {
       // A late answer (Riot was slow, matchesLoading) may lack the rank the quick header already showed: keep it.
-      setProfile((prev) => (r.data.rank || !prev || prev.puuid !== r.data.puuid ? r.data : { ...r.data, rank: prev.rank, rr: prev.rr, peak: prev.peak, rrHistory: r.data.rrHistory.length ? r.data.rrHistory : prev.rrHistory }));
+      setProfile(prev => mergeProfile(prev, r.data));
       // Competitive first (2.3): that's what moves your rank. All stays one chip away.
       setQueue(r.data.matches.some(isCompetitive) ? 'competitive' : 'all');
       if (!r.data.isMe && r.data.name) {
         const label = `${r.data.name}#${r.data.tag}`;
-        const next = [label, ...recentLookups().filter((x) => x.toLowerCase() !== label.toLowerCase())].slice(0, 6);
-        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+        const next = [label, ...recentLookups(myPuuid).filter((x) => x.toLowerCase() !== label.toLowerCase())].slice(0, 6);
+        localStorage.setItem(recentKey(myPuuid), JSON.stringify(next));
         setRecent(next);
       }
     } else setErr(r.error);
   };
   useEffect(() => {
-    if (live && target) void load(target);
+    if (live && target && (connected || !wasConnected.current)) void load(target);
+    const online = () => { if (target && document.visibilityState === 'visible') void load(target); };
+    window.addEventListener('online', online);
+    const off = api.on('cache:expired', online);
+    const cancel = () => { off(); window.removeEventListener('online', online); request.current++; };
+    return cancel;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, target, myPuuid]);
+  }, [live, target, myPuuid, historyQueue, connected]);
 
   const open = (q: string) => {
     const v = q.trim();
@@ -269,20 +285,21 @@ export function CareerScreen({
               label="Look up a player"
               onClick={() => {
                 // Look-ups made in a pushed player screen land in the chips too.
-                if (query == null) setRecent(recentLookups());
+                if (query == null) setRecent(recentLookups(myPuuid));
                 setQuery(query == null ? '' : null);
               }}
             >
               {query == null ? <MagnifyingGlass size={17} weight="bold" /> : <X size={16} weight="bold" />}
             </IconBtn>
-            <IconBtn label="Refresh" onClick={() => target && void load(target)} disabled={loading}>
+            <IconBtn label="Refresh" onClick={() => target && void load(target, true)} disabled={loading}>
               <ArrowClockwise size={16} weight="bold" className={cx(loading && 'animate-[spin_0.8s_linear_infinite]')} />
             </IconBtn>
           </>
         }
       />
-      <PullToRefresh onRefresh={() => target && void load(target)} busy={loading} />
+      <PullToRefresh onRefresh={() => target && void load(target, true)} busy={loading} />
 
+      <SavedNote data={profile} />
       {query != null && (
         <div className="mb-3">
           <form
@@ -362,7 +379,7 @@ export function CareerScreen({
                 {profile.matchesLoading && !loading && (
                   <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
                     <span>Some matches are still loading.</span>
-                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => target && void load(target)}>
+                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => target && void load(target, true)}>
                       Load the rest
                     </button>
                   </div>

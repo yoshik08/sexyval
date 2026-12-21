@@ -10,7 +10,7 @@ import { img } from '../lib/media';
 import { ArrowClockwise, Check, FloppyDisk, Play, Trash, X } from '../lib/icons';
 import { ownedSets, setLoadoutDirty, useCatalog, useOwned } from '../lib/store';
 import { Img, Panel, Select, Skeleton, Toggle, tint } from '../components/ui';
-import { act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { SavedNote, act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
 import { openSkin } from '../components/SkinDetail';
 
 const GROUPS: [string, string][] = [
@@ -111,8 +111,13 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [weaponId]);
 
+  const lastServer = useRef<LoadoutView | null>(null);
   useEffect(() => {
-    if (server?.status === 'ready') setDraft(server);
+    if (server?.status === 'ready') {
+      const before = lastServer.current;
+      lastServer.current = server;
+      setDraft(prev => before && prev && changeCount(prev, before) ? prev : server);
+    }
   }, [server]);
   useEffect(() => {
     if (!msg?.ok) return;
@@ -205,7 +210,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
     } else setMsg({ ok: false, text: r.error });
   };
 
-  if (!connected)
+  if (!connected && !(onPhone && serverReady))
     return (
       <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
         <PageHeader title="Loadout" />
@@ -246,6 +251,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
 
   return (
     <div className="mx-auto max-w-[1280px] px-6 xl:px-10 pb-32 pt-6 m:px-4 m:pt-2">
+      <SavedNote data={server} />
       <PageHeader
         title="Loadout"
         right={
@@ -548,7 +554,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
               <Btn tone="ghost" size="sm" onClick={() => serverReady && setDraft(serverReady)} disabled={busy}>
                 Discard
               </Btn>
-              <Btn tone="primary" size="sm" onClick={() => void apply()} disabled={busy}>
+              <Btn tone="primary" size="sm" onClick={() => void apply()} disabled={busy || !connected}>
                 {busy ? 'Applying…' : 'Apply'}
               </Btn>
             </>

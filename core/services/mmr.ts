@@ -90,7 +90,10 @@ export class MmrService {
 
   private async load(puuid: string): Promise<void> {
     try {
+      const gen = this.api.session?.generation;
       const res = await this.api.mmr(puuid);
+      if (gen !== this.api.session?.generation) return;
+      if (!res.json || !Object.keys(res.json).length) throw new Error('Empty rank response');
       const r = currentAndPeak(res.json, this.currentActId());
       const at = Date.now();
       this.entries.set(puuid, { status: 'done', at, ...r });

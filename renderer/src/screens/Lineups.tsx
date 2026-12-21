@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryLineup, LineupLibraryView, Lineup } from '../../../shared/features';
 import { ago, cx } from '../lib/format';
 import { img } from '../lib/media';
 import { saveSettings, useSettings } from '../lib/store';
 import { ArrowClockwise, ArrowSquareOut, MapPin, Play, Star, X } from '../lib/icons';
 import { Img, Panel, Segmented, Select, Skeleton } from '../components/ui';
-import { act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { peek, SavedNote, act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
 import { useBackWhile } from '../lib/popover';
 import { VideoPlayer } from '../components/VideoPlayer';
 
@@ -127,10 +127,17 @@ function Library() {
     if (!agent && agents.length) setAgent((agents.find((a) => a.name === 'Sova') ?? agents[0]).name);
     if (!map && maps.length) setMap((maps.find((m) => m.name === 'Ascent') ?? maps[0]).name);
   }, [agents, maps, agent, map]);
+  const request = useRef(0);
   const load = async (force = false) => {
+    const id = ++request.current;
     if (!agent || !map) return;
     setLoading(true);
+    const hit = await peek<LineupLibraryView>('lineups:library', agent, map);
+    if (request.current !== id) return;
+    if (hit) setV(hit);
+    else if (!force) setV(null);
     const r = await act<LineupLibraryView>('lineups:library', agent, map, force);
+    if (request.current !== id) return;
     setLoading(false);
     setV(r.ok ? r.data : { status: 'error', error: r.error, agent, map, lineups: [], source: '' });
   };
@@ -176,6 +183,7 @@ function Library() {
           </Btn>
         </div>
       </div>
+      <SavedNote data={v} />
       {v?.status === 'error' && <ErrorNote>{v.error}</ErrorNote>}
       {loading && !v && <Skeleton className="h-72" />}
       {v?.status === 'ready' && (

@@ -4,7 +4,7 @@ import type { ContractView, MissionView, ProgressionView } from '../../../shared
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
 import { Panel, Skeleton } from '../components/ui';
-import { act, Bar, Btn, ErrorNote, PageHeader, useRpc } from '../components/kit';
+import { SavedNote, act, Bar, Btn, ErrorNote, PageHeader, useRpc } from '../components/kit';
 import { Img } from '../components/ui';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -78,10 +78,11 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
     if (r.ok) setFuture({ ...future, list: r.data });
   };
 
-  if (!connected) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Progression" title="Missions & passes" /><ErrorNote>Needs tokens: start the Riot Client or sign in (Settings › Accounts). Valorant can stay closed.</ErrorNote></div>;
+  if (!connected && !(onPhone && p)) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Progression" title="Missions & passes" /><ErrorNote>Needs tokens: start the Riot Client or sign in (Settings › Accounts). Valorant can stay closed.</ErrorNote></div>;
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
+      <SavedNote data={p} />
       <PageHeader
         label="Progression"
         title="Missions & passes"
@@ -201,7 +202,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
                       <span className="num text-xs text-muted">{c.level}/{c.maxLevel}</span>
                     </div>
                   </div>
-                  {!c.active && <Btn size="sm" onClick={() => void activate(c.id)}>Activate</Btn>}
+                  {!c.active && <Btn size="sm" disabled={!connected} onClick={() => void activate(c.id)}>Activate</Btn>}
                 </div>
               ))}
             </div>

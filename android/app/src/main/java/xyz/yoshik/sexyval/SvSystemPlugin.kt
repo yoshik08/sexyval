@@ -29,6 +29,15 @@ class SvSystemPlugin : Plugin() {
 
     private val io = Executors.newSingleThreadExecutor()
 
+    @PluginMethod
+    fun mediaCache(call: PluginCall) {
+        io.execute {
+            val mb = call.getInt("limitMb", 512) ?: 512
+            val (images, videos) = SvMedia.manage(context.cacheDir, mb, call.getString("clear"))
+            call.resolve(JSObject().put("Images", images).put("Videos", videos))
+        }
+    }
+
     /**
      * Haptics (design spec C7) through the window's own feedback, so Android's "Touch feedback" / haptics setting
      * decides: no vibration permission, nothing forced. Match found is a double pulse nothing else uses.

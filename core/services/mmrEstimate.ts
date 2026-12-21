@@ -63,6 +63,13 @@ export class MmrEstimateService {
     private readonly dir: string,
   ) {}
 
+  reset() {
+    this.cache.clear();
+    this.inflight.clear();
+    this.sources.clear();
+    this.sourceInflight.clear();
+  }
+
   currentAct(): { id: string; start: number } | undefined {
     const now = Date.now();
     const a = this.catalog.browse.seasons.find((s: any) => s.type === 'Act' && Date.parse(s.start) <= now && now < Date.parse(s.end));
@@ -75,7 +82,9 @@ export class MmrEstimateService {
 
   /** Merge new updates into the per-player store (never drops one). */
   private async persist(puuid: string, updates: CompUpdate[]): Promise<void> {
+    const gen = this.api.session?.generation;
     const prev = await readJson<Partial<Stored>>(this.file(puuid), {});
+    if (gen !== this.api.session?.generation) return;
     const byId = new Map<string, CompUpdate>((Array.isArray(prev.updates) ? prev.updates : []).map((u) => [u.matchId, u]));
     for (const u of updates) byId.set(u.matchId, u);
     await writeJson(this.file(puuid), { v: 1, updates: [...byId.values()].sort((a, b) => b.startTime - a.startTime) } satisfies Stored).catch((e) => log.warn('persist competitive updates failed', e));
@@ -87,12 +96,14 @@ export class MmrEstimateService {
   }
 
   async get(query: string, force = false): Promise<MmrView> {
+    const gen = this.api.session?.generation;
     const puuid = await this.profiles.resolve(query);
+    if (gen !== this.api.session?.generation) throw new Error('Account changed.');
     const hit = this.cache.get(puuid);
     if (hit && !force && Date.now() - hit.fetchedAt < TTL) return hit;
     const running = this.inflight.get(puuid);
     if (running) return running;
-    const p = this.load(puuid, force).finally(() => this.inflight.delete(puuid));
+    const p = this.load(puuid, force).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
     this.inflight.set(puuid, p);
     return p;
   }
@@ -113,17 +124,20 @@ export class MmrEstimateService {
     if (running) return running;
     const p = (async () => {
       // Errors carry the HTTP status (HttpError message) to the screen, like every other screen.
+      const gen = this.api.session?.generation;
       const [mmr, updates] = await Promise.all([this.api.mmr(puuid), pageUpdates(this.api, puuid)]);
+      if (gen !== this.api.session?.generation) throw new Error('Account changed.');
       void this.persist(puuid, updates);
       const s: MmrSource = { mmr: mmr.json, updates, at: Date.now() };
       this.sources.set(puuid, s);
       return s;
-    })().finally(() => this.sourceInflight.delete(puuid));
+    })().finally(() => { if (this.sourceInflight.get(puuid) === p) this.sourceInflight.delete(puuid); });
     this.sourceInflight.set(puuid, p);
     return p;
   }
 
   private async load(puuid: string, force: boolean): Promise<MmrView> {
+    const gen = this.api.session?.generation;
     const namesReady = this.names.waitFor([puuid]);
     const src = await this.source(puuid, force);
     const act = this.currentAct();
@@ -142,6 +156,7 @@ export class MmrEstimateService {
     );
     const e = applyPerformance(estimateMmr({ updates, facts, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start }), lines);
     await namesReady;
+    if (gen !== this.api.session?.generation) throw new Error('Account changed.');
     const view = this.view(puuid, e);
     this.cache.set(puuid, view);
     return view;

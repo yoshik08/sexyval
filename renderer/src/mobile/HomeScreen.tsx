@@ -13,7 +13,8 @@ import { countdown, cx, fmtNum, useNow } from '../lib/format';
 import { img } from '../lib/media';
 import { ArrowClockwise, Broadcast, CaretRight, Fire, Storefront, UsersThree, X } from '../lib/icons';
 import { useCatalog } from '../lib/store';
-import { useRpc } from '../components/kit';
+import { homeRetry } from '../../../shared/savedViews';
+import { SavedNote, savedAt, useRpc } from '../components/kit';
 import { Img, Skeleton, tint } from '../components/ui';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { useMmrChip } from '../lib/mmrChip';
@@ -45,10 +46,11 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const retries = useRef(0);
   const retryProfile = profile.reload;
   useEffect(() => {
-    if (!(full?.matchesLoading || profile.error) || profile.loading || retries.current >= 3) return;
+    retries.current = homeRetry(retries.current, profile.loading, !!profile.error, !!full && !full.matchesLoading);
+    if (!connected || !(full?.matchesLoading || profile.error) || profile.loading || retries.current >= 3) return;
     const t = setTimeout(() => { retries.current++; void retryProfile(); }, 8000 * (retries.current + 1));
     return () => clearTimeout(t);
-  }, [full, profile.error, profile.loading, retryProfile]);
+  }, [connected, full, profile.error, profile.loading, retryProfile]);
   const chip = useMmrChip(puuid, connected);
   const progress = useRpc<ProgressionView>('progress:get', [], connected);
   const friends = useRpc<{ friends: FriendView[] }>('hub:friends', [], connected);
@@ -109,10 +111,11 @@ export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
       <div className="mt-1 flex flex-col gap-3">
         <LiveBanner state={state} now={now} onOpen={() => nav.tab('live')} />
         {changes.length > 0 && <SinceCard items={changes} onClose={() => setDismissed(true)} />}
+        <SavedNote data={rankProfile} />
         <RankCard p={rankProfile} chip={chip.data} loading={!rankProfile && (header.loading || profile.loading)} now={now} onOpen={() => nav.tab('career')} onMmr={() => nav.push('mmr')} />
         <StoreCard shop={shop} now={now} onOpen={(sub) => nav.tab('store', sub)} />
         <RecentCard p={profile.data} onOpen={() => nav.tab('career')} />
-        {friends.data && !friends.error && <FriendsCard list={friends.data.friends} onOpen={() => nav.push('hub', 'friends')} />}
+        {friends.data && !savedAt(friends.data) && !friends.error && <FriendsCard list={friends.data.friends} onOpen={() => nav.push('hub', 'friends')} />}
       </div>
     </div>
   );
@@ -235,6 +238,7 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
   return (
     <Card className="p-4">
       <button type="button" onClick={() => onOpen()} className="press block w-full text-left">
+        {shop?.cached && <SavedNote data={{ savedAt: shop.fetchedAt }} />}
         <CardHead title="Your store" right={reset.kind === 'counting' ? <span className="num">Resets in {countdown(reset.ms)}</span> : reset.kind === 'none' ? undefined : <span className="text-warn">{RESET_COPY[reset.kind]}</span>} chevron />
         <div className="mt-3 grid grid-cols-4 gap-2">
           {daily.length

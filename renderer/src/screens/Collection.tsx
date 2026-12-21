@@ -11,7 +11,7 @@ import { ArrowClockwise, ArrowDown, ArrowUp, Check, Funnel, MagnifyingGlass, Spa
 import { countTo } from '../lib/motion';
 import { ownedSets, useCatalog, useOwned, usePreviews, usePrices } from '../lib/store';
 import { Img, OwnedMark, PriceTag, Segmented, Select, Skeleton } from '../components/ui';
-import { Btn } from '../components/kit';
+import { Btn, SavedNote } from '../components/kit';
 import { SkinTile, type TileData } from '../components/SkinTile';
 import { VirtualGrid } from '../components/VirtualGrid';
 import { openSkin } from '../components/SkinDetail';
@@ -267,6 +267,7 @@ export function CollectionScreen() {
         <div className="flex items-end justify-between gap-8 m:flex-col m:items-start m:gap-1">
           <div>
             <h1 className="t-title text-page">{TITLES[tab]}</h1>
+            <SavedNote data={owned} />
             <p className="mt-1.5 h-5 text-sm text-muted m:h-auto m:empty:hidden">
               {signedOut ? 'The full catalog works without signing in. Start the Riot Client to see what you own.' : owned.status === 'loading' ? 'Checking what you own…' : owned.status === 'error' ? <span className="text-loss">{owned.error}</span> : null}
             </p>

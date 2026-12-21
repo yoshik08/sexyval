@@ -439,6 +439,9 @@ export async function createApp(shell: AppShell) {
     mmr,
     eventsState: () => shell.eventsState?.() ?? 'off',
     onAccount: (puuid) => {
+      profiles.reset();
+      mmrEstimate.reset();
+      squad.reset();
       owned.ensure(puuid);
       shell.emit('wishlist', wishlist.ids(puuid));
       ingestSoon('account');

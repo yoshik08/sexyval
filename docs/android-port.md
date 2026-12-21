@@ -4,6 +4,8 @@ Implement Android inside this repository: `mobile/` for the Capacitor web entry 
 
 ## B0. Goal and tracker
 
+For the 2026-12-21 QA branch, see the [cache checklist and measurements](quality/android-cache.md) and [device test handoff](quality/android-cache-handoff.md).
+
 **Goal.** An Android app with every desktop feature, signed in with Riot inside the app the same way the desktop app does it, so no PC is needed to get tokens. Boost and Stretch stay desktop-only (with their helper, elevated task, game watcher and competitive FPS preset). Things a phone can't do (drawing over the PC game window, reading the PC's files) get the closest phone equivalent in B6.
 
 | Phase | What | Status |
@@ -326,6 +328,8 @@ Each spike gates its own feature; record dated results in B13. S1 and S2 come fi
 10. Versioning: same version numbers as desktop, or separate Android versions? *Settled 2026-12-14 (follows the 0.x practice): separate, in `android/version.properties`, starting at 1.0.0 for the first signed release; each GitHub release carries both apps.*
 
 ## B13. Spike log and decisions
+
+**2026-12-21 · Nord 4, Android 16.** A real account reopened saved pages after a debug process restart in airplane mode. A separate two-account mock run exercised delayed responses. Keep the authenticated app separate from fault injection. The [run log](quality/android-cache.md) distinguishes these earlier passes from pending verification on the latest APK.
 
 Add dated entries: what was tried, on which device (emulator, Nord 4, mock), the result, and the decision it led to.
 

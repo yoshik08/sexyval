@@ -1,3 +1,4 @@
+import type { CacheStats } from '../../../shared/savedViews';
 import { onPhone } from '../lib/platform';
 import { AccountSection } from './mobile/More';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -9,7 +10,7 @@ import { saveSettings, useSettings } from '../lib/store';
 import { Panel, Segmented, Select, Toggle, showToast } from '../components/ui';
 import { recheckAccount } from '../components/AccountSwitcher';
 import { WarningCircle } from '../lib/icons';
-import { Bar, BetaTag, Btn, Note, PageHeader } from '../components/kit';
+import { clearRpcCache, Bar, BetaTag, Btn, Note, PageHeader } from '../components/kit';
 import { BoostTab, StretchTab } from './SystemSettings';
 import { DataRecoveryTab } from './DataRecovery';
 import { NetworkTab, PerformanceTab } from './PhoenixSettings';
@@ -60,6 +61,57 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
       <Panel className="divide-y divide-white/[0.06] px-6">{children}</Panel>
       {note && <p className="text-pretty mt-2.5 px-1 text-xs text-faint">{note}</p>}
     </section>
+  );
+}
+
+function PhoneCache() {
+  const [info, setInfo] = useState<CacheStats>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const update = async (clear?: string, limit?: number, sync = false) => {
+    if (clear && !window.confirm(`Clear ${clear === 'all' ? 'all cached data' : clear.toLowerCase() + ' cache'} for all accounts? Saved accounts, settings and personal data stay on this phone.`)) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      if (sync) {
+        const count = await api.rpc<number>('cache:sync');
+        setMessage(`Refreshed ${count} of 5 sources.`);
+      }
+      setInfo(await api.rpc<CacheStats>('cache:info', clear, limit));
+      if (clear || limit || sync) clearRpcCache();
+      if (clear) setMessage('Cache cleared. Open screens may still show loaded data.');
+    } catch {
+      setMessage(sync ? 'Could not refresh. Check your connection.' : 'Could not read cache storage.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { void update(); }, []);
+  const total = Object.values(info?.groups ?? {}).reduce((n, v) => n + v, 0);
+  return (
+    <Group title="Offline cache" note="All accounts share the limit. Half is reserved for videos, a quarter for images and a quarter for data. Your archive, match records, presets and Vault are kept separately.">
+      {info && <>
+        <div className="py-4">
+          <div className="mb-2 flex justify-between text-sm"><span>{fmtBytes(total)} used</span>
+            <Select value={String(info.limitMb)} options={[64, 128, 256, 512, 1024, 2048, 4096].map(m => ({ value: String(m), label: fmtBytes(m * 1048576) }))} onChange={v => void update(undefined, Number(v))} align="right" width={112} />
+          </div>
+          <Bar value={total} max={info.limitMb * 1048576} />
+          <p className="mt-2 text-xs text-muted">Last sync · {info.synced ? new Date(info.synced).toLocaleString() : 'No saved reads yet'}</p>
+        </div>
+        {Object.entries(info.groups).sort(([a], [b]) => a.localeCompare(b)).map(([group, bytes]) =>
+          <div key={group} className="flex items-center gap-2 py-2 text-sm">
+            <span className="flex-1">{group}</span><span className="num text-muted">{fmtBytes(bytes)}</span>
+            <Btn size="sm" tone="ghost" title={'Clear ' + group} disabled={busy || !bytes} onClick={() => void update(group)}>Clear</Btn>
+          </div>)}
+      </>}
+      <div className="py-4">
+        <div className="flex flex-wrap gap-2">
+          <Btn size="sm" disabled={busy} onClick={() => void update(undefined, undefined, true)}>Refresh now</Btn>
+          <Btn size="sm" tone="danger" disabled={busy || !total} onClick={() => void update('all')}>Clear all cache</Btn>
+        </div>
+        <p role="status" className="mt-2 text-xs text-muted">{busy ? 'Checking…' : message || 'Refresh your profile, missions, loadout, store and collection.'}</p>
+      </div>
+    </Group>
   );
 }
 
@@ -316,6 +368,7 @@ function General({ state }: { state: AppState | null }) {
       </Group>
       )}
 
+      {onPhone && <PhoneCache />}
       <Group title="Skin videos" note="Videos are 1080p and range from about 3 to 150 MB. They stream while you watch; caching keeps the ones you play so they start instantly next time.">
         <Toggle checked={s.soundOn} onChange={(v) => set({ soundOn: v })} label="Play with sound" hint="Skin videos in the detail view start with their weapon audio." />
         {/* Hover previews and the video cache are desktop features. */}

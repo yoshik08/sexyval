@@ -89,20 +89,22 @@ export class LineupLibrary {
     const key = `${agent}-${map}`;
     const source = BLITZ_PAGE(agent, map);
     const art = (await this.mapArt())[map];
-    const hit = this.mem.get(key) ?? (await readJson<{ at: number; list: LibraryLineup[] } | null>(this.file(key), null)) ?? undefined;
+    const saved = this.mem.get(key) ?? (await readJson<{ at: number; list: LibraryLineup[] } | null>(this.file(key), null)) ?? undefined;
+    const hit = saved && Array.isArray(saved.list) ? saved : undefined;
     if (hit && !force && Date.now() - hit.at < TTL) {
       this.mem.set(key, hit);
       return { status: 'ready', agent, map, lineups: hit.list, source, fetchedAt: hit.at, mapArt: art };
     }
     try {
       const r = await httpRequest(`${BASE}/tips/${key}`, { timeoutMs: 15000 });
-      if (r.status === 404) {
+      if (r.status === 404 && !hit?.list.length) {
         const e = { at: Date.now(), list: [] };
         this.mem.set(key, e);
         return { status: 'ready', agent, map, lineups: [], source, fetchedAt: e.at, mapArt: art };
       }
       if (r.status !== 200) throw new Error(`Blitz answered ${r.status}`);
       const e = { at: Date.now(), list: parseTips(r.json, agent, map) };
+      if (!e.list.length && hit?.list.length) throw new Error('Empty lineup list');
       this.mem.set(key, e);
       await writeJson(this.file(key), e).catch(() => undefined);
       return { status: 'ready', agent, map, lineups: e.list, source, fetchedAt: e.at, mapArt: art };

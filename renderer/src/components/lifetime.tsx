@@ -1,12 +1,12 @@
 import { onPhone } from '../lib/platform';
 import { trsTone } from './RoundBreakdown';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LifetimeGroupView, LifetimeView, MatchRow, MmrChip as Chip } from '../../../shared/features';
 import { tierName } from '../../../shared/mmr';
 import { cx, kd } from '../lib/format';
 import { Gauge } from '../lib/icons';
 import { openPlayer } from '../lib/store';
-import { act, Btn, ErrorNote } from './kit';
+import { peek, SavedNote, act, Btn, ErrorNote } from './kit';
 import { Img, Panel, Skeleton } from './ui';
 import { LineChart } from './charts';
 
@@ -80,10 +80,16 @@ function useLifetime(puuid: string) {
   const [view, setView] = useState<LifetimeView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const request = useRef(0);
   const load = async (count: number) => {
+    const id = ++request.current;
     setLoading(true);
     setErr(null);
+    const hit = await peek<LifetimeView>('lifetime:get', puuid, count);
+    if (id !== request.current) return;
+    if (hit) setView(hit);
     const r = await act<LifetimeView>('lifetime:get', puuid, count);
+    if (id !== request.current) return;
     setLoading(false);
     // A failed refresh keeps the last good result on screen.
     if (r.ok) setView(r.data);
@@ -180,6 +186,7 @@ export function LifetimeSection({ puuid, onOpenMatch }: { puuid: string; onOpenM
   const f20 = view.currentAct.last20;
   return (
     <div data-lifetime className="flex flex-col gap-5">
+      <SavedNote data={view} />
       {err && <ErrorNote>{err}</ErrorNote>}
       <Panel className="p-5">
         <div className="mb-4 flex items-baseline justify-between gap-4 m:flex-col m:gap-1">

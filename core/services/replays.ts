@@ -107,19 +107,21 @@ export class ReplayService {
   get(matchId: string, force = false): Promise<ReplayView> {
     const id = matchId.toLowerCase();
     if (!ID.test(id)) return Promise.reject(new Error('Not a match id'));
-    const running = this.inflight.get(id);
+    const key = this.api.session.generation + ':' + id;
+    const running = this.inflight.get(key);
     if (running) return running;
-    const p = this.load(id, force).finally(() => this.inflight.delete(id));
-    this.inflight.set(id, p);
+    const p = this.load(id, force).finally(() => this.inflight.delete(key));
+    this.inflight.set(key, p);
     return p;
   }
 
   private async load(id: string, force: boolean): Promise<ReplayView> {
+    const gen = this.api.session.generation;
     const file = files.join(this.dir, `${id}.json`);
     let data: ReplayData | null = null;
     if (!force) {
       const c = await readJson<{ v: number; data: ReplayData } | null>(file, null);
-      if (c?.v === CACHE_V && c.data?.matchId) data = c.data;
+      if (c?.v === CACHE_V && c.data?.matchId === id && Array.isArray(c.data.players) && Array.isArray(c.data.rounds)) data = c.data;
     }
     if (!data) {
       const res = await this.api.matchDetails(id);
@@ -129,10 +131,12 @@ export class ReplayService {
       if (!tf) log.warn(`replays: no coordinate transform for ${mapId}`);
       data = buildReplay(res.json, tf);
       // Only cache a replay we could place on the map.
-      if (tf) await writeJson(file, { v: CACHE_V, data }).catch((e) => log.warn('replay cache failed', e));
+      if (gen !== this.api.session.generation) throw new Error('Account changed.');
+      if (tf && data.players.length && data.rounds.length) await writeJson(file, { v: CACHE_V, data }).catch((e) => log.warn('replay cache failed', e));
     }
     // Riot sends empty names in match details now: the name service has them.
-    await this.names.waitFor(data.players.filter((p) => !p.name).map((p) => p.puuid), 3000);
+    if (this.api.session.puuid) await this.names.waitFor(data.players.filter((p) => !p.name).map((p) => p.puuid), 3000);
+    if (gen !== this.api.session.generation) throw new Error('Account changed.');
     const { map } = this.transform(data.mapId);
     const weapons: ReplayView['weapons'] = {};
     for (const w of this.catalog.browse.weapons) weapons[w.id] = { name: w.name, icon: assetUrl(w.icon) };

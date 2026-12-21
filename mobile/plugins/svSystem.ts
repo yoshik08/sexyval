@@ -4,6 +4,7 @@ import { registerPlugin } from '@capacitor/core';
 export type HapticKind = 'tick' | 'confirm' | 'reject' | 'match';
 
 export interface SvSystemPlugin {
+  mediaCache(o: { limitMb: number; clear?: string }): Promise<{ Images: number; Videos: number }>;
   /** A haptic through Android's own feedback (the system haptics setting decides). */
   haptic(o: { kind: HapticKind }): Promise<void>;
   /** restored: Android re-created the app after killing it in the background (put the user back where they were). */

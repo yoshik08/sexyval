@@ -3,6 +3,7 @@
 // Riot and the other allowed hosts go through the RiotNative plugin (no CORS there); valorant-api.com is fetched
 // directly (it allows any origin). Media goes through the native shell, which intercepts /_sv/ (SvMedia.kt).
 import type { AppPlatform, DataFiles, HttpOptions, HttpResult, Logger, PlatformHttp, StrictRead } from '../../core/platform';
+import { cacheGroup, evict, type StoredFile } from '../cacheStorage';
 import { fromBase64 } from '../../core/io';
 import { logLines, makeLog } from './logBuffer';
 import { RiotNative } from '../plugins/riotNative';
@@ -56,12 +57,78 @@ const missing = (file: string) => Object.assign(new Error(`${file} not found`), 
 async function get(file: string): Promise<{ t: number; d: string | Uint8Array }> {
   const r = (await req((await store('readonly')).get(norm(file)))) as Rec | undefined;
   if (r == null) throw missing(file);
+  touchFile(norm(file));
   return typeof r === 'string' ? { t: 0, d: r } : r;
 }
 async function put(file: string, d: string | Uint8Array): Promise<void> {
   const s = await store('readwrite');
-  s.put({ t: Date.now(), d } satisfies Rec, norm(file));
+  const path = norm(file);
+  const t = Date.now();
+  s.put({ t, d } satisfies Rec, path);
+  const group = cacheGroup(path);
+  if (group) {
+    const bytes = typeof d === 'string' ? new TextEncoder().encode(d).length : d.byteLength;
+    s.put({ bytes, t, used: t }, META + path);
+  }
   await done(s);
+  if (group) {
+    touched.set(path, t);
+    if (!trimTimer) trimTimer = setTimeout(() => {
+      trimTimer = null;
+      void manageFiles().catch(() => undefined);
+    }, 4000);
+  }
+}
+
+const META = 'cache-meta/';
+const touched = new Map<string, number>();
+let trimTimer: ReturnType<typeof setTimeout> | null = null;
+let dataMb = 128;
+export function touchFile(path: string) {
+  if (cacheGroup(path)) {
+    touched.set(path, Date.now());
+    if (touched.size > 8192) touched.delete(touched.keys().next().value!);
+  }
+}
+
+// One transaction for inventory and eviction. Read only managed records, never the vault or login store.
+export async function manageFiles(clear?: string, limit?: number) {
+  if (limit) dataMb = limit;
+  const s = await store('readwrite');
+  const keys = await req(s.getAllKeys()) as string[];
+  const paths = new Set(keys.filter(p => cacheGroup(p)));
+  for (const k of keys) if (k.startsWith(META) && !paths.has(k.slice(META.length))) s.delete(k);
+  const entries: (StoredFile & { t: number })[] = [];
+  let synced = 0;
+  await Promise.all([...paths].map(async path => {
+    // Only legacy files need to be read in full. Update access times at most once per hour.
+    const meta = await req(s.get(META + path));
+    let { bytes, t, used } = meta ?? {};
+    if (!Number.isSafeInteger(bytes) || bytes < 0 || !Number.isFinite(used) || !Number.isFinite(t)) {
+      const raw = await req(s.get(path)) as Rec;
+      const r = typeof raw === 'string' ? { d: raw, t: 0 } : raw;
+      bytes = typeof r?.d === 'string' ? new TextEncoder().encode(r.d).length : r?.d?.byteLength || 0;
+      t = used = r?.t || 0;
+      s.put({ bytes, t, used }, META + path);
+    }
+    const access = touched.get(path) ?? used;
+    if (access - used >= 3600_000) s.put({ bytes, t, used: access }, META + path);
+    entries.push({ path, bytes, t, group: cacheGroup(path)!, used: access });
+  }));
+  const drop = new Set(evict(entries, dataMb * 1024 * 1024, clear));
+  const groups: Record<string, number> = {};
+  for (const e of entries) {
+    if (drop.has(e.path)) {
+      s.delete(e.path);
+      s.delete(META + e.path);
+      touched.delete(e.path);
+    } else {
+      groups[e.group] = (groups[e.group] ?? 0) + e.bytes;
+      if (e.path.startsWith('views/')) synced = Math.max(synced, e.t);
+    }
+  }
+  await done(s);
+  return { groups, synced: clear === 'all' ? 0 : synced };
 }
 const range = (dir: string) => {
   const p = `${norm(dir)}/`;
@@ -139,11 +206,13 @@ const files: DataFiles = {
   async remove(f) {
     const s = await store('readwrite');
     s.delete(norm(f));
+    if (cacheGroup(norm(f))) s.delete(META + norm(f));
     await done(s);
   },
   async removeDir(dir) {
     const s = await store('readwrite');
     s.delete(range(dir));
+    if (cacheGroup(norm(dir))) s.delete(range(META + norm(dir)));
     s.delete(norm(dir));
     await done(s);
   },

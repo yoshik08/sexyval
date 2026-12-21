@@ -12,7 +12,7 @@ import { openPlayer } from '../lib/store';
 import { Img, Skeleton } from './ui';
 import { LifetimeLine, MmrChip } from './lifetime';
 
-export const isHidden = (p: PlayerRow) => !!p.nameUnavailable && !p.name;
+export const missingLiveName = (p: PlayerRow) => !!p.nameUnavailable && !p.name;
 
 // ---------------- density + expansion ----------------
 
@@ -434,7 +434,7 @@ export function PlayerDetail({ p, narrow, open }: { p: PlayerRow; narrow?: boole
       ) : (
         <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5 text-xs text-muted">{p.last5.status === 'loading' || p.last5.status === 'idle' ? 'Loading recent matches…' : 'No SV Score: fewer than 3 recent matches with round data.'}</div>
       )}
-      {isHidden(p) && <div className="text-2xs text-faint">Name unavailable from Riot</div>}
+      {missingLiveName(p) && <div className="text-2xs text-faint">{p.recentName ? 'Name from a recent match. Checking the current Riot ID.' : 'Checking the Riot ID.'}</div>}
       <Mains p={p} />
       {p.last5.matches.length > 0 && (
         <div className="-mx-1.5 flex flex-col">

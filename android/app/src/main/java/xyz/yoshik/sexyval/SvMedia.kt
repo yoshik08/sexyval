@@ -50,13 +50,18 @@ class SvMedia(cacheRoot: File) {
     private class Loaded(val status: Int, val bytes: ByteArray?, val type: String?)
 
     private fun load(remote: String, download: Boolean): Loaded {
+        val epoch = imageEpoch
         val file = File(imgDir, sha1Hex(remote.toByteArray()) + extensionOf(remote))
         if (file.exists()) {
-            val cached = file.readBytes()
+            val cached = try { file.readBytes() } catch (_: IOException) { ByteArray(0) }
             when {
                 // Empty: a crash landed before the data reached the disk (seen after emulator crashes). Fetch it again.
                 cached.isEmpty() -> file.delete()
-                !isPlaceholder(cached) -> return Loaded(200, cached, null)
+                !isPlaceholder(cached) -> {
+                    val now = System.currentTimeMillis()
+                    if (now - file.lastModified() > 60_000) file.setLastModified(now)
+                    return Loaded(200, cached, null)
+                }
                 else -> {
                     file.delete() // never shown again, even if an older build cached it
                     return Loaded(404, null, null)
@@ -70,7 +75,13 @@ class SvMedia(cacheRoot: File) {
         if (got.bytes.isEmpty()) return Loaded(502, null, null)
         // 404 makes <Img> move on to the skin's next picture (renderer/src/components/ui.tsx).
         if (isPlaceholder(got.bytes)) return Loaded(404, null, null)
-        writeAtomic(file, got.bytes)
+        synchronized(mediaLock) {
+            if (epoch == imageEpoch) {
+                writeAtomic(file, got.bytes)
+                imageBytes += got.bytes.size
+                if (imageBytes > imageCap) imageBytes = resize(imgDir, imageCap)
+            }
+        }
         return Loaded(200, got.bytes, got.type)
     }
 
@@ -147,7 +158,7 @@ class SvMedia(cacheRoot: File) {
 
     private fun video(remote: String, range: String?, policy: String?): WebResourceResponse {
         val file = File(videoDir, sha1Hex(remote.toByteArray()) + ".mp4")
-        val cap = cacheBytes(policy)
+        val cap = minOf(cacheBytes(policy), videoCap)
         val warm = policy == "warm"
         val cached = synchronized(videoDir) {
             if (!warm && file.isFile) file.setLastModified(System.currentTimeMillis())
@@ -185,6 +196,7 @@ class SvMedia(cacheRoot: File) {
         private val url: String, private val limit: Long, private val cached: FileInputStream?,
         private val head: Prefix?, private val target: File?, private val cap: Long,
     ) : InputStream() {
+        private val epoch = videoEpoch
         private var pos = 0L
         private var conn: HttpURLConnection? = null
         private var input: InputStream? = null
@@ -259,7 +271,10 @@ class SvMedia(cacheRoot: File) {
                     out.close()
                     sink = null
                     synchronized(videoDir) {
-                        if (tmp!!.renameTo(file)) trimVideos(videoDir, cap)
+                        synchronized(mediaLock) {
+                            if (epoch != videoEpoch) tmp!!.delete()
+                            else if (tmp!!.renameTo(file)) trimVideos(videoDir, minOf(cap, videoCap))
+                        }
                     }
                 }
             } catch (_: IOException) {
@@ -321,6 +336,35 @@ class SvMedia(cacheRoot: File) {
     }
 
     companion object {
+        private val mediaLock = Any()
+        @Volatile private var imageEpoch = 0
+        @Volatile private var videoEpoch = 0
+        @Volatile private var imageCap = 128L shl 20
+        @Volatile private var videoCap = 256L shl 20
+        private var imageBytes = 0L
+
+        internal fun resize(dir: File, cap: Long): Long {
+            val files = dir.listFiles { f -> f.isFile && f.extension != "tmp" } ?: return 0
+            var bytes = files.sumOf { it.length() }
+            if (bytes > cap) for (f in files.sortedBy { it.lastModified() }) {
+                val size = f.length()
+                if (f.delete()) bytes -= size
+                if (bytes <= cap) break
+            }
+            return bytes
+        }
+
+        internal fun manage(root: File, mb: Int, clear: String?) = synchronized(mediaLock) {
+            imageCap = mb.coerceIn(64, 4096) * 262144L
+            videoCap = imageCap * 2
+            val images = clear == "all" || clear == "Images"
+            val videos = clear == "all" || clear == "Videos"
+            if (images) imageEpoch++
+            if (videos) videoEpoch++
+            imageBytes = resize(File(root, "sv-img"), if (images) 0 else imageCap)
+            imageBytes to resize(File(root, "sv-video"), if (videos) 0 else videoCap)
+        }
+
         private const val SLOT_WAIT_S = 6L
 
         internal fun cacheBytes(policy: String?): Long =

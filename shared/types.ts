@@ -129,6 +129,10 @@ export interface MmrState {
 export interface PlayerRow {
   puuid: string;
   nameUnavailable?: boolean;
+  /** Display-only name from a recent match. Never used as a current Riot ID. */
+  recentName?: string;
+  /** One-based roster position for unnamed players without an agent. */
+  rosterNumber?: number;
   name?: string;
   tag?: string;
   incognito: boolean;

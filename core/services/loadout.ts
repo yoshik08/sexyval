@@ -131,18 +131,24 @@ export class LoadoutService {
   ) {}
 
   async refresh(): Promise<LoadoutView> {
+    const gen = this.api.session?.generation;
     try {
       const r = await this.api.loadout();
+      if (gen !== this.api.session?.generation) throw new Error('Account changed.');
       this.view = parseLoadout(r.json, r.apiVersion);
     } catch (e) {
-      this.view = { ...this.view, status: 'error', error: explain(e) };
+      if (gen !== this.api.session?.generation) throw e;
+      this.view = { guns: [], sprays: [], status: 'error', error: explain(e) };
     }
     return this.view;
   }
 
   /** Manual "Apply": read the live loadout (fresh Version), merge our edits, PUT, confirm. */
   async apply(next: LoadoutView): Promise<LoadoutView> {
+    const gen = this.api.session?.generation;
+    const check = () => { if (gen !== this.api.session?.generation) throw new Error('Account changed.'); };
     const live = await this.api.loadout();
+    check();
     const body = mergeLoadout(live.json, next);
     let res;
     try {
@@ -154,6 +160,7 @@ export class LoadoutService {
         delete lean.Subject;
         delete lean.Version;
         try {
+          check();
           res = await this.api.setLoadout(lean);
         } catch (e2) {
           throw new Error(explain(e2));
@@ -163,6 +170,7 @@ export class LoadoutService {
       }
     }
     const after = res.json?.Guns ? res.json : (await this.api.loadout()).json;
+    check();
     this.view = parseLoadout(after, live.apiVersion);
     this.afterChange();
     return this.view;

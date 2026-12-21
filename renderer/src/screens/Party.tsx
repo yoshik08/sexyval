@@ -25,14 +25,14 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
     else setErr(r.error);
   };
 
-  const p = data;
+  const p = connected && valorant && !error ? data : null;
   const inQueue = p?.state === 'MATCHMAKING';
   const me = p?.members.find((m) => m.isMe);
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
       <PageHeader label="Party" title="Party & matchmaking" right={<Untested what="Party endpoints are from valapidocs; not run against the live game" />} />
-      {!connected && <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>}
+      {!connected && <ErrorNote>{onPhone ? 'Reconnect to see your party.' : 'Needs tokens: start the Riot Client or sign in.'}</ErrorNote>}
       {connected && !valorant && !onPhone && <Note>Valorant is closed. Riot’s party service only tracks players who are online in Valorant, so there’s nothing to manage until the game is open.</Note>}
       {connected && !valorant && onPhone && (
         <>

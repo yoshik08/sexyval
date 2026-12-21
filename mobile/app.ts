@@ -8,7 +8,9 @@ import { createApp, type App, type AppShell, type NotifyOptions, type OpenReques
 import { dataDir, fromBase64, httpBinary, httpRequest, installPlatform, log, platform, toBase64, utf8, writeListeners } from '../core/io';
 import { getSettings, loadSettings } from '../core/settings';
 import { VaultService } from '../core/services/vault';
-import { androidPlatform } from './platform/android';
+import { androidPlatform, manageFiles, touchFile } from './platform/android';
+import { ViewCache } from './viewCache';
+import { ruleFor } from '../shared/savedViews';
 import { RiotAccounts, riotTargets } from './live/accounts';
 import { nativeCode } from './plugins/riotNative';
 import { SvSystem } from './plugins/svSystem';
@@ -63,6 +65,21 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
   const mock = o.mockServer?.replace(/\/+$/, '') ?? null;
   installPlatform(androidPlatform(undefined, () => undefined, o.appVersion));
 
+  const cache = new ViewCache(platform().files, touchFile);
+  let owner: string | undefined;
+  let activeLabel: string | undefined;
+  let limitMb = 512;
+  let offlineOwned: unknown;
+  let matchActive = false;
+  const displayState = (s: AppState): AppState => {
+    if (!owner) return { ...s, phase: 'idle', me: undefined, coregame: undefined, pregame: undefined, queue: undefined,
+      conn: { mock: s.conn.mock, tokenSource: 'none', status: 'waiting', message: 'Sign in to continue.' } };
+    if (s.conn.puuid === owner && s.conn.status === 'connected') return s;
+    // A saved identity unlocks browsing only. Do not invent a live session or retain the old roster.
+    return { ...s, phase: 'idle', me: undefined, pregame: undefined, coregame: undefined, queue: undefined,
+      conn: { ...s.conn, puuid: owner, account: activeLabel, tokenSource: 'signin', valorant: false,
+        status: s.conn.status === 'connected' ? 'connecting' : s.conn.status } };
+  };
   const listeners = new Map<string, Set<(v: any) => void>>();
   // Like Electron's IPC (and a Web Worker's postMessage): the UI gets a copy, never the core's live objects. React
   // needs that too: the game loop updates its state object in place.
@@ -70,6 +87,23 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
   // The home-screen Store widget follows the app's store, account, watchlist and settings (mobile/live/widget.ts).
   let widget: WidgetFeed | null = null;
   const emit = (event: string, v: unknown) => {
+    if (event === 'mmr-team' && app && owner && app.session.puuid === owner) {
+      const team = v as { puuid: string };
+      void cache.save('mmr:team', [team.puuid], team);
+    }
+    if (event === 'owned' && app && owner && v === app.owned.state) {
+      const state = app.owned.state;
+      if (app.owned.account === owner && state.status === 'ready' && !state.error && state.levels.length) {
+        offlineOwned = undefined;
+        void cache.save('owned:get', [], state);
+      } else if (offlineOwned) v = offlineOwned;
+      else if (app.owned.account && app.owned.account !== owner) return;
+    }
+    if (event === 'shop' && app && owner) {
+      const shop = v as ShopView;
+      if (shop.puuid && shop.puuid !== owner) return;
+      if (!shop.daily.length && !shop.error) v = app.shop.saved(owner) ?? v;
+    }
     if (widget) {
       if (event === 'shop') widget.shop(v as ShopView);
       if (event === 'catalog' || event === 'shop') widget.skinsChanged();
@@ -147,6 +181,7 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       platform(),
       riotTargets(mock),
       () => {
+        selectOwner();
         emit('accounts', accounts.list());
         app?.pushHealth();
         app?.loop.pollNow();
@@ -155,7 +190,32 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       // Only after Riot's login page three times, hours apart (shared/reauthPolicy.ts): the Account channel (C8).
       { onSignInNeeded: (label) => notify('Sign in again', `Riot asked ${label} to sign in again. Your account and its data are kept.`, { channel: 'account', nav: 'settings:accounts', tag: 'account' }) },
     );
+    function selectOwner() {
+      const next = accounts.active()?.puuid;
+      activeLabel = accounts.label();
+      if (owner === next) return;
+      owner = next;
+      matchActive = false;
+      cache.select(next ? (mock ?? 'riot') + ':' + next : '');
+      offlineOwned = undefined;
+      if (app) {
+        emit('owned', { status: 'idle', levels: [], chromas: [], buddies: [], sprays: [], cards: [], titles: [], agents: [], buddyInstances: {}, shapes: {} });
+        emit('wishlist', next ? app.shop.wish.ids(next) : []);
+        emit('shop', next && app.shop.saved(next) || { status: 'idle', daily: [], wallet: null });
+        emit('state', displayState(app.loop.state));
+      }
+      if (next) void cache.peek('owned:get', []).then(e => {
+        if (!e || owner !== next || (app?.owned.account === next && app.owned.state.status === 'ready' && !app.owned.state.error)) return;
+        offlineOwned = { ...e.data, savedAt: e.at };
+        emit('owned', offlineOwned);
+      });
+    }
     await accounts.load();
+    selectOwner();
+    const stored = await platform().files.readJson<number>('cache-limit.json', 512);
+    if ([64, 128, 256, 512, 1024, 2048, 4096].includes(stored)) limitMb = stored;
+    void SvSystem.mediaCache({ limitMb }).catch(() => undefined);
+    setTimeout(() => void manageFiles(undefined, limitMb / 4).catch(() => undefined), 2000);
 
     // The vault lives in the app's own store here: export/import work; surviving a reinstall needs a folder the
     // user picks (P5).
@@ -185,8 +245,13 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       beforeQuit: [],
       emit,
       emitState: (s: AppState) => {
+        if (matchActive && s.phase === 'idle' && owner && s.conn.puuid === owner) {
+          cache.expire();
+          emit('cache:expired', owner);
+        }
+        matchActive = s.phase === 'ingame';
         matchNotices(s);
-        emit('state', s);
+        emit('state', displayState(s));
       },
       toast,
       notify,
@@ -232,6 +297,17 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
     // Against the mock server there is no release to check (unless a test feed is set).
     if (!mock || o.updateFeed) void updater.start();
     Object.assign(app.rpc, {
+      'cache:info': async (clear?: string, limit?: number) => {
+        if (limit && [64, 128, 256, 512, 1024, 2048, 4096].includes(limit)) {
+          await platform().files.writeJson('cache-limit.json', limit);
+          limitMb = limit;
+        }
+        if (clear || limit) cache.reset();
+        if (clear === 'all' || clear === 'Collection') offlineOwned = undefined;
+        if (clear === 'all' || clear === 'Store') app?.shop.clearSaved();
+        const [stats, media] = await Promise.all([manageFiles(clear, limitMb / 4), SvSystem.mediaCache({ limitMb, clear })]);
+        return { ...stats, limitMb, groups: { ...stats.groups, ...media } };
+      },
       'update:status': () => updater.status,
       'update:check': () => updater.checkNow(),
       'update:install': () => updater.installNow(),
@@ -349,9 +425,54 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
 
   const rpc = async (method: string, ...args: unknown[]): Promise<any> => {
     const a = await ready;
+    const peek = method === 'cache:peek';
+    const force = method === 'cache:refresh';
+    if (peek || force) {
+      method = String(args.shift());
+      if (!ruleFor(method)) return null;
+    }
+    if (method === 'profile:get' && args[1] == null) args[1] = getSettings().historyQueue;
+    if (peek) {
+      const entry = await cache.peek(method, args);
+      return entry ? copy({ ...entry.data, savedAt: entry.at }) : null;
+    }
+    if (method === 'cache:sync') {
+      if (!owner || owner !== a.session.puuid || !navigator.onLine) throw new Error('Reconnect to refresh.');
+      const p = owner;
+      const result = await Promise.allSettled([
+        rpc('cache:refresh', 'profile:get', p), rpc('cache:refresh', 'progress:get'),
+        rpc('cache:refresh', 'loadout:get'), a.channels['shop:refresh'](), a.owned.refresh(),
+      ]);
+      if (p !== owner) throw new Error('Account changed.');
+      return result.filter(r => r.status === 'fulfilled' && !r.value?.refreshFailed && !r.value?.error && !r.value?.matchesLoading).length;
+    }
+    if (method === 'wishlist:get' && owner) return copy(a.shop.wish.ids(owner));
+    if (method === 'owned:get') return copy(a.owned.account === owner && a.owned.state.status === 'ready' && !a.owned.state.error
+      ? a.owned.state : offlineOwned ?? (a.owned.account === owner ? a.owned.state : { status: 'idle', levels: [], chromas: [], buddies: [], sprays: [], cards: [], titles: [], agents: [], buddyInstances: {}, shapes: {} }));
     if (!Object.prototype.hasOwnProperty.call(a.rpc, method)) throw new Error(`${method} is not on Android`);
     try {
-      return copy(await a.rpc[method](...args));
+      const who = owner;
+      const gen = a.session.generation;
+      const run = async () => {
+        if (ruleFor(method) && method !== 'lineups:library' && (!who || a.session.puuid !== who || !host.visible() || !navigator.onLine)) throw new Error('Offline. Try again when connected.');
+        return a.rpc[method](...args);
+      };
+      if (ruleFor(method)) {
+        return copy(await cache.read(method, args, run, () => owner === who && a.session.isCurrent(gen), force));
+      }
+      const writes: Record<string, string[]> = {
+        'progress:activate': ['progress:get'], 'loadout:apply': ['loadout:get', 'profile:get', 'owned:get'],
+        'hub:friendRequest': ['hub:friends'], 'hub:cancelRequest': ['hub:friends'],
+      };
+      if ((writes[method] || method === 'wishlist:toggle' || method === 'party:action') && (!who || a.session.puuid !== who || !navigator.onLine)) throw new Error('Reconnect before making changes.');
+      const result = await run();
+      if (writes[method]) {
+        if (owner !== who || !a.session.isCurrent(gen)) throw new Error('Account changed.');
+        await cache.invalidate(writes[method]);
+        if (owner !== who || !a.session.isCurrent(gen)) throw new Error('Account changed.');
+        if (method === 'loadout:apply' || method === 'progress:activate') await cache.save(writes[method][0], [], result);
+      }
+      return copy(result);
     } catch (e) {
       log.warn(`rpc ${method} failed`, e);
       throw e;
@@ -359,11 +480,15 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
   };
 
   return {
-    getState: async () => copy((await ready).channels['state:get']() as AppState),
+    getState: async () => copy(displayState((await ready).channels['state:get']() as AppState)),
     onState: (cb) => on('state', cb),
     onToast: (cb) => on('toast', cb),
     onNav: (cb) => on('nav', cb),
-    getShop: async () => copy((await ready).channels['shop:get']() as ShopView),
+    getShop: async () => {
+      const a = await ready;
+      const v = a.shop.view;
+      return copy(owner && v.puuid !== owner ? a.shop.saved(owner) ?? { status: 'idle', daily: [], wallet: null } : v);
+    },
     refreshShop: async () => copy(await ((await ready).channels['shop:refresh']() as Promise<ShopView>)),
     onShop: (cb) => on('shop', cb),
     getSettings: async () => copy((await ready).channels['settings:get']() as Settings),

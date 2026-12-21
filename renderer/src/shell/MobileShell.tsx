@@ -96,6 +96,16 @@ const REFRESHABLE = new Set<View>(['collection', 'progress', 'mastery', 'mmr', '
  * is the front door (C6). The navigation rail (medium) and the sidebar (expanded) come in P2.
  */
 export function MobileShell() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const change = () => setOnline(navigator.onLine);
+    window.addEventListener('online', change);
+    window.addEventListener('offline', change);
+    return () => {
+      window.removeEventListener('online', change);
+      window.removeEventListener('offline', change);
+    };
+  }, []);
   const [state, setState] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>(START);
   const [pushed, setPushed] = useState<Pushed | null>(null);
@@ -173,8 +183,10 @@ export function MobileShell() {
   useEffect(() => {
     preloadScreens();
     startStores();
-    void api.getState().then((s) => s && setState(s));
-    return api.onState(setState);
+    let initial = true;
+    const off = api.onState(s => { initial = false; setState(s); });
+    void api.getState().then(s => { if (initial && s) setState(s); });
+    return () => { initial = false; off(); };
   }, []);
 
   const remember = () => {
@@ -333,8 +345,8 @@ export function MobileShell() {
   // Cached screen data belongs to one account: drop it when the signed-in account changes.
   const puuid = state?.conn.puuid;
   const lastPuuid = useRef(puuid);
-  if (puuid && lastPuuid.current && puuid !== lastPuuid.current) clearRpcCache();
-  if (puuid) lastPuuid.current = puuid;
+  if (puuid !== lastPuuid.current) clearRpcCache();
+  lastPuuid.current = puuid;
 
   const pregameAllies = state?.pregame?.allies;
   const pregameEnemies = state?.pregame?.enemies;
@@ -358,8 +370,9 @@ export function MobileShell() {
     );
   }
 
-  const connected = state.conn.status === 'connected';
-  const valorant = !!state.conn.valorant;
+  const connected = state.conn.status === 'connected' && online;
+  const valorant = connected && !!state.conn.valorant;
+  const visibleState: AppState = connected ? state : { ...state, phase: 'idle', queue: undefined, pregame: undefined, coregame: undefined, conn: { ...state.conn, status: online ? state.conn.status : 'waiting', valorant: false } };
   const toLoadout = () => push('loadout');
 
   const tabTo = (t: 'store' | 'live' | 'career', sub?: string) => {
@@ -370,7 +383,7 @@ export function MobileShell() {
   const screen = (view: View, sub?: string): ReactNode => {
     switch (view) {
       case 'live':
-        return <LiveScreen state={state} onLoadout={toLoadout} />;
+        return <LiveScreen state={visibleState} onLoadout={toLoadout} />;
       case 'collection':
         return <CollectionScreen />;
       case 'loadout':
@@ -380,7 +393,7 @@ export function MobileShell() {
       case 'party':
         return <PartyScreen connected={connected} valorant={valorant} />;
       case 'mmr':
-        return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />;
+        return <MmrScreen connected={connected} myPuuid={state.conn.puuid} initialQuery={mmrQuery} players={connected ? matchPlayers : NO_PLAYERS} />;
       case 'hub':
         return <HubScreen connected={connected} riotClient={connected} initialTab={sub as any} onTabChange={(next) => setPushed((p) => p?.view === 'hub' ? { ...p, sub: next } : p)} onProfile={openPlayer} />;
       case 'lineups':
@@ -399,21 +412,22 @@ export function MobileShell() {
   const tabScreen = (t: Tab): ReactNode => {
     switch (t) {
       case 'home':
-        return <HomeScreen state={state} nav={{ tab: tabTo, push }} />;
+        return <HomeScreen state={visibleState} nav={{ tab: tabTo, push }} />;
       case 'store':
         return <StoreScreen myPuuid={state.conn.puuid} key={shopNav} initialTab={shopTab} connected={connected} account={state.conn.account} />;
       case 'career':
         return <CareerScreen connected={connected} myPuuid={state.conn.puuid} historyQueue={settings?.historyQueue ?? ''} onMmr={() => push('mmr')} onOpenPlayer={openPlayer} />;
       case 'more':
-        return <MoreScreen state={state} onOpen={push} />;
+        return <MoreScreen state={visibleState} onOpen={push} />;
       case 'live':
         return <TabScreen>{screen('live')}</TabScreen>;
     }
   };
 
   return (
-    <ScrollContext.Provider value={scroller}>
+    <ScrollContext.Provider key={puuid} value={scroller}>
       <div ref={scroller} data-scroller className="h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--nav-h)+var(--sab))] pl-[var(--sal)] pr-[var(--sar)]">
+        {!connected && puuid && <div role="status" className="px-5 pt-[var(--sat)] text-xs text-warn">{online ? 'Reconnecting' : 'Offline'} · Showing saved data</div>}
         {pushed && (
           <div key={key} ref={pushedEl} className="push-in min-h-full origin-left">
             {pushed.view === 'profiles' ? (

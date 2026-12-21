@@ -65,12 +65,23 @@ export class SquadService {
 
   constructor(private readonly d: SquadDeps) {}
 
+  reset() {
+    this.cache.clear();
+    this.bases.clear();
+    this.inflight.clear();
+    this.premades.clear();
+    this.premadeInflight.clear();
+    this.generation.clear();
+  }
+
   cached(puuid: string): MmrTeamView | undefined {
     return this.cache.get(puuid);
   }
 
   async get(query: string, force = false): Promise<MmrTeamView> {
+    const session = this.d.api.session?.generation;
     const puuid = await this.d.profiles.resolve(query);
+    if (session !== this.d.api.session?.generation) throw new Error('Account changed.');
     const hit = this.cache.get(puuid);
     const incomplete = (this.bases.get(puuid)?.missing ?? 0) > 0;
     if (hit && !force && Date.now() - hit.fetchedAt < (incomplete ? INCOMPLETE_TTL : TTL)) {
@@ -80,12 +91,13 @@ export class SquadService {
     }
     const running = this.inflight.get(puuid);
     if (running) return running;
-    const p = this.load(puuid, force).finally(() => this.inflight.delete(puuid));
+    const p = this.load(puuid, force).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
     this.inflight.set(puuid, p);
     return p;
   }
 
   private async load(puuid: string, force: boolean): Promise<MmrTeamView> {
+    const session = this.d.api.session?.generation;
     const pd0 = this.d.api.pdCalls;
     const gen = (this.generation.get(puuid) ?? 0) + 1;
     this.generation.set(puuid, gen);
@@ -130,6 +142,7 @@ export class SquadService {
     const missing = src.updates.filter((u) => !team[u.matchId]).length;
     if (gaps().length) log.warn(`squad: ${gaps().length} of ${src.updates.length} matches without details or party data (${missing} without details)`);
     const base: Base = { puuid, input: { updates: src.updates, facts, team, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start, puuid }, seen, queue, missing, perf: src.updates.map((u) => perf.get(u.matchId)).filter((l): l is NonNullable<typeof l> => !!l) };
+    if (session !== this.d.api.session?.generation) throw new Error('Account changed.');
     this.bases.set(puuid, base);
     const view = this.rebuild(base);
     void this.lookups(base, gen, force, pd0);
@@ -141,7 +154,7 @@ export class SquadService {
     await Promise.all(
       base.queue.map(async (p) => {
         await this.premade(p, force, new Set(base.input.updates.map((u) => u.matchId)));
-        if (this.generation.get(base.puuid) !== gen) return; // a newer load took over
+        if (this.generation.get(base.puuid) !== gen || this.bases.get(base.puuid) !== base) return; // a newer load took over
         this.d.onUpdate(this.rebuild(base));
       }),
     );
@@ -160,6 +173,7 @@ export class SquadService {
     if (hit && !force && Date.now() - hit.at < TTL) return Promise.resolve(hit.info);
     const running = this.premadeInflight.get(p);
     if (running) return running;
+    const session = this.d.api.session?.generation;
     const run = (async (): Promise<PremadeInfo> => {
       try {
         const src = await this.d.mmr.source(p, force);
@@ -190,17 +204,17 @@ export class SquadService {
           gapLabel: e.usable && sr.tier >= 3 ? gapLabel(e.estTierDecimal - sr.tier) : undefined,
           rrByMatch: Object.fromEntries(src.updates.map((u) => [u.matchId, u.rrEarned])),
         };
-        this.premades.set(p, { at: Date.now(), info });
+        if (session === this.d.api.session?.generation) this.premades.set(p, { at: Date.now(), info });
         return info;
       } catch (err) {
         log.warn(`squad lookup ${p.slice(0, 8)} failed`, err);
         const last = this.premades.get(p);
         if (last?.info.status === 'ready') return last.info;
         const info: PremadeInfo = { status: 'unavailable' };
-        this.premades.set(p, { at: Date.now(), info });
+        if (session === this.d.api.session?.generation) this.premades.set(p, { at: Date.now(), info });
         return info;
       }
-    })().finally(() => this.premadeInflight.delete(p));
+    })().finally(() => { if (this.premadeInflight.get(p) === run) this.premadeInflight.delete(p); });
     this.premadeInflight.set(p, run);
     return run;
   }

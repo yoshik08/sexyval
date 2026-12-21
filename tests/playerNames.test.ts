@@ -57,3 +57,60 @@ it('ignores userinfo for a different subject even in the same session', async ()
   await names.waitFor(['self']);
   expect(names.get('self')).toBeUndefined();
 });
+
+it('retries just the four missing Deathmatch names and accepts only matching subjects', async () => {
+  vi.useFakeTimers();
+  try {
+    const ids = Array.from({ length: 12 }, (_, i) => 'player-' + (i + 1));
+    const missed = [ids[5], ids[7], ids[9], ids[11]];
+    const names = vi.fn()
+      .mockResolvedValueOnce({ json: [
+        ...ids.filter(id => !missed.includes(id)).map(Subject => ({ Subject, GameName: 'First' })),
+        { Subject: missed[0], GameName: '  ' }, { Subject: 'other', GameName: 'Outside' },
+      ] })
+      .mockResolvedValueOnce({ json: missed.map(subject => ({ subject, gameName: 'Recovered', tagLine: '123' })) });
+    const service = new NameService({ names } as never, () => {});
+    service.request(ids);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ids.filter(id => service.unavailable(id))).toEqual(missed);
+    expect(service.get('other')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    service.request(ids);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(names).toHaveBeenCalledTimes(1);
+    service.request(ids);
+    service.request(ids);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(names).toHaveBeenCalledTimes(2);
+    expect(names).toHaveBeenLastCalledWith(missed);
+    expect(ids.filter(id => service.unavailable(id))).toEqual([]);
+    expect(service.get(missed[0])).toEqual({ name: 'Recovered', tag: '123' });
+    expect(service.get(ids[0])?.name).toBe('First');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('drops late name results and cooldowns after changing accounts', async () => {
+  vi.useFakeTimers();
+  try {
+    const session = { generation: 1 };
+    let finish!: (value: unknown) => void;
+    const names = vi.fn().mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ json: [{ Subject: 'a', GameName: 'Current' }] });
+    const service = new NameService({ session, names } as never, () => {});
+    service.request(['a']);
+    await vi.advanceTimersByTimeAsync(1);
+    session.generation++;
+    service.request(['a']);
+    await vi.advanceTimersByTimeAsync(1);
+    finish({ json: [{ Subject: 'a', GameName: 'Stale' }] });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(service.get('a')?.name).toBe('Current');
+    session.generation++;
+    expect(service.get('a')).toBeUndefined();
+    expect(service.entries()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

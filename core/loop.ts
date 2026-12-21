@@ -455,15 +455,18 @@ export class GameLoop {
 
   // --- view building (pure-ish, from raw JSON; safe with nulls) ---
 
-  private row(me: string, p: PlayerInput): PlayerRow {
+  private row(me: string, p: PlayerInput, rosterNumber?: number): PlayerRow {
     const isMe = p.puuid === me;
     const n = this.d.names.get(p.puuid);
+    const nameUnavailable = !n && this.d.names.unavailable?.(p.puuid);
     const last5 = this.d.history.get(p.puuid);
     return {
       puuid: p.puuid,
       name: n?.name,
       tag: n?.tag,
-      nameUnavailable: !n && this.d.names.unavailable?.(p.puuid),
+      nameUnavailable,
+      recentName: nameUnavailable ? this.d.history.recentName(p.puuid) : undefined,
+      rosterNumber,
       incognito: p.incognito,
       isMe,
       teamId: p.teamId,
@@ -519,7 +522,7 @@ export class GameLoop {
       queueTag: queueTag(json?.QueueID),
       phaseEndsAt: ns != null ? at + ns / 1e6 : undefined,
       allyTeamId: teamId,
-      allies: this.withParties(players.map((p) =>
+      allies: this.withParties(players.map((p, i) =>
         this.row(me, {
           puuid: str(p?.Subject),
           teamId,
@@ -528,10 +531,10 @@ export class GameLoop {
           tier: p?.CompetitiveTier,
           incognito: p?.PlayerIdentity?.Incognito === true,
           level: finite(p?.PlayerIdentity?.AccountLevel),
-        }),
+        }, i + 1),
       )),
       enemies: enemyList.length
-        ? this.withParties(enemyList.map((p) =>
+        ? this.withParties(enemyList.map((p, i) =>
             this.row(me, {
               puuid: str(p?.Subject),
               teamId: enemyTeamId,
@@ -540,7 +543,7 @@ export class GameLoop {
               tier: p?.CompetitiveTier,
               incognito: p?.PlayerIdentity?.Incognito === true,
               level: finite(p?.PlayerIdentity?.AccountLevel),
-            }),
+            }, i + 1),
           ))
         : undefined,
       enemySize: Math.max(enemyList.length, finite(json?.EnemyTeamSize) ?? (enemyList.length || 5)),
@@ -552,7 +555,7 @@ export class GameLoop {
   private buildCore(me: string, json: any): CoreGameView {
     const players: any[] = Array.isArray(json?.Players) ? json.Players : [];
     const myTeamId = str(players.find((p) => p?.Subject === me)?.TeamID);
-    const rows = this.withParties(players.map((p) =>
+    const rows = this.withParties(players.map((p, i) =>
       this.row(me, {
         puuid: str(p?.Subject),
         teamId: str(p?.TeamID),
@@ -560,7 +563,7 @@ export class GameLoop {
         tier: p?.SeasonalBadgeInfo?.Rank,
         incognito: p?.PlayerIdentity?.Incognito === true,
         level: finite(p?.PlayerIdentity?.AccountLevel),
-      }),
+      }, i + 1),
     ));
     const mode = str(json?.ModeID);
     return {

@@ -1,5 +1,13 @@
 import type { PlayerRow } from './types';
 
+/** A display label only. Only a current name and tag belong in clipboard and tracker actions. */
+export function liveName(p: PlayerRow, showAgent = true): string {
+  if (p.name) return p.name;
+  if (p.recentName) return p.recentName + ' · Recent';
+  if (showAgent && p.agent?.name) return p.agent.name;
+  return p.rosterNumber ? `Player ${p.rosterNumber}` : 'Player';
+}
+
 /** Only use the current pregame response. Never carry opponents over from another lobby. */
 export function pregameOpponents(match: any, ally: any, me: string) {
   const side = ally?.TeamID;
