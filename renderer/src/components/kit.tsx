@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { onPhone } from '../lib/platform';
 import { ruleFor } from '../../../shared/savedViews';
 import { api } from '../lib/api';
+import { clearMemory, fromMemory, isLive, remember, savedAt } from '../lib/rpcMemory';
 import { cx } from '../lib/format';
 import { WarningCircle } from '../lib/icons';
 import { haptic } from '../lib/haptics';
@@ -101,24 +102,14 @@ export function Bar({ value, max, tone = 'bg-white' }: { value: number; max: num
   );
 }
 
-// Last answer per method + args, so a screen you come back to paints its data at once and refreshes
-// behind it (stale-while-revalidate). One account at a time: App clears it on an account switch.
-const rpcCache = new Map<string, unknown>();
+// Answers kept in memory between screens: renderer/src/lib/rpcMemory.ts (live party/presence for one minute only).
 let generation = 0;
 export function clearRpcCache(): void {
   generation++;
-  rpcCache.clear();
+  clearMemory();
 }
 
-function remember(key: string, value: unknown) {
-  rpcCache.delete(key);
-  if (!key.startsWith('party:') && !key.startsWith('hub:friends')) rpcCache.set(key, value);
-  if (rpcCache.size > 64) rpcCache.delete(rpcCache.keys().next().value!);
-}
-
-export function savedAt(data: unknown): number | undefined {
-  return (data as { savedAt?: number } | null)?.savedAt;
-}
+export { savedAt };
 
 export function SavedNote({ data }: { data: unknown }) {
   const at = savedAt(data);
@@ -136,7 +127,7 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
   const request = useRef(0);
   const key = JSON.stringify(args);
   const cacheKey = `${method}\u0000${key}`;
-  const [data, setDataState] = useState<T | null>(() => (rpcCache.get(cacheKey) as T | undefined) ?? null);
+  const [data, setDataState] = useState<T | null>(() => (fromMemory(cacheKey) as T | undefined) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // New args (a leaderboard page, a season): show that answer's cache, or nothing, never the old one.
@@ -146,7 +137,7 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
     shownKey.current = cacheKey;
     setLoading(false);
     setError(null);
-    setDataState((rpcCache.get(cacheKey) as T | undefined) ?? null);
+    setDataState((fromMemory(cacheKey) as T | undefined) ?? null);
   }
   const setData = useCallback(
     (v: T | null | ((p: T | null) => T | null)) =>
@@ -167,13 +158,15 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
     if (saved) {
       const hit = await peek<T>(method, ...params);
       if (!current()) return;
-      if (hit && (!rpcCache.has(cacheKey) || !enabled)) {
+      const memory = fromMemory(cacheKey);
+      // A live answer from the last minute beats a saved copy; otherwise a disabled reader shows the saved one.
+      if (hit && (memory === undefined || (!enabled && !isLive(cacheKey)))) {
         remember(cacheKey, hit);
         setDataState(hit);
       }
       if (!enabled && !manual) {
         setLoading(false);
-        if (!hit && method === 'hub:friends') setDataState(null);
+        if (!hit && method === 'hub:friends' && memory === undefined) setDataState(null);
         return;
       }
     }
@@ -186,7 +179,7 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
       // Services that answer `{ status: 'error' }` instead of throwing (Loadout offline on the Nord 4) used to replace
       // the good answer on screen with an empty one. Keep the last good answer and show the error beside it.
       const failed = (x: unknown) => !!x && typeof x === 'object' && (x as { status?: unknown }).status === 'error';
-      const prev = rpcCache.get(cacheKey);
+      const prev = fromMemory(cacheKey);
       if (failed(v) && prev != null && !failed(prev)) {
         setError(plainError(String((v as { error?: unknown }).error ?? '')));
         return;

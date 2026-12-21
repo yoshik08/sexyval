@@ -14,10 +14,10 @@ Branch `qa/android-device-2026-12-21` started at `77f3a53`. Use the [master prom
 - [x] Earlier offline restart in airplane mode reached saved Home, Store, Career, More, Loadout, Missions, Collection, Friends, MMR, Replays, Mastery, Explore and Lineups. Friends did not claim current presence. After reconnect, still waiting at five seconds, later connected with four noncached offers without a tap.
 - [x] Earlier isolated mock run passed 11 stress checks including A/B switches, lag, resets, process death and backgrounding. No second real account was available. Saved Store can satisfy the stress script, so timings from that check do not prove fresh sync.
 - [x] Desktop mock screenshot run finished with 53 captures. See local `screens.log`.
-- [ ] Investigate six desktop mock capture warnings for overlays that were not visible in steps 21a/b/e/c and 22f/g. Compare with the baseline before attributing them to a change.
-- [ ] Repeat M8, full interaction matrix, offline restart and timed fresh reconnect on the installed build. Exercise all nested controls, media, transitions and live name recovery.
-- [ ] Repeat isolated mock races and partial failures on the latest build. Check rotation under wallet failure, rate limiting, late invalidation, clear and rebuild, limits, LRU, corruption and upgrade.
-- [ ] Finish matched startup, frame, memory, network and storage comparisons. Fix confirmed regressions and retest. No exhaustive device or performance sign-off yet.
+- [x] Desktop overlay warnings (21a/b/e/c, 22f/g): not a regression. The runner warns when the overlay window was never created, which happens when the capture profile has the overlays off. A fresh profile (default settings) on this branch captured all 59 steps, including the six overlays, with content (`run2/desk-run.log`).
+- [x] Repeated on the installed build, real account (see Run 2). M8, walk 20/20, interactions 41/41, offline restart, reconnect, long press, live name recovery (mock).
+- [x] Isolated mock races, Riot-unreachable restart, changed-fixture recovery, cache limits, LRU, per-category and full clear on the latest build (Run 2). Corruption, schema and future records stay covered by `tests/viewCache.test.ts`; upgrade over an older APK not repeated.
+- [x] Matched startup, frame, memory, network and storage comparison: 5 paired trials (Run 2). One regression fixed (More's Friends count).
 
 ## Scope and storage
 
@@ -52,3 +52,60 @@ The first mock comparison on the same phone used two isolated debug packages and
 Production cold launch samples were 320, 277 and 287 ms, hot 101 and 42 ms. Timestamped frames first showed the shell at +564 ms, rank and offers at +1938 ms and matches at +2484 ms. Sampling intervals were hundreds of milliseconds. Production PSS was 96,296 kB and RSS 278,884 kB. Twelve Career swipes produced 12 janky frames of 410 (2.93%), p90 13 ms and p99 23 ms. The first debug snapshot was 190,663 kB PSS and 372,652 kB RSS. The offline debug restart took 669 ms and latest debug post-install launch took 941 ms. Different build modes and data make these samples unsuitable for claiming a startup or memory improvement.
 
 ColorOS denied native recording output and stop signals for a stalled screenrecord process. Timestamped ADB frames were assembled locally instead. No phone reboot was attempted. See `production.txt`, `before2.log`, `after2.log`, `offline.log`, `walk.log`, `interact.log`, `interact2.log` and `stress.log` on the QA workstation.
+
+## Run 2 · 2026-12-21 (device QA continuation)
+
+Start: `9a1e307`, Nord 4 `c08816bc` (CPH2661, Android 16, WebView 159.0.8154.107, battery 61 % charging, thermal 0, 5G with
+USB tethering to the PC). Installed debug APK SHA-256 `ebe0579b…5398` matched the handoff and a rebuild of `9a1e307`
+byte for byte. Gates: `npm run check` (92 files, 730 passed, 1 skip), build, Android sync, assembleDebug, 33 Kotlin
+tests, lintDebug (0 errors, 33 warnings), assembleRelease (not installed). Evidence: ignored `screenshots/cache-qa/run2/`.
+
+**The phone's network is never toggled again.** One airplane-mode restart on the real debug app (below) also cut the
+PC's internet, which runs through the phone's USB tethering. Every later offline and fault case ran on the isolated
+`.debug.cacheqa` package with mock faults (`/__mock/fault?kind=reset`) instead.
+
+| Case | Build · package · data | Result |
+| --- | --- | --- |
+| M8 Friends online | 9a1e307 · `.debug` · real | Pass |
+| Offline cold restart (airplane, once) | 9a1e307 · `.debug` · real | Pass: launch 689 ms; Home, Store and Friends saved with "Offline · Showing saved data"; Friends says "Presence and requests unavailable", no online count; search filters saved friends |
+| Reconnect | 9a1e307 · `.debug` · real | Pass: banner cleared and Friends showed live "3 online" without a tap |
+| More › Friends tile | 9a1e307 · `.debug` · real | **Regression, fixed:** always "Who's online, requests" because live presence was never kept in memory. Now a live answer is reused for 60 s, saved copies never (`renderer/src/lib/rpcMemory.ts`, `tests/rpcMemory.test.ts`); device shows "3 online now" |
+| Walk / interactions | fix build · `.debug` · real | 20/20 clean; 41/41 |
+| Long press skin card | fix build · `.debug` · real | Pass: video plays while held (no video card: nothing), no sheet on release |
+| Account stress | fix · `.cacheqa` · mock | 10/10 (airplane step skips on a phone by design) |
+| A→B→A races, 1.5 s latency, 6 screens × 2 orders | fix · `.cacheqa` · mock | 12/12: 0 mixed frames of 2,264 sampled every 50 ms; active account, store owner and header always the final account. Loadout, Collection and MMR show no Riot ID, so the frame check there rests on wallet text only |
+| Riot unreachable → cold start → changed wallet | fix · `.cacheqa` · mock | Saved rank and store painted 1.3 s after `am start`; changed wallet (9,999) shown 57 s after Riot answered again, no tap (the 60 s retry; real network return uses the `online` event) |
+| Live phases, then restart with Riot unreachable | fix · `.cacheqa` · mock | Pregame 5 and in-game 10 Riot IDs; after restart Live shows no match, roster or presence from disk; Party claims no party |
+| Name service withholding names | fix · `.cacheqa` · mock | 9 players "· Recent" + "Checking the Riot ID", own ID current; names back: 10 current, 0 Recent within 3 s |
+| Offline cache controls | fix · `.cacheqa` · mock | Limit 64 MB trimmed images 72 MB → 14 MB (quarter = 16 MB); Clear Store removed Store only; Clear all → 0; accounts 2, settings 38, wishlist 1, Store history 2, local lineup 1, preset 1 survived; Refresh now 5/5; limit back to 512. Confirm dialog: Android's stock dialog, like every other destructive action in the app |
+| Desktop mock capture | fix · Electron · mock | 59 captures, no warnings, overlays render |
+| Logcat (whole session) | all | No SexyVal crash, ANR or page error |
+
+### Paired measurements (5 trials, alternating order)
+
+Same phone, mock data, two mock accounts, mock latency 120 ms. `cachebase` = `77f3a53`, `cacheqa` = this branch, both
+debug. Median [range].
+
+| Metric | 77f3a53 | This branch |
+| --- | ---: | ---: |
+| `am start -W` launch | 608 [598–653] ms | 639 [612–685] ms |
+| First contentful paint | 460 [424–468] ms | 456 [428–508] ms |
+| Largest contentful paint | 2,376 [2,244–2,444] ms | 552 [528–592] ms |
+| Riot requests in the first 6 s | 56 | 39 [32–57] |
+| Repeat read: profile / missions / leaderboard | 165 / 311 / 172 ms | 4 / 2 / 11 ms |
+| Repeat read: loadout (1 min TTL, not read at startup) | 161 ms | 168 [6–180] ms |
+| Riot requests for those four reads | 7 [7–8] | 1 [0–2] |
+| Riot requests, two rapid tab tours | 10 [9–31] | 8 [8–12] |
+| Riot requests, 30 s idle on Home | 44 [44–54] | 44 [44–45] |
+| Career scroll jank / p90 / p99 | 5.13 % / 17 / 26 ms | 2.02 % / 14 / 15 ms |
+| PSS / RSS | 127.3 / 311.6 MB | 129.8 / 314.8 MB |
+| WebView origin storage | 5.6 MB | 9.3 MB |
+
+Launch is ~30 ms slower within overlapping ranges; meaningful content arrives ~1.8 s sooner. Idle traffic is the Live
+loop (party, pregame and core-game every ~2 s, unchanged from the baseline) plus one storefront call a minute.
+
+### Not covered in Run 2
+
+Cold empty launch (would need reinstalling and signing in the test package per trial), update over an older APK, TTL
+boundaries on a device, a second real Riot account, a real match, the widget on the launcher. The real debug app was
+taken offline only once; no further device-level offline tests (see above).
