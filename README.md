@@ -37,8 +37,19 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.0</a> and Windows 2.9.13 · <a href="#whats-new-in-sexyval-for-android-300">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.0 and Windows 3.0.0</a> · <a href="#whats-new-in-300-for-windows">What's new</a></td></tr>
 </table>
+
+## What's new in 3.0.0 for Windows
+
+- **Career opens at once.** Your saved profile and matches show immediately and refresh behind the page. A player you haven't opened shows rank first, then matches, then analysis. Scroll, filters and loaded pages are where you left them when you come back from a match.
+- **Career keeps going.** After Riot's history ends, matches already seen on this PC follow, up to 5,000 per player. Slow or failed answers keep what's on screen, say why and try again by themselves. A failed rank lookup no longer reads as "Unranked".
+- **Works offline.** Career, missions, mastery, loadout, collection, store, friends, leaderboard, MMR and replays open from this PC first. Another player's profile is reused for 15 minutes. Who's online is never shown from an old copy.
+- **Offline cache.** Settings → General shows what's kept by category, with a size limit (64 MB to 4 GB), Clear and Refresh now. An existing video limit stays as it was.
+- **Skin videos.** Hovering and opening a skin start on its highest upgrade with a video (Ora level 5, Kuronami Phantom level 4, its melee level 2). A clip you've watched is kept whole and plays offline. If one is missing, the next one plays, then the picture. Loadout still opens the level and variant you have equipped.
+- **Store history.** "Most repeated" counts daily stores only, per account. A Night Market counts once per event.
+- **Estimated MMR.** The label always matches the tier shown: a Silver 1 player estimated at Silver 2 never reads "below rank" again. The solo estimate is the default everywhere and the team estimate is labelled as such.
+- **New layout.** Larger store art with the whole offer on one screen, agent select as two readable teams on smaller windows, overlay settings in their own tab, and a sidebar that fits at the smallest window size.
 
 ## What's new in SexyVal for Android 3.0.0
 
@@ -49,13 +60,6 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 - **Your matches, kept.** Career keeps scrolling past the end of Riot's match history with matches you've already seen on this phone.
 - **Offline cache settings.** Settings → General → Offline cache shows what's kept per category, lets you set the size (64 MB to 4 GB) and clear one category or everything. Your accounts, settings, store history, presets and lineups are never cleared.
 - **Fixes.** Store history's "most repeated" counts the daily store only (a Night Market skin counts once per Night Market). More shows who's online again. A profile no longer stays "loading", and offline errors are in plain words and keep what was on screen.
-- Windows stays on 2.9.13; desktop 3.0 comes later.
-
-## What's new in 2.9.13 for Windows
-
-- See your team's ranks and peaks during agent select and the enemy team's while the match loads. Hold **Tab** during a team match to see both teams beside the scoreboard.
-- Both options are on by default under **Settings → General → Ranks overlay**. The Tab option checks whether Tab is down while Valorant is in front during a match. Use Windowed or Windowed Fullscreen.
-- Squad and encounters keep available stats even when a player's name has not loaded. The Android download remains version 2.3.6.
 
 Older versions are in the [changelog](CHANGELOG.md).
 
@@ -179,7 +183,7 @@ The web store is **off until you turn it on**. When it's on, SexyVal sends the s
 1. **Download** `SexyVal-Setup-<version>.exe` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) and run it. The installer is per-user and lets you pick the folder. The build isn't code-signed, so Windows SmartScreen may warn: click **More info**, then **Run anyway**. A portable `.exe` that runs without installing is there too.
 2. **Connect your account.** Either keep the Riot Client open and signed in (SexyVal picks it up by itself, and Valorant can stay closed), or go to **Settings → Accounts → Sign in with Riot**. That opens Riot's own sign-in page; SexyVal never sees your password. Signed-in accounts work without the Riot Client.
 3. **Look around.** Store, Collection, Loadout, Missions, Profiles and the rest load straight away. **Live** comes alive once Valorant is running.
-4. **Optional: the overlay.** Settings → General → Agent select overlay. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.
+4. **Optional: the overlay.** Settings → Overlays. Set Valorant's display mode to Windowed Fullscreen so Windows can draw it.
 5. **Optional: your phone.** Settings → Network → Web store: turn it on, read what it shares, then **Add device** and pick any 4-digit PIN. On your phone, open yoshik.xyz/val and enter your Riot ID and that PIN. For the Android widget, install `store.apk`, tap **Connect with Chrome**, sign in the same way, then add the **Store** widget to your home screen.
 
 SexyVal starts with Windows and waits in the tray. It updates itself in the background and installs the update at a quiet moment: never during a match, never while you're watching a video or editing a loadout.
@@ -232,7 +236,7 @@ SexyVal is light: in the last measurement it used about 0.3% CPU with the window
 ## Privacy and safety
 
 - Everything SexyVal keeps (settings, store history, match cache, watchlist) stays on your PC, in `%APPDATA%\SexyVal`, with backups in `%LOCALAPPDATA%\SexyVal\Vault`. On Android it stays in the app's own storage on your phone. Nothing is uploaded unless you turn on the web store.
-- Riot tokens live only in memory. Riot's sign-in cookies stay in the app's own browser profile on your PC, or in an encrypted store on your phone. The Android offline cache keeps only what's shown on screen, never sign-in data.
+- Riot tokens live only in memory. Riot's sign-in cookies stay in the app's own browser profile on your PC, or in an encrypted store on your phone. The offline cache keeps only what's shown on screen, never sign-in data.
 - No analytics, no telemetry, no ads.
 - The overlay is a normal transparent window. It can't take focus and lets every click through.
 - Party, queue and loadout changes only happen when you press a button.

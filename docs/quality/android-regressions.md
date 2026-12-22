@@ -161,7 +161,8 @@ Android airplane mode. The production app (2.3.6) was not touched.
 | AND-024 | P4 | Missions "Account level" floated right; Mastery "Synced 1m ago" wrapped in two | desktop header layout on the phone | `m:` layout tweaks | Nord 4 |
 | AND-025 | P4 | 29 unlabeled friend-row tap targets | `div role=button` without a name | `aria-label` "Open Name#tag" | Nord 4 walk: 0 unlabeled |
 
-Open, needs the owner: **AND-026** the Estimated MMR chip can read "≈ Silver 2 · Below rank" for a Silver 1 player. The
+**AND-026, fixed in shared code on 2026-12-22 (desktop 3.0.0, Android with its next release):** the label now comes from
+the same rounded estimate as the tier and chips always use the solo estimate (`tests/mmr.test.ts`; mock only). As found: the Estimated MMR chip can read "≈ Silver 2 · Below rank" for a Silver 1 player. The
 label comes from the RR win/loss split while the tier blends in the lobby signal (desktop does the same), and the chip
 switches between the solo (Silver 2) and team (Silver 1) estimate depending on which is ready. Changing it changes the
 tuned model's output, so it was left as is.

@@ -46,6 +46,8 @@ export class ViewCache {
   /** Writes waiting for `delayMs`, newest entry per file. Not tied to the account: the path names its owner. */
   private queued = new Map<string, Entry>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** File writes under way, so a clear can wait for them instead of having them land after it. */
+  private writing = new Set<Promise<void>>();
   /** What the file holds, so an unchanged answer isn't written again. */
   private onDisk = new Map<string, { json: string; at: number }>();
 
@@ -65,11 +67,12 @@ export class ViewCache {
     this.reading.clear();
   }
 
-  /** The files were cleared from outside: queued writes would bring them back. */
-  cleared() {
+  /** The files are about to be cleared from outside: a queued write, or one under way, would bring them back. */
+  async cleared(): Promise<void> {
     this.queued.clear();
     this.onDisk.clear();
     this.reset();
+    await Promise.all(this.writing);
   }
 
   private folder(method: string, owner = this.owner) {
@@ -138,16 +141,20 @@ export class ViewCache {
 
   /** A full or locked disk never costs the answer: it stays in memory and the next save tries again. */
   private write(key: string, entry: Entry): Promise<void> {
-    return this.files.writeJson(key, entry).catch(() => void this.onDisk.delete(key));
+    const job = this.files.writeJson(key, entry).catch(() => void this.onDisk.delete(key)).finally(() => this.writing.delete(job));
+    this.writing.add(job);
+    return job;
   }
 
   /** Writes what is queued (after `delayMs`, and at quit). */
   async flush(): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
-    const jobs = [...this.queued];
-    this.queued.clear();
-    for (const [key, entry] of jobs) await this.write(key, entry);
+    // One at a time from the queue itself, so a clear in between also drops the ones not written yet.
+    for (let next; (next = this.queued.entries().next().value); ) {
+      this.queued.delete(next[0]);
+      await this.write(next[0], next[1]);
+    }
   }
 
   async invalidate(methods: string[]) {
@@ -157,7 +164,7 @@ export class ViewCache {
     await Promise.all(methods.map(m => {
       const dir = this.folder(m, owner);
       for (const map of [this.queued, this.onDisk]) for (const key of map.keys()) if (key.startsWith(dir)) map.delete(key);
-      return this.files.removeDir(dir.slice(0, -1));
+      return Promise.all(this.writing).then(() => this.files.removeDir(dir.slice(0, -1)));
     }));
   }
 
@@ -166,6 +173,7 @@ export class ViewCache {
     if (owner === this.owner) this.reset();
     const mark = `/${encodeURIComponent(owner)}/`;
     for (const map of [this.queued, this.onDisk]) for (const key of map.keys()) if (key.includes(mark)) map.delete(key);
+    await Promise.all(this.writing);
     await Promise.all(viewGroups.map(g => this.files.removeDir(`views/${g}/${encodeURIComponent(owner)}`).catch(() => undefined)));
   }
 

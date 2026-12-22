@@ -61,6 +61,26 @@ describe('saved Android display models', () => {
     expect(await open().peek(method, ['b'])).toBeNull();
   });
 
+  it('a clear waits for the write under way and drops the ones behind it', async () => {
+    const { files, disk } = fixture();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    const writes: string[] = [];
+    const cache = new ViewCache({ ...files, writeJson: async (f: string, v: unknown) => { writes.push(f); await slow; await files.writeJson(f, v); } } as DataFiles, undefined, { delayMs: 60_000 });
+    cache.select('me');
+    await cache.save(method, [], good);
+    await cache.save(method, ['eu'], good);
+    const flushing = cache.flush();
+    let cleared = false;
+    const clearing = cache.cleared().then(() => (cleared = true));
+    await Promise.resolve();
+    expect(cleared).toBe(false);
+    release();
+    await Promise.all([flushing, clearing]);
+    expect(writes).toHaveLength(1);
+    expect(disk.size).toBe(1); // on disk before the caller deletes the files, never after
+  });
+
   it('does not resurrect a cleared entry or let old work delete the new inflight promise', async () => {
     const { cache, open } = fixture();
     await cache.save(method, [], good);

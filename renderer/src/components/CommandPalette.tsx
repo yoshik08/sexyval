@@ -6,6 +6,7 @@ import { useCatalog } from '../lib/store';
 import { MagnifyingGlass } from '../lib/icons';
 import { Img } from './ui';
 import { openSkin } from './SkinDetail';
+import { useDialog } from '../lib/dialog';
 
 export interface PaletteNav {
   label: string;
@@ -23,14 +24,15 @@ type Item = { key: string; label: string; hint?: string; icon?: string; iconAlts
 export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: boolean; onClose: () => void; navs: PaletteNav[]; go: (view: string, sub?: string) => void; openPlayer: (view: 'profiles' | 'mmr', q: string) => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Focus lands in the field in the same key press, so what you type right after Ctrl+K (or Escape) isn't lost.
+  useDialog(onClose, box, open);
   const list = useRef<HTMLDivElement>(null);
   const catalog = useCatalog();
   useEffect(() => {
     if (open) {
       setQ('');
       setI(0);
-      setTimeout(() => input.current?.focus(), 0);
     }
   }, [open]);
   const items = useMemo<Item[]>(() => {
@@ -68,11 +70,11 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
   };
   return (
     <div className="fixed inset-0 z-[75] flex items-start justify-center bg-black/55 pt-[12vh]" onMouseDown={onClose}>
-      <div className="pop-in material-thick w-[min(620px,92vw)] overflow-hidden rounded-[22px] shadow-[0_30px_80px_-12px_rgba(0,0,0,0.95)] ring-1 ring-white/10" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
+      <div ref={box} className="pop-in material-thick w-[min(620px,92vw)] overflow-hidden rounded-[22px] shadow-[0_30px_80px_-12px_rgba(0,0,0,0.95)] ring-1 ring-white/10" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4">
           <MagnifyingGlass size={17} weight="bold" className="text-faint" />
           <input
-            ref={input}
+            data-autofocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -85,9 +87,6 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
               } else if (e.key === 'Enter') {
                 e.preventDefault();
                 run(items[i]);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
               }
             }}
             placeholder="Go to a screen, type Name#Tag, or search a skin"

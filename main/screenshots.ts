@@ -69,7 +69,7 @@ const STEPS: Step[] = [
   { name: '27i-mmr-squad-expanded', wait: 1500, js: `(() => { const b = document.querySelector('[data-squad-row] button[aria-expanded]'); b?.click(); setTimeout(() => b?.closest('[data-squad-row]')?.scrollIntoView({ block: 'start' }), 350); })();` },
   { name: '27j-mmr-team-graph', wait: 1500, js: `(() => { const s = document.querySelector('[data-mmr-team] svg[role=img]'); if (!s) return; s.scrollIntoView({ block: 'center' }); setTimeout(() => { const r = s.getBoundingClientRect(); s.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + r.width * 0.62, clientY: r.top + r.height / 2 })); }, 300); })();` },
   { name: '27k-mmr-solo-only', squad: 'solo', nav: `mmr:${ME}`, wait: 8000, js: pickView('Team view') },
-  { name: '28a-lifetime-tracker-private', nav: `profiles:${PERSONA.trackerPrivate}`, wait: 11000, js: setS({ mmrView: 'auto' }), check: `document.querySelector('[data-lifetime]') ? 'lifetime shown' : 'no lifetime'` },
+  { name: '28a-lifetime-tracker-private', nav: `profiles:${PERSONA.trackerPrivate}`, wait: 11000, js: `${setS({ mmrView: 'auto' })} setTimeout(() => [...document.querySelectorAll('main button')].find((b) => b.textContent === 'Lifetime')?.click(), 3000);`, check: `document.querySelector('[data-lifetime]') ? 'lifetime shown' : 'no lifetime'` },
   { name: '28b-lifetime-matches', wait: 1500, js: `document.querySelector('[data-lifetime] > section:last-of-type')?.scrollIntoView({ block: 'end' });` },
   { name: '29a-shop-past-bundles', nav: 'shop:past', wait: 5000 },
   { name: '29b-shop-history-calendar', nav: 'shop:history', wait: 4000 },
@@ -111,6 +111,11 @@ const STEPS: Step[] = [
 
 async function shot(wc: WebContents): Promise<Buffer> {
   if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+  // Pictures decode off the main thread, and a window off screen is in no hurry: wait for the ones in view.
+  await Promise.race([
+    wc.executeJavaScript(`Promise.all([...document.images].filter((i) => i.currentSrc && i.getBoundingClientRect().top < innerHeight).map((i) => i.decode().catch(() => 0))).then(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 350)))).then(() => 0)`),
+    new Promise((r) => setTimeout(r, 4000)),
+  ]).catch(() => undefined);
   const r = (await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png' })) as { data: string };
   return Buffer.from(r.data, 'base64');
 }

@@ -4,6 +4,19 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 3.0.0 for Windows
+
+- **Career opens at once.** Your saved profile and matches show immediately and refresh behind the page. A player you haven't opened shows rank first, then matches, then analysis. Scroll, filters and loaded pages are where you left them when you come back from a match.
+- **Career keeps going.** After Riot's history ends, matches already seen on this PC follow, up to 5,000 per player. Slow or failed answers keep what's on screen, say why and try again by themselves. A failed rank lookup no longer reads as "Unranked".
+- **Works offline.** Career, missions, mastery, loadout, collection, store, friends, leaderboard, MMR and replays open from this PC first. Another player's profile is reused for 15 minutes. Who's online is never shown from an old copy.
+- **Offline cache.** Settings → General shows what's kept by category, with a size limit (64 MB to 4 GB), Clear and Refresh now. An existing video limit stays as it was.
+- **Skin videos.** Hovering and opening a skin start on its highest upgrade with a video (Ora level 5, Kuronami Phantom level 4, its melee level 2). A clip you've watched is kept whole and plays offline. If one is missing, the next one plays, then the picture. Loadout still opens the level and variant you have equipped.
+- **Store history.** "Most repeated" counts daily stores only, per account. A Night Market counts once per event.
+- **Estimated MMR.** The label always matches the tier shown: a Silver 1 player estimated at Silver 2 never reads "below rank" again. The solo estimate is the default everywhere and the team estimate is labelled as such.
+- **Search.** What you type right after Ctrl+K lands in the search, and Escape always closes it.
+- **New layout.** Larger store art with the whole offer on one screen, agent select as two readable teams on smaller windows, overlay settings in their own tab, and a sidebar that fits at the smallest window size.
+- **Android** stays on 3.0.0 with the same signed APK. Shared fixes in this version reach Android with its next release.
+
 ## What's new in SexyVal for Android 3.0.0
 
 - **Best level first.** Holding a skin and opening it start on its highest upgrade (Ora's level 5, Kuronami's Phantom level 4, its melee level 2). The equipped level still opens from Loadout.

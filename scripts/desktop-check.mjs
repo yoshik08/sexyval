@@ -296,10 +296,13 @@ async function ui() {
   await sleep(800);
   check('rapid resizing and navigation leave a working page', !!(await page.evaluate(() => document.querySelector('main')?.innerText.length > 20)) && !a.errors.length, a.errors.slice(0, 2));
   await page.keyboard.press('Control+k');
+  await page.keyboard.type('night');
+  check('typing right after Ctrl+K lands in the search', (await page.locator('[role=dialog] input').inputValue()) === 'night');
   const palette = await page.waitForSelector('[role=dialog]', { timeout: 2000 }).catch(() => null);
   await page.keyboard.press('Escape');
   await sleep(400);
-  check('Ctrl+K opens the search and Escape closes it', !!palette && !(await page.locator('[role=dialog]').count()));
+  const left = await page.locator('[role=dialog]').count();
+  check('Ctrl+K opens the search and Escape closes it', !!palette && !left, { opened: !!palette, left, dialog: left ? await page.locator('[role=dialog]').first().innerText() : '' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await a.nav('hub');
   await sleep(100);

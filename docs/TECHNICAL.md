@@ -19,6 +19,7 @@ For what SexyVal is and how to use it, see the [README](../README.md). For what 
 - [ATK/DEF (starting side)](#atkdef-starting-side)
 - [Agent select overlay](#agent-select-overlay)
 - [Ranks overlay (Windows 2.9.13)](#ranks-overlay-windows-2913)
+- [Desktop saved views and cache (3.0)](#desktop-saved-views-and-cache-30)
 - [Stretched resolution](#stretched-resolution)
 - [Game boost](#game-boost)
 - [Run from source](#run-from-source)
@@ -97,14 +98,14 @@ What happens from queue to match, and why ranks come first (`core/loop.ts`, `cor
 
 ## Media rules
 
-- No Riot assets are bundled. Images go through `svasset://` (only `*.valorant-api.com`, cached on disk). Videos go through `svvideo://`: Range requests stream from the URLs valorant-api.com provides, which point at `valorant.dyn.riotcdn.net`. Playback starts from the first chunks; hover previews are never cached and at most two run at once. With **Keep watched videos** on, a video you open is written to disk as it streams and kept only if every byte arrived; the cache is LRU-limited (Settings shows usage, the limit, and a clear button). 58% of skins (mostly Select and Deluxe) have no video in the game data; those show the still render.
+- No Riot assets are bundled. Images go through `svasset://` (only `*.valorant-api.com`, cached on disk). Videos go through `svvideo://`: Range requests stream from the URLs valorant-api.com provides, which point at `valorant.dyn.riotcdn.net`. Playback starts from the first chunks. With **Keep watched videos** on (the default for a new profile, off with Data saver, an explicit choice is kept on upgrade), a clip you hover on purpose or open is saved once in the background (`main/videoStore.ts`): hover and detail share that download, at most a few run at a time, and the file is renamed into place only when every byte arrived. Saved clips answer Range requests from disk. The best level with a video plays first (`previewVideos` in `shared/collection.ts`), then the next valid clip, then the still. 58% of skins (mostly Select and Deluxe) have no video in the game data; those show the still render.
 - **Skin art** is the base level's icon, then the base variant's render, then the skin's own icon (`shared/skinArt.ts`). Riot's own skin icon is a grey X placeholder for Luxe Knife, Prime Guardian, Sovereign Guardian and Sovereign Marshal, and a different (red) render for Luxe Judge; for every Standard gun and the Melee even the base level icon is that X (60 places in valorant-api.com's data on 30 Nov 2026, never a `fullRender`). The X is always the same 14,515-byte PNG, recognised by size + SHA-256 (`PLACEHOLDER_ART`):
   - `svasset://` answers 404 for it and deletes a cached copy (`main/protocol.ts`, `main/artGuard.ts`);
   - `<Img alts>` then shows the skin's next picture (`catalogSkinArt`, `ShopItem.iconAlts`), so a refused or missing picture never leaves a broken tile;
   - the web store snapshot uploads the first picture that is a real image, disk cache first (`toVerifiedSnapshot`); `iconAlts` never leave the PC.
   - `node scripts/check-skin-art.mjs` (after `npm run build:main`) downloads every skin's pictures in this order and fails if a store skin's first picture is a placeholder or a skin has no real one: 1,396/1,396 store skins passed on 30 Nov 2026, and the 18 Standard skins fall back to their render. `SEXYVAL_LIVE=1 npm test` also checks the shipped fingerprint against the live file.
   - The yoshik.xyz/val Worker must apply the same rule when it refreshes a store itself: [docs/dev/WORKER_SKIN_ART.md](dev/WORKER_SKIN_ART.md).
-- The still render sits under every video and the video fades in on its first frame; errors show a retry. Hover previews start after a 350 ms rest, use `preload="none"`, and drop their connection when the pointer leaves (pausing alone keeps downloading). One video plays at a time.
+- The still render sits under every video and the video fades in on its first frame; errors show a retry. Hover previews start after a 250 ms rest, use `preload="none"`, and drop their connection when the pointer leaves (pausing alone keeps downloading). One video plays at a time.
 
 ## Estimated MMR (our own estimate)
 
@@ -116,9 +117,12 @@ Riot doesn't expose MMR; everything here is SexyVal's estimate and the screen sa
 4. **Lobby average:** mean competitive tier of the other 9 players per match (unranked ignored), averaged.
 5. **Blend:** `0.6 · lobby + 0.4 · (your tier + gap)`, clamped to Iron 1…Radiant; the headline rounds to a division.
 6. **Confidence:** Low under 5 usable matches, in the first 3 days of an act, or over 40% excluded; High over 10 with a per-match spread ≤ 1.5 divisions; else Medium.
+   The label ("2 divisions above your rank") is the difference between the rounded tier shown and your rank (`rankLabel`), never the split gap on its own; the split is explained separately in the RR split card. Until 2.9.13 the two could disagree (AND-026). Small samples are pulled toward your rank (fewer than 3 matches on either side of the split), single outliers are clamped, and a lobby needs 3 ranked players to count. Chips and the MMR tab open on the solo estimate; the team estimate shows only when you pick Team view.
 7. **Forecast:** wins to the next division at your raw win RR, the cost of a loss, "Division skip possible" at a gap ≥ 2.
 
 **Self-check:** `node scripts/mmr-backtest.mjs` (after `npm run build:main`) replays stored competitive updates (SexyVal keeps them in `%APPDATA%\SexyVal\mmr-updates\` from 1.3 on) and checks whether the estimate's sign (above / at / below, ±0.5 division) predicts the RR asymmetry of the next 5 usable matches (±2.5 RR), then grid-searches the weights and `RR_PER_DIVISION`. On 6 Nov 2026 there was no real data yet (1.3 had never run against a live account), so it ran on the mock careers only (`--synthetic`, 684 updates, 325 predictions): **71.1% with the shipped values** (W_LOBBY 0.6, W_SPLIT 0.4, RR_PER_DIVISION 5). The best grid point scored 74.2% (0.4 / 0.6 / 7), but tuning on data generated by SexyVal's own mock would be circular, so the defaults stay until the script has run on real updates.
+
+**3.0 against 2.9.13:** `node scripts/mmr-backtest.mjs [--team] --synthetic --baseline <2.9.13 checkout>` runs both on the same matches in time order, with the last 30 % held out. Results are in [quality/windows-3.0.0.md](quality/windows-3.0.0.md). Synthetic careers are regression coverage and say nothing about accuracy for real players, so the tuned weights were left alone.
 
 ## Round-by-round analysis and ≈ Tracker Score (2.5)
 
@@ -220,8 +224,22 @@ Positions are measured on a 1920×1080 canvas from the owner's screenshots and s
 
 **Tab.** `stretch.exe keywatch 9 VALORANT-Win64-Shipping <pid> 25` reads `GetAsyncKeyState(VK_TAB)` every 25 ms, only while a window of Valorant's process is in front, and prints 1/0 when that changes. It is not a keyboard hook: nothing is installed in an input chain, no key is consumed or sent, and the game still gets Tab. The game's process ids come from the process snapshot (names only); no handle to the game is opened. SexyVal starts it only while a match (not Deathmatch) is on and the setting is on, and stops it when the match ends. Vanguard's view of a process reading key state is not documented by Riot.
 
-- Settings → General → Ranks overlay: "Ranks in agent select and on the loading screen" and "Hold Tab for ranks", both on by default.
+- Settings → Overlays: "Ranks in agent select and on the loading screen" and "Hold Tab for ranks", both on by default.
 - Mock: the screenshot run saves `21e-agent-select-ranks.png`, `22f-loading-screen-ranks.png` and `22g-hold-tab-ranks.png` (Tab is simulated; the helper never runs in mock mode).
+
+## Desktop saved views and cache (3.0)
+
+The rules are the Android ones, moved to shared code: which answers may be saved, for how long and how a new answer merges into an old one (`shared/savedViews.ts`), the bounded memory cache with one read in flight per key (`core/services/viewCache.ts`), and the RPC layer around them (`core/savedApp.ts`). `mobile/app.ts` and `main/main.ts` both use it. What differs per platform is the disk behind it: IndexedDB on Android, `main/services/diskCache.ts` on Windows.
+
+- **Order:** memory, then an asynchronous disk read, then Riot. Fresh answers (1 minute for your own profile, 15 for anyone else's; see [quality/android-cache.md](quality/android-cache.md)) make no request. Older ones show at once with their saved time and refresh behind the page.
+- **Keys** hold account, region where it matters, method, arguments and model version, hashed into file names Windows accepts. Late reads and writes are dropped after an account switch or a clear.
+- **Writes** are coalesced, skipped when nothing changed, and go to a temporary file that is renamed. A write that fails (full disk, locked file) is logged and the answer still shows. A file that can't be read is removed.
+- **Budget** (`shared/cacheStorage.ts`): half for clips, a quarter each for images and saved views, least recently used first. 512 MB on a new profile. On upgrade the video limit is kept and the total becomes twice that, so 2 GB of clips stays 2 GB.
+- **Never in it:** tokens, cookies, headers, raw responses, live rosters, party state, presence. Accounts, settings, watchlist, store history, match archive, presets, Vault and your own lineups are stored elsewhere and no cache clear touches them.
+- **Career** (`core/services/profiles.ts` `onPart`): header and rank, then each match as Riot answers, then analysis. Visible rows go ahead of older pages and background work in the rate limiter.
+- **If the rank call fails** the rank comes from the last ranked game of the act, else it stays unknown and the saved one is kept. It is never reported as Unranked.
+
+`scripts/desktop-check.mjs` drives the real app through these cases against the mock; `scripts/desktop-perf.mjs` measures two builds side by side.
 
 ## Stretched resolution
 
@@ -359,6 +377,7 @@ Needs Node 24+ (Capacitor 9's CLI), JDK 21 and the Android SDK (compileSdk 37). 
 ## Untested against the live game
 
 Built from the docs and verified only against the mock:
+- **Windows 3.0.0:** saved views, the disk cache, clip saving, Career's progressive loading and retries, the account switch and the new layout ran in the real Electron app on Linux against the mock and a local stand-in for Riot's CDN. Nothing in this version has run on Windows or with a live account yet ([quality/windows-3.0.0.md](quality/windows-3.0.0.md)). Night Market events are told apart by their offers and by days without one, which was tested on made-up history only.
 - **Ranks overlay (Windows 2.9.13):** panel placement was checked by drawing the panels over the owner's 1920×1080 screenshots of agent select, the loading screen and the Tab scoreboard, and in mock mode under xvfb. The follow-up review checked all three panels with long names in headless Chromium at 1920×1080 and tested window and helper events with mocks. The desktop screenshot run could not start Electron in the review environment. Not run over a live Valorant window. Unconfirmed: the loading-screen presence field, other aspect ratios and scaling, `stretch.exe keywatch` on Windows (compiled with Mono's `mcs` only), and how the key read behaves alongside Vanguard.
 - **Android production audit (branch `audit/android-production`, 2026-12-18):** account switching with two accounts (the owner's phone has one) ran only against the mock's two bound accounts on the emulator: the NONSELF_OPERATION guard for queued self-only reads (`core/riot/api.ts`), the widget following a switch (`WidgetFeed`, `WidgetRules.dropStoreOnConfigure`), the retry when the network returns (`Host.onOnline`) and the store error copy and refresh floor. The rest of the audit's fixes (Back over popovers and in-screen views, popover placement, MMR chip refresh, notification card, Diagnostics log) were checked on the Nord 4 with the owner's account (docs/quality/).
 - **2.9.8 / Android 2.3.2:** the store's recovery after expired tokens (one shared refresh in `RiotApi`, the account generation kept across a same-account refresh, `ShopService` retry after a dropped answer) was checked against the mock and in unit tests with two test accounts, not on a real account after a night in the background (docs/android-port.md B13, 2026-12-18).

@@ -135,7 +135,7 @@ export class SavedApp {
 
   async info(clear?: string, limitMb?: number): Promise<CacheStats> {
     const limit = limitMb && CACHE_LIMITS.includes(limitMb) ? limitMb : undefined;
-    if (clear) this.cache.cleared();
+    if (clear) await this.cache.cleared();
     else if (limit) this.cache.reset();
     if (clear === 'all' || clear === 'Collection') this.offlineOwned = undefined;
     if (clear === 'all' || clear === 'Store') this.app?.shop.clearSaved();
