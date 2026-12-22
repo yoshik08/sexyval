@@ -3,12 +3,12 @@ import type { MmrState } from '../../shared/types';
 import { HISTORY_PAGE, historyPage, isCompetitive, isRoundBased, summarizeMatch, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
 import { peakTier, seasonRank } from '../../shared/stats';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import type { HistoryService, NameService } from './history';
 import type { MatchArchiveStore } from './matchArchive';
-import { archivePage, oldestIn } from '../../shared/matchArchive';
+import { archivePage, endFromKept, oldestIn } from '../../shared/matchArchive';
 import { assetUrl, log } from '../io';
 
 /** Profiles, match history with RR impact, full scoreboards. */
@@ -16,6 +16,7 @@ export class ProfileService {
   reset() {
     this.nameIndex.clear();
     this.rrPages.clear();
+    this.riotEnd.clear();
   }
 
   private nameIndex = new Map<string, string>(); // "name#tag" lowercased -> puuid
@@ -132,7 +133,16 @@ export class ProfileService {
    * limiter can't keep Career on "Loading matches…" forever; `matchesLoading` then says more may come on a retry.
    * Desktop passes none and waits as before.
    */
-  async profile(query: string, opts: { count?: number; queue?: string; deadlineMs?: number } = {}): Promise<ProfileView> {
+  async profile(
+    query: string,
+    opts: {
+      count?: number;
+      queue?: string;
+      deadlineMs?: number;
+      /** Rank first, then each match as Riot answers: what is known so far (desktop shows it while the rest loads). */
+      onPart?: (v: ProfileView) => void;
+    } = {},
+  ): Promise<ProfileView> {
     const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : null;
     let late = false;
     const inTime = <T>(p: Promise<T | null>): Promise<T | null> => {
@@ -158,23 +168,36 @@ export class ProfileService {
     // the screen keeps what it has and shows the plain error.
     let mmrError: unknown = null;
     let historyError: unknown = null;
+    const part = () => {
+      if (opts.onPart && this.api.session.isCurrent(generation)) opts.onPart({ ...view, matches: [...view.matches].sort((a, b) => b.startTime - a.startTime), matchesLoading: true });
+    };
+    if (opts.onPart)
+      void namesReady.then(() => {
+        const n = this.names.get(puuid);
+        if (n?.name && !view.name) {
+          Object.assign(view, { name: n.name, tag: n.tag });
+          part();
+        }
+      });
+    const ranked = (json: any) => {
+      const sr = seasonRank(json, this.currentActId());
+      view.rank = this.assets.rank(sr.tier);
+      view.rr = json ? sr.rr : undefined;
+      view.peak = this.assets.rank(peakTier(json));
+      view.leaderboardRank = sr.leaderboardRank || undefined;
+    };
     const [mmr, comp, hist, loadout] = await Promise.all([
-      inTime(this.api.mmr(puuid).catch((e) => (log.warn('mmr failed', e), (mmrError = e), null))),
+      inTime(this.api.mmr(puuid).then((r) => (opts.onPart && (ranked(r.json), part()), r)).catch((e) => (log.warn('mmr failed', e), (mmrError = e), null))),
       inTime(this.api.competitiveUpdates(puuid, 20).catch((e) => (log.warn('competitive updates failed', e), null))),
       inTime(this.api.history(puuid, opts.count ?? 15, 0, opts.queue || undefined).catch((e) => (log.warn('history failed', e), (historyError = e), null))),
       puuid === me ? inTime(this.api.loadout().catch(() => null)) : Promise.resolve(null),
     ]);
     if (mmrError && historyError) throw historyError;
-    if (hist?.json) void this.archive?.record(puuid, hist.json);
+    if (hist?.json) await this.archive?.record(puuid, hist.json);
     // Same when the deadline passed before either answered: an empty "ready" view would read as Unranked, 0 matches.
     if (late && !mmr && !hist) throw new Error('Riot is answering slowly. Try again in a minute.');
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
-    const act = this.currentActId();
-    const sr = seasonRank(mmr?.json, act);
-    view.rank = this.assets.rank(sr.tier);
-    view.rr = mmr?.json ? sr.rr : undefined;
-    view.peak = this.assets.rank(peakTier(mmr?.json));
-    view.leaderboardRank = sr.leaderboardRank || undefined;
+    ranked(mmr?.json);
     const updates: any[] = Array.isArray(comp?.json?.Matches) ? comp.json.Matches : [];
     const rrBy = new Map(updates.map((u) => [u.MatchID, { delta: Number(u.RankedRatingEarned) || 0, tier: Number(u.TierAfterUpdate) || 0 }]));
     view.rrHistory = updates
@@ -184,16 +207,28 @@ export class ProfileService {
     const page = historyPage(hist?.json, 0, opts.count ?? 15);
     const ids = page.ids;
     let missedDetail = false;
-    const details = await Promise.all(ids.map((id) => inTime(this.history.getDetails(id, { needRounds: true }).catch(() => { missedDetail = true; return null; }))));
+    const found: MatchRow[] = [];
+    let answered = false;
+    const details = await Promise.all(ids.map((id, i) => inTime(this.history.getDetails(id, { needRounds: true, priority: PRIORITY.row - i / 1000 }).then((d) => {
+      const r = d ? this.matchRow(d, puuid, rrBy.get(d.matchId)) : null;
+      if (r) {
+        found.push(r);
+        if (!answered) {
+          view.matches = found;
+          part();
+        }
+      }
+      return d;
+    }, () => { missedDetail = true; return null; }))));
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed.');
-    for (const d of details) {
-      if (!d) continue;
-      const r = this.matchRow(d, puuid, rrBy.get(d.matchId));
-      if (r) view.matches.push(r);
-    }
-    view.historyCursor = missedDetail || !Array.isArray(hist?.json?.History)
+    // Answers after the deadline still arrive: the list returned now must not grow under the caller.
+    answered = true;
+    view.matches = [...found];
+    // Riot's list is short (its window shrank) but older matches were kept: the list goes on with those.
+    const more = !!hist?.json && page.done && (await this.keepsGoing(puuid, opts.queue, hist.json, page.nextIndex));
+    view.historyCursor = missedDetail || late || !Array.isArray(hist?.json?.History)
       ? { nextIndex: 0, done: false }
-      : { nextIndex: page.nextIndex, done: page.done };
+      : { nextIndex: page.nextIndex, done: page.done && !more };
     view.matches.sort((a, b) => b.startTime - a.startTime);
 
     // Identity: own loadout, or the most recent scoreboard entry for others.
@@ -244,17 +279,18 @@ export class ProfileService {
     const page = historyPage(res.json, start, size);
     if (this.archive) {
       await this.archive.record(puuid, res.json);
-      const oldest = oldestIn(res.json) ?? this.riotEnd.get(key)?.before;
-      if (oldest != null) this.riotEnd.set(key, { index: page.done ? page.nextIndex : Number.MAX_SAFE_INTEGER, before: oldest });
-      if (page.done && oldest != null) {
-        const more = archivePage(await this.archive.get(puuid), { before: oldest, queue: opts.queue, offset: 0, size: 1 });
-        if (more.ids.length) page.done = false;
+      if (page.done && (await this.keepsGoing(puuid, opts.queue, res.json, page.nextIndex))) page.done = false;
+      else if (!page.done) {
+        const oldest = oldestIn(res.json) ?? this.riotEnd.get(key)?.before;
+        if (oldest != null) this.riotEnd.set(key, { index: Number.MAX_SAFE_INTEGER, before: oldest });
       }
+      // Riot had nothing at this index: answer with the kept matches now, not with an empty page.
+      if (!page.ids.length && !page.done) return this.archivedPage(puuid, page.nextIndex, size, this.riotEnd.get(key)!, opts.queue, generation);
     }
     let failed = 0;
     const details = await Promise.all(
       page.ids.map((id) =>
-        this.history.getDetails(id, { needRounds: true }).catch((e) => {
+        this.history.getDetails(id, { needRounds: true, priority: PRIORITY.page }).catch((e) => {
           failed++;
           log.warn(`profile page: details ${id.slice(0, 8)} failed`, e);
           return null;
@@ -275,16 +311,33 @@ export class ProfileService {
     return { puuid, matches, nextIndex: page.nextIndex, done: page.done };
   }
 
+  /** Riot's history ended at `index`: whether older matches were kept, and from where the archive continues. */
+  private async keepsGoing(puuid: string, queue: string | undefined, history: unknown, index: number): Promise<boolean> {
+    if (!this.archive) return false;
+    const key = `${puuid}|${queue ?? ''}`;
+    const kept = await this.archive.get(puuid);
+    // An empty last page has no oldest match. After a restart nobody remembers the page before it either (the cursor
+    // came from a saved view): the kept list has every match Riot returned, so its index-th one is the last shown.
+    const before = oldestIn(history) ?? this.riotEnd.get(key)?.before ?? endFromKept(kept, queue, index);
+    this.riotEnd.set(key, { index, before });
+    return archivePage(kept, { before, queue, offset: 0, size: 1 }).ids.length > 0;
+  }
+
   /** A page of kept matches past Riot's history (shared/matchArchive.ts). Details come from disk when saved. */
   private async archivedPage(puuid: string, start: number, size: number, end: { index: number; before: number }, queue: string | undefined, generation: number): Promise<ProfilePage> {
     const kept = await this.archive!.get(puuid);
     const page = archivePage(kept, { before: end.before, queue, offset: start - end.index, size });
-    // A kept match Riot no longer has details for is skipped, not retried forever.
-    const details = await Promise.all(page.ids.map((id) => this.history.getDetails(id, { needRounds: true }).catch(() => null)));
+    // A kept match Riot no longer has details for (404, null) is skipped. One Riot was too busy to answer is not: the
+    // page is asked for again, or those matches would silently be missing from the list.
+    let busy = 0;
+    const details = await Promise.all(page.ids.map((id) => this.history.getDetails(id, { needRounds: true, priority: PRIORITY.page }).catch(() => (busy++, null))));
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
+    if (busy) throw new Error('Riot is busy. Trying again shortly.');
+    // RR read for newer pages often reaches this far back; nothing is requested for it.
+    const rrBy = this.rrPages.get(puuid)?.by;
     const matches: MatchRow[] = [];
     for (const d of details) {
-      const r = d ? this.matchRow(d, puuid, undefined) : null;
+      const r = d ? this.matchRow(d, puuid, rrBy?.get(d.matchId)) : null;
       if (r) matches.push(r);
     }
     matches.sort((a, b) => b.startTime - a.startTime);

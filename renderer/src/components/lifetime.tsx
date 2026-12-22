@@ -1,6 +1,6 @@
 import { onPhone } from '../lib/platform';
 import { trsTone } from './RoundBreakdown';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { LifetimeGroupView, LifetimeView, MatchRow, MmrChip as Chip } from '../../../shared/features';
 import { tierName } from '../../../shared/mmr';
 import { cx, kd } from '../lib/format';
@@ -13,10 +13,11 @@ import { LineChart } from './charts';
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** "Estimated MMR · Plat 2" chip; loads on mount, opens the MMR tab for this player. */
-export function MmrChip({ puuid, className }: { puuid: string; className?: string }) {
+export function MmrChip({ puuid, className, wait }: { puuid: string; className?: string; /** Something on screen loads first. */ wait?: boolean }) {
   const [chip, setChip] = useState<Chip | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (wait) return;
     let live = true;
     setChip(null);
     setFailed(false);
@@ -24,7 +25,7 @@ export function MmrChip({ puuid, className }: { puuid: string; className?: strin
     return () => {
       live = false;
     };
-  }, [puuid]);
+  }, [puuid, wait]);
   if (failed) return null;
   return (
     <button
@@ -34,7 +35,7 @@ export function MmrChip({ puuid, className }: { puuid: string; className?: strin
         e.stopPropagation();
         openPlayer('mmr', puuid);
       }}
-      title="Our own estimate from RR changes and lobby ranks. Riot doesn’t show real MMR."
+      title={`Our own estimate from RR changes and lobby ranks${chip?.usable ? `, ${chip.confidence.toLowerCase()} confidence from ${chip.usable} matches` : ''}. Riot doesn’t show real MMR.`}
       className={cx('press inline-flex h-7 items-center gap-1.5 rounded-full bg-white/[0.08] pl-1.5 pr-2.5 text-xs font-medium text-ink hover:bg-white/[0.14]', className)}
     >
       {chip?.est?.icon ? <Img src={chip.est.icon} alt="" className="h-5 w-5" /> : <Gauge size={14} className="ml-1 text-muted" />}
@@ -43,13 +44,14 @@ export function MmrChip({ puuid, className }: { puuid: string; className?: strin
   );
 }
 
-/** One line of a match list (Profiles history and the lifetime list share it). */
-export function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
+/** One line of a match list (Profiles history and the lifetime list share it). Memo: a page of older matches adds rows without re-rendering the ones above. */
+export const MatchLine = memo(function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
   if (onPhone) return <MatchLinePhone m={m} onOpen={onOpen} />;
   return (
     <button
       onClick={() => onOpen?.(m.matchId)}
-      className="grid w-full grid-cols-[6px_36px_minmax(0,1fr)_84px_72px_64px_64px_52px_52px] items-center gap-3 border-b border-line px-5 py-2.5 text-left m:grid-cols-[6px_32px_minmax(0,1fr)_56px_44px_40px_36px] m:gap-2 m:px-4 transition-colors duration-120 last:border-b-0 hover:bg-white/[0.03]"
+      data-focus={m.matchId}
+      className="cv-row [contain-intrinsic-size:auto_57px] grid h-[57px] w-full grid-cols-[6px_36px_minmax(0,1fr)_84px_72px_64px_64px_52px_52px] items-center gap-3 border-b border-line px-5 py-2.5 text-left m:grid-cols-[6px_32px_minmax(0,1fr)_56px_44px_40px_36px] m:gap-2 m:px-4 transition-colors duration-120 last:border-b-0 hover:bg-white/[0.03]"
     >
       <span className={cx('h-8 w-1.5 rounded-[1px]', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
       <Img src={m.agentIcon} alt="" className="h-9 w-9 rounded-sm bg-white/5" />
@@ -74,7 +76,7 @@ export function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) =>
       </span>
     </button>
   );
-}
+});
 
 function useLifetime(puuid: string) {
   const [view, setView] = useState<LifetimeView | null>(null);

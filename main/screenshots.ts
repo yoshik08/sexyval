@@ -96,7 +96,8 @@ const STEPS: Step[] = [
   { name: '22d-in-game-score-tip', wait: 1200, js: `${clickTab('Compact')} setTimeout(() => document.querySelectorAll('.ig-team [data-score]')[6]?.parentElement?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 500);` },
   // Enemy row (the "excluded" persona): lifetime line + estimated MMR chip load only once the row is opened.
   { name: '22e-in-game-enemy-lifetime', wait: 5000, js: `document.querySelectorAll('.ig-team')[1]?.querySelector('[data-row][role=button]')?.click();` },
-  { name: '23-settings', nav: 'settings:general', wait: 3000, js: setS({ liveDensity: 'auto' }), check: `!!document.querySelector('[data-fullscreen-note]')` },
+  { name: '23-settings', nav: 'settings:general', wait: 3000, js: setS({ liveDensity: 'auto' }) },
+  { name: '23b-settings-overlays', nav: 'settings:overlays', wait: 1500, check: `!!document.querySelector('[data-fullscreen-note]')` },
   { name: '24-settings-accounts', nav: 'settings:accounts', wait: 6000, js: `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Sign in with Riot'))?.click();` },
   { name: '25-settings-price-source', nav: 'settings:accounts', wait: 3000, js: TYPE_KEY },
   { name: '26-debug', nav: 'settings:debug', wait: 2500 },

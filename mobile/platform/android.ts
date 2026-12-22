@@ -3,7 +3,7 @@
 // Riot and the other allowed hosts go through the RiotNative plugin (no CORS there); valorant-api.com is fetched
 // directly (it allows any origin). Media goes through the native shell, which intercepts /_sv/ (SvMedia.kt).
 import type { AppPlatform, DataFiles, HttpOptions, HttpResult, Logger, PlatformHttp, StrictRead } from '../../core/platform';
-import { cacheGroup, evict, type StoredFile } from '../cacheStorage';
+import { cacheGroup, evict, type StoredFile } from '../../shared/cacheStorage';
 import { fromBase64 } from '../../core/io';
 import { logLines, makeLog } from './logBuffer';
 import { RiotNative } from '../plugins/riotNative';

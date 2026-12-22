@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { onPhone } from '../lib/platform';
 import { ruleFor } from '../../../shared/savedViews';
 import { api } from '../lib/api';
+import { onWake } from '../lib/wake';
 import { clearMemory, fromMemory, isLive, remember, savedAt } from '../lib/rpcMemory';
-import { cx } from '../lib/format';
+import { ago, cx } from '../lib/format';
 import { WarningCircle } from '../lib/icons';
 import { haptic } from '../lib/haptics';
 import { plainError } from '../../../shared/plainError';
@@ -113,11 +114,20 @@ export { savedAt };
 
 export function SavedNote({ data }: { data: unknown }) {
   const at = savedAt(data);
-  return at ? <p className="my-2 text-xs text-warn">Saved {new Date(at).toLocaleString()}</p> : null;
+  if (!at) return null;
+  if (onPhone) return <p className="my-2 text-xs text-warn">Saved {new Date(at).toLocaleString()}</p>;
+  // Desktop: a copy inside its freshness window is simply the answer; an older one says how old it is.
+  const failed = !!(data as { refreshFailed?: boolean }).refreshFailed;
+  if (!failed && Date.now() - at < 15 * 60_000) return null;
+  return (
+    <p className="my-2 text-xs text-warn" title={new Date(at).toLocaleString()}>
+      Saved {ago(at)}{failed ? ' · couldn’t refresh' : ''}
+    </p>
+  );
 }
 
 export function peek<T>(method: string, ...args: unknown[]): Promise<T | null> {
-  if (!onPhone || !ruleFor(method)) return Promise.resolve(null);
+  if (!ruleFor(method)) return Promise.resolve(null);
   return api.rpc<T | null>('cache:peek', method, ...args).catch(() => null);
 }
 
@@ -154,7 +164,7 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
     const current = () => epoch === generation && request.current === id && shownKey.current === cacheKey;
     if (!current()) return;
     const params = JSON.parse(key);
-    const saved = onPhone && ruleFor(method);
+    const saved = ruleFor(method);
     if (saved) {
       const hit = await peek<T>(method, ...params);
       if (!current()) return;
@@ -194,21 +204,18 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
   }, [method, key, cacheKey, epoch, enabled]);
   const reload = useCallback(() => read(true), [read]);
   useEffect(() => {
-    if (enabled || (onPhone && ruleFor(method))) void read(false);
+    const rule = ruleFor(method);
+    if (enabled || rule) void read(false);
     const resume = () => {
       if (enabled && navigator.onLine && document.visibilityState === 'visible') void read(false);
     };
-    if (onPhone && ruleFor(method)) {
-      window.addEventListener('online', resume);
-      document.addEventListener('visibilitychange', resume);
-    }
-    const off = onPhone && enabled && ruleFor(method) ? api.on('cache:expired', resume) : undefined;
+    const offWake = rule ? onWake(resume) : undefined;
+    const off = enabled && rule ? api.on('cache:expired', resume) : undefined;
     const cancel = () => { request.current++; };
     return () => {
       cancel();
       off?.();
-      window.removeEventListener('online', resume);
-      document.removeEventListener('visibilitychange', resume);
+      offWake?.();
     };
   }, [read, method, enabled]);
   return { data, setData, error, loading, reload };

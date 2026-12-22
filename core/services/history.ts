@@ -230,14 +230,17 @@ export class HistoryService {
    * cachedOnly: never touches the network (null when not cached).
    * needParty: a cached copy from before partyId was kept is fetched again, once per session.
    */
-  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number } = {}): Promise<TrimmedDetails | null> {
+  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number; /** Limiter priority; raises a read already waiting. */ priority?: number } = {}): Promise<TrimmedDetails | null> {
     // needRounds: a copy cached before rounds were kept (2.5) is fetched again, once per session.
     const stale = (d: TrimmedDetails) => !this.partyRefetched.has(id) && ((!!opts.needParty && lacksPartyData(d)) || (!!opts.needRounds && lacksRounds(d)));
     const valid = (d: TrimmedDetails | null): d is TrimmedDetails => !!d && d.matchId === id && Array.isArray(d.players);
     const mem = this.details.get(id);
     if (mem && !stale(mem)) return mem;
     const inflight = this.detailInflight.get(id);
-    if (inflight) return inflight;
+    if (inflight) {
+      if (opts.priority) this.api.raiseDetails?.(id, opts.priority);
+      return inflight;
+    }
     if (opts.cachedOnly && !mem) {
       const disk = await readJson<TrimmedDetails | null>(this.file(id), null);
       if (valid(disk)) this.details.set(id, disk);
@@ -257,7 +260,7 @@ export class HistoryService {
       const keepOld = () => (old ? (this.details.set(id, old), old) : null);
       let res;
       try {
-        res = await this.api.matchDetails(id, opts.liveIndex);
+        res = await this.api.matchDetails(id, opts.liveIndex, opts.priority);
       } catch (e) {
         if (old) return keepOld();
         throw e;

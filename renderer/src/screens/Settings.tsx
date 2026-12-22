@@ -1,3 +1,4 @@
+import { CACHE_LIMITS } from '../../../shared/cacheStorage';
 import type { CacheStats } from '../../../shared/savedViews';
 import { onPhone } from '../lib/platform';
 import { AccountSection } from './mobile/More';
@@ -16,9 +17,10 @@ import { DataRecoveryTab } from './DataRecovery';
 import { NetworkTab, PerformanceTab } from './PhoenixSettings';
 import { PlayerName } from '../components/PlayerName';
 
-type Tab = 'general' | 'accounts' | 'data' | 'network' | 'performance' | 'stretch' | 'boost' | 'debug';
+type Tab = 'general' | 'overlays' | 'accounts' | 'data' | 'network' | 'performance' | 'stretch' | 'boost' | 'debug';
 const ALL_TABS: [Tab, ReactNode][] = [
   ['general', 'General'],
+  ['overlays', 'Overlays'],
   ['accounts', 'Accounts'],
   ['data', 'Data & Recovery'],
   ['network', 'Network'],
@@ -33,7 +35,7 @@ const ALL_TABS: [Tab, ReactNode][] = [
   ['debug', 'Diagnostics'],
 ];
 /** Performance, Stretch and Boost are about the Windows PC and the game on it: not on a phone. */
-const TABS = ALL_TABS.filter(([t]) => !onPhone || !['performance', 'stretch', 'boost'].includes(t));
+const TABS = ALL_TABS.filter(([t]) => !onPhone || !['overlays', 'performance', 'stretch', 'boost'].includes(t));
 
 export function SettingsScreen({ state, initialTab }: { state: AppState | null; initialTab: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -43,6 +45,7 @@ export function SettingsScreen({ state, initialTab }: { state: AppState | null; 
       <PageHeader title="Settings" />
       <Segmented value={tab} options={TABS} onChange={setTab} className="mb-8" />
       {tab === 'general' && <General state={state} />}
+      {tab === 'overlays' && <Overlays />}
       {tab === 'accounts' && (onPhone ? <AccountSection /> : <Accounts state={state} />)}
       {tab === 'data' && <DataRecoveryTab />}
       {tab === 'network' && <NetworkTab />}
@@ -64,52 +67,67 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
   );
 }
 
-function PhoneCache() {
+const PLACE = onPhone ? 'this phone' : 'this PC';
+const SYNCED = 5;
+
+/** What SexyVal can download again, by category, with one size limit (core/savedApp.ts cache:info, cache:sync). */
+function OfflineCache() {
   const [info, setInfo] = useState<CacheStats>();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState<'read' | 'clear' | 'sync' | null>(null);
+  const [message, setMessage] = useState<{ text: string; tone?: 'ok' | 'bad' } | null>(null);
   const update = async (clear?: string, limit?: number, sync = false) => {
-    if (clear && !window.confirm(`Clear ${clear === 'all' ? 'all cached data' : clear.toLowerCase() + ' cache'} for all accounts? Saved accounts, settings and personal data stay on this phone.`)) return;
-    setBusy(true);
-    setMessage('');
+    if (clear && !window.confirm(`Clear ${clear === 'all' ? 'all cached data' : clear.toLowerCase() + ' cache'} for all accounts? Saved accounts, settings and personal data stay on ${PLACE}.`)) return;
+    setBusy(sync ? 'sync' : clear ? 'clear' : 'read');
+    setMessage(null);
     try {
       if (sync) {
         const count = await api.rpc<number>('cache:sync');
-        setMessage(`Refreshed ${count} of 5 sources.`);
+        setMessage(count === SYNCED ? { text: 'Everything is up to date.', tone: 'ok' } : { text: `Refreshed ${count} of ${SYNCED} sources. The rest keep their saved copy; try again in a minute.`, tone: 'bad' });
       }
-      setInfo(await api.rpc<CacheStats>('cache:info', clear, limit));
+      const next = await api.rpc<CacheStats>('cache:info', clear, limit);
+      setInfo(next);
       if (clear || limit || sync) clearRpcCache();
-      if (clear) setMessage('Cache cleared. Open screens may still show loaded data.');
+      if (clear) {
+        const left = clear === 'all' ? 0 : (next.groups[clear] ?? 0);
+        setMessage(left ? { text: `${clear} partly cleared. A file in use stays until it’s closed.`, tone: 'bad' } : { text: 'Cache cleared. Open screens may still show loaded data.', tone: 'ok' });
+      }
     } catch {
-      setMessage(sync ? 'Could not refresh. Check your connection.' : 'Could not read cache storage.');
+      setMessage({ text: sync ? 'Could not refresh. Check your connection.' : 'Could not read cache storage.', tone: 'bad' });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   useEffect(() => { void update(); }, []);
   const total = Object.values(info?.groups ?? {}).reduce((n, v) => n + v, 0);
+  // A larger limit from an earlier version stays, and stays selectable.
+  const sizes = [...new Set([...CACHE_LIMITS, ...(info ? [info.limitMb] : [])])].sort((a, b) => a - b);
   return (
     <Group title="Offline cache" note="All accounts share the limit. Half is reserved for videos, a quarter for images and a quarter for data. Your archive, match records, presets and Vault are kept separately.">
-      {info && <>
-        <div className="py-4">
-          <div className="mb-2 flex justify-between text-sm"><span>{fmtBytes(total)} used</span>
-            <Select value={String(info.limitMb)} options={[64, 128, 256, 512, 1024, 2048, 4096].map(m => ({ value: String(m), label: fmtBytes(m * 1048576) }))} onChange={v => void update(undefined, Number(v))} align="right" width={112} />
-          </div>
-          <Bar value={total} max={info.limitMb * 1048576} />
-          <p className="mt-2 text-xs text-muted">Last sync · {info.synced ? new Date(info.synced).toLocaleString() : 'No saved reads yet'}</p>
+      <div className="py-4">
+        <div className="mb-2 flex h-9 items-center justify-between text-sm">
+          <span>{info ? `${fmtBytes(total)} used` : 'Checking…'}</span>
+          {info && <Select value={String(info.limitMb)} options={sizes.map((m) => ({ value: String(m), label: fmtBytes(m * 1048576) }))} onChange={(v) => void update(undefined, Number(v))} align="right" width={onPhone ? 112 : 130} />}
         </div>
-        {Object.entries(info.groups).sort(([a], [b]) => a.localeCompare(b)).map(([group, bytes]) =>
-          <div key={group} className="flex items-center gap-2 py-2 text-sm">
-            <span className="flex-1">{group}</span><span className="num text-muted">{fmtBytes(bytes)}</span>
-            <Btn size="sm" tone="ghost" title={'Clear ' + group} disabled={busy || !bytes} onClick={() => void update(group)}>Clear</Btn>
-          </div>)}
-      </>}
+        <Bar value={total} max={(info?.limitMb ?? 1) * 1048576} />
+        <p className="mt-2 text-xs text-muted">Last sync · {info?.synced ? new Date(info.synced).toLocaleString() : info ? 'No saved reads yet' : '…'}</p>
+      </div>
+      <div className={onPhone ? 'divide-y divide-white/[0.06]' : 'grid grid-cols-2 gap-x-6 py-2'}>
+        {Object.entries(info?.groups ?? {}).sort(([ak, a], [bk, b]) => (onPhone ? ak.localeCompare(bk) : b - a)).map(([group, bytes]) => (
+          <div key={group} className="flex h-10 items-center gap-2 text-sm">
+            <span className="flex-1">{group}</span>
+            <span className="num text-muted">{fmtBytes(bytes)}</span>
+            <Btn size="sm" tone="ghost" title={'Clear ' + group} disabled={!!busy || !bytes} onClick={() => void update(group)}>Clear</Btn>
+          </div>
+        ))}
+      </div>
       <div className="py-4">
         <div className="flex flex-wrap gap-2">
-          <Btn size="sm" disabled={busy} onClick={() => void update(undefined, undefined, true)}>Refresh now</Btn>
-          <Btn size="sm" tone="danger" disabled={busy || !total} onClick={() => void update('all')}>Clear all cache</Btn>
+          <Btn size="sm" disabled={!!busy} onClick={() => void update(undefined, undefined, true)}>{busy === 'sync' ? 'Refreshing…' : 'Refresh now'}</Btn>
+          <Btn size="sm" tone="danger" disabled={!!busy || !total} onClick={() => void update('all')}>Clear all cache</Btn>
         </div>
-        <p role="status" className="mt-2 text-xs text-muted">{busy ? 'Checking…' : message || 'Refresh your profile, missions, loadout, store and collection.'}</p>
+        <p role="status" className={cx('mt-2 text-xs', message?.tone === 'bad' ? 'text-warn' : message?.tone === 'ok' ? 'text-win' : 'text-muted')}>
+          {busy === 'sync' ? 'Asking Riot for your profile, missions, loadout, store and collection…' : busy ? 'Checking…' : message?.text ?? 'Refresh your profile, missions, loadout, store and collection.'}
+        </p>
       </div>
     </Group>
   );
@@ -141,14 +159,6 @@ const ICONS: { id: Settings['appIcon']; label: string; tile: string; glyph: stri
   { id: 'red', label: 'Ember', tile: '#ff453a', glyph: '#fff' },
   { id: 'teal', label: 'Mint', tile: '#5ad8c6', glyph: '#000' },
   { id: 'gold', label: 'Amber', tile: '#ffd60a', glyph: '#000' },
-];
-const CACHE_SIZES: { value: string; label: string }[] = [
-  { value: '512', label: '512 MB' },
-  { value: '1024', label: '1 GB' },
-  { value: '2048', label: '2 GB' },
-  { value: '5120', label: '5 GB' },
-  { value: '10240', label: '10 GB' },
-  { value: '20480', label: '20 GB' },
 ];
 
 const UPDATE_LABEL: Record<UpdateStatus['state'], string> = {
@@ -256,55 +266,19 @@ function PhoneNotifications({ on, set }: { on: boolean; set: (patch: Partial<Set
   );
 }
 
-function General({ state }: { state: AppState | null }) {
+/** Always-on-top windows over the PC game (a phone gets notifications instead). */
+function Overlays() {
   const s = useSettings();
-  const [mock, setMock] = useState(false);
-  const [cache, setCache] = useState<{ bytes: number; files: number } | null>(null);
-  const refreshCache = () => void api.rpc<{ bytes: number; files: number }>('videos:info').then(setCache);
   const [displays, setDisplays] = useState<{ id: number; label: string }[]>([]);
   const [displayMode, setDisplayMode] = useState<string | null>(null);
   useEffect(() => {
-    void api.isMock().then(setMock);
-    // The overlay and the video cache are desktop pieces (a phone has neither).
-    if (onPhone) return;
     void api.rpc<{ id: number; label: string }[]>('overlay:displays').then(setDisplays);
     void api.rpc<string | null>('overlay:displayMode').then(setDisplayMode);
-    refreshCache();
   }, []);
   const set = (patch: Partial<Settings>) => void saveSettings(patch);
-  const c = state?.conn;
   if (!s) return null;
-  const limit = s.videoCacheMaxMb * 1024 * 1024;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-10 m:grid-cols-1 m:gap-y-8">
-      <Group title="App">
-        {!onPhone && (
-          <>
-            <Toggle checked={s.launchAtStartup} onChange={(v) => set({ launchAtStartup: v })} label="Launch at startup" hint="Start SexyVal when you sign in to Windows (installed build only)." />
-            <Toggle checked={s.closeToTray} onChange={(v) => set({ closeToTray: v })} label="Close to tray" hint="Closing the window keeps SexyVal running in the tray." />
-          </>
-        )}
-        {onPhone ? (
-          <>
-            <PhoneNotifications on={s.notifications} set={set} />
-            <Toggle
-              checked={s.liveWatch}
-              onChange={(v) => set({ liveWatch: v })}
-              label="Live watch"
-              hint="Get the map and starting side (ATK or DEF) for Competitive matches even with the app closed. A quiet notification stays visible while watching. Live watch stops 15 minutes after Valorant closes."
-            />
-            <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No skin videos and nothing loaded ahead of time. Animations are kept to a minimum." />
-          </>
-        ) : (
-          <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label="Windows notifications" hint="A skin on your watchlist shows up in your store, or a session expires." />
-        )}
-      </Group>
-
-      <Updates s={s} set={set} />
-
-
-      {/* An always-on-top window over the PC game: the phone gets notifications instead (P4). */}
-      {!onPhone && (
+    <div className="settings-cols">
       <Group title="Agent select overlay" note="A small always-on-top window, nothing more: no injection, no memory reading, no screen capture. It never takes focus and clicks pass through it. It shows only the map and your starting side, only during agent select.">
         {displayMode === 'fullscreen' && s.overlayEnabled && (
           <div data-fullscreen-note className="flex items-start gap-2.5 py-3.5 text-sm">
@@ -349,9 +323,7 @@ function General({ state }: { state: AppState | null }) {
           </Row>
         )}
       </Group>
-      )}
 
-      {!onPhone && (
       <Group title="Ranks overlay" note="Ranks and peaks over the game, in the same kind of window as the map overlay. It uses the ranks SexyVal already loads for Live, and shows names because Valorant’s own rows can’t be matched to players.">
         <Toggle
           checked={s.overlayRanks}
@@ -366,37 +338,56 @@ function General({ state }: { state: AppState | null }) {
           hint="While you hold Tab in a match, both teams’ ranks and peaks show next to the scoreboard. SexyVal only checks whether Tab is held while Valorant is in front, and only during a match; the game still gets the key."
         />
       </Group>
-      )}
+    </div>
+  );
+}
 
-      {onPhone && <PhoneCache />}
+function General({ state }: { state: AppState | null }) {
+  const s = useSettings();
+  const [mock, setMock] = useState(false);
+  useEffect(() => {
+    void api.isMock().then(setMock);
+  }, []);
+  const set = (patch: Partial<Settings>) => void saveSettings(patch);
+  const c = state?.conn;
+  if (!s) return null;
+  return (
+    <div className={onPhone ? 'grid grid-cols-1 gap-y-8' : 'settings-cols'}>
+      <Group title="App">
+        {!onPhone && (
+          <>
+            <Toggle checked={s.launchAtStartup} onChange={(v) => set({ launchAtStartup: v })} label="Launch at startup" hint="Start SexyVal when you sign in to Windows (installed build only)." />
+            <Toggle checked={s.closeToTray} onChange={(v) => set({ closeToTray: v })} label="Close to tray" hint="Closing the window keeps SexyVal running in the tray." />
+          </>
+        )}
+        {onPhone ? (
+          <>
+            <PhoneNotifications on={s.notifications} set={set} />
+            <Toggle
+              checked={s.liveWatch}
+              onChange={(v) => set({ liveWatch: v })}
+              label="Live watch"
+              hint="Get the map and starting side (ATK or DEF) for Competitive matches even with the app closed. A quiet notification stays visible while watching. Live watch stops 15 minutes after Valorant closes."
+            />
+            <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No skin videos and nothing loaded ahead of time. Animations are kept to a minimum." />
+          </>
+        ) : (
+          <Toggle checked={s.notifications} onChange={(v) => set({ notifications: v })} label="Windows notifications" hint="A skin on your watchlist shows up in your store, or a session expires." />
+        )}
+      </Group>
+
+      <Updates s={s} set={set} />
+
+
+      <OfflineCache />
       <Group title="Skin videos" note="Videos are 1080p and range from about 3 to 150 MB. They stream while you watch; caching keeps the ones you play so they start instantly next time.">
         <Toggle checked={s.soundOn} onChange={(v) => set({ soundOn: v })} label="Play with sound" hint="Skin videos in the detail view start with their weapon audio." />
         {/* Hover previews and the video cache are desktop features. */}
         {!onPhone && (
           <>
         <Toggle checked={s.hoverPreviews} onChange={(v) => set({ hoverPreviews: v })} label="Hover previews" hint="Rest the pointer on a skin for a moment to see a short muted clip." />
-        <Toggle checked={s.cacheVideos} onChange={(v) => set({ cacheVideos: v })} label="Keep watched videos on this PC" hint="Only videos you open are kept, never hover previews." />
-        <Row title="Cache limit" hint="The least recently watched videos are removed first.">
-          <Select value={String(s.videoCacheMaxMb)} onChange={(v) => set({ videoCacheMaxMb: Number(v) })} options={CACHE_SIZES} align="right" width={150} />
-        </Row>
-        <div className="py-4">
-          <div className="mb-2 flex items-baseline justify-between text-sm">
-            <span className="text-muted">{cache ? `${fmtBytes(cache.bytes)} used · ${cache.files} video${cache.files === 1 ? '' : 's'}` : 'Checking…'}</span>
-            <span className="num text-faint">{fmtBytes(limit)} limit</span>
-          </div>
-          <Bar value={cache?.bytes ?? 0} max={limit} />
-          <div className="mt-3 flex justify-end">
-            <Btn
-              size="sm"
-              onClick={async () => {
-                setCache(await api.rpc('videos:clear'));
-              }}
-              disabled={!cache?.files}
-            >
-              Clear cache
-            </Btn>
-          </div>
-        </div>
+        <Toggle checked={s.cacheVideos} onChange={(v) => set({ cacheVideos: v })} label="Keep watched videos on this PC" hint="A clip you open, or rest on for a moment, is saved in full once and plays without a connection afterwards." />
+        <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No hover previews, videos wait for you to press play, and nothing is saved in the background." />
           </>
         )}
       </Group>
@@ -416,7 +407,7 @@ function General({ state }: { state: AppState | null }) {
         <Row title="Live poll rate" hint="How often the menus and running matches are checked. Queue and agent select are checked every second.">
           <Select value={String(s.pollMs)} onChange={(v) => set({ pollMs: Number(v) })} options={[3000, 5000, 8000, 12000].map((v) => ({ value: String(v), label: `Every ${v / 1000} seconds` }))} align="right" width={190} />
         </Row>
-        <Row title="History queue" hint="Which queue match history shows by default.">
+        <Row title="History queue" hint={onPhone ? "Which queue match history shows by default." : "What other players’ history opens on. Your own Career opens on Competitive."}>
           <Select
             value={s.historyQueue}
             onChange={(v) => set({ historyQueue: v })}

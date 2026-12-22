@@ -5,7 +5,7 @@
 import { catalogSkinArt } from '../shared/skinArt';
 import { RiotChat, type ChatConnect } from './services/riotChat';
 import type { AppState, MmrState, Settings, ShopView, Toast } from '../shared/types';
-import type { AccountsOverview, NetworkStatus } from '../shared/features';
+import type { ProfileView, AccountsOverview, NetworkStatus } from '../shared/features';
 import type { RouteStatus as NetRouteStatus } from '../shared/netRoute';
 import type { UiReport, UiResumeState } from '../shared/update';
 import type { ActRef, AgentMeta } from '../shared/mastery';
@@ -103,7 +103,7 @@ export interface AppShell {
   accounts: AccountsProvider;
   /** Local Riot Client files and base URL overrides (mock server); empty on a phone. */
   userinfoUrl?: string;
-  session: Pick<SessionOptions, 'lockfilePath' | 'shooterLogPath' | 'overrideGlz' | 'overridePd' | 'overrideShared'>;
+  session: Pick<SessionOptions, 'lockfilePath' | 'shooterLogPath' | 'overrideGlz' | 'overridePd' | 'overrideShared' | 'onAccount'>;
   offersBase?: string;
   route?: StoreRoute | null;
   riotPage?: RiotPageHost | null;
@@ -120,6 +120,8 @@ export interface AppShell {
   notify(title: string, body: string, o?: NotifyOptions): void;
   /** Android: profile:get returns what Riot answered by then (ProfileService.profile deadlineMs). Desktop: none. */
   profileDeadlineMs?: number;
+  /** Desktop: emit 'profile-part' ({ queue, view }) while profile:get is still loading. */
+  profileParts?: boolean;
   /** Lightweight mode (desktop, while Valorant runs): heavy background work waits. */
   quiet(): boolean;
   deferWhileLite(name: string, fn: () => void): void;
@@ -323,7 +325,9 @@ export async function createApp(shell: AppShell) {
   const progression = new ProgressionService(api, catalog, assets);
   const party = new PartyService(api, assets, catalog, names);
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
-  const profiles = new ProfileService(api, assets, catalog, history, names, new MatchArchiveStore(dataDir('match-archive')));
+  const matchArchive = new MatchArchiveStore(dataDir('match-archive'));
+  const profiles = new ProfileService(api, assets, catalog, history, names, matchArchive);
+  shell.beforeQuit.push(() => matchArchive.flush());
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'));
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles);
@@ -721,7 +725,34 @@ export async function createApp(shell: AppShell) {
       mmr.ensure(p);
       return mmr.get(p);
     }),
-    'profile:get': (q: unknown, queue: unknown) => profiles.profile(str(q, 64), { count: 15, queue: typeof queue === 'string' ? queue : getSettings().historyQueue, deadlineMs: shell.profileDeadlineMs }),
+    'profile:get': (q: unknown, queue: unknown) => {
+      const qu = typeof queue === 'string' ? queue : getSettings().historyQueue;
+      // Desktop's Career fills in while Riot answers: rank, then match by match, a few updates a second.
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let latest: ProfileView | null = null;
+      const send = () => {
+        timer = null;
+        if (latest) shell.emit('profile-part', { queue: qu, view: latest });
+        latest = null;
+      };
+      const done = () => {
+        if (timer) clearTimeout(timer);
+        latest = null;
+      };
+      return profiles
+        .profile(str(q, 64), {
+          count: 15,
+          queue: qu,
+          deadlineMs: shell.profileDeadlineMs,
+          onPart: shell.profileParts ? (v) => {
+            const first = !latest && !timer;
+            latest = v;
+            if (first && v.matches.length <= 1) send();
+            timer ??= setTimeout(send, 120);
+          } : undefined,
+        })
+        .finally(done);
+    },
     // Career's endless match list (Android 2.3): one older page per call, from Riot's index `startIndex`.
     'profile:more': (q: unknown, startIndex: unknown, queue: unknown, count: unknown) => {
       if (typeof startIndex !== 'number' || !Number.isInteger(startIndex) || startIndex < 0 || startIndex > 100_000) throw new Error('bad argument');
@@ -743,12 +774,8 @@ export async function createApp(shell: AppShell) {
     },
     'mmr:get': (q: unknown, force: unknown) => mmrEstimate.get(str(q, 64), force === true),
     // The chip agrees with the MMR tab: the team-adjusted estimate when it has enough games, else the solo one.
-    'mmr:chip': async (p: unknown) => {
-      const solo = await mmrEstimate.chip(str(p, 64));
-      const t = await squad.get(str(p, 64)).catch(() => null);
-      const e = t?.team.estimate;
-      return e && e.usable >= 5 && t.team.est ? { ...solo, est: t.team.est, label: e.label, gapDivisions: e.gapDivisions, confidence: e.confidence, usable: e.usable } : solo;
-    },
+    // The solo estimate, everywhere a chip shows. The team one has its own label on the MMR screen.
+    'mmr:chip': (p: unknown) => mmrEstimate.chip(str(p, 64)),
     'mmr:team': (q: unknown, force: unknown) => squad.get(str(q, 64), force === true),
     'perf:match': (id: unknown) => performance.match(str(id, 64)),
     'perf:form': (q: unknown, force: unknown) => performance.form(str(q, 64), force === true),

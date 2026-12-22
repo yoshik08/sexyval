@@ -8,7 +8,7 @@ import type { Dispatcher } from 'undici';
 import type { AppPlatform, DataFiles } from '../../core/platform';
 import { hasPlatform, installPlatform } from '../../core/io';
 import { httpBinary, httpRequest } from '../riot/http';
-import { dataDir, readJson, readJsonStrict, writeJson, writeJsonWithBackup, writeListeners } from '../paths';
+import { dataDir, readJson, readJsonStrict, writeFileAtomic, writeJson, writeJsonWithBackup, writeListeners } from '../paths';
 import { log } from '../log';
 
 /** Encodes a remote image URL into our svasset:// protocol (cached to disk by main). */
@@ -17,7 +17,6 @@ export function assetUrl(url: string | null | undefined): string | undefined {
   return `svasset://img/${Buffer.from(url).toString('base64url')}`;
 }
 
-let tmpSeq = 0;
 const files: DataFiles = {
   readJson,
   writeJson,
@@ -29,19 +28,9 @@ const files: DataFiles = {
   dirname: (f) => path.dirname(f),
   basename: (f) => path.basename(f),
   readText: (f) => fs.readFile(f, 'utf8'),
-  async writeText(f, text) {
-    await fs.mkdir(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.${++tmpSeq}.tmp`;
-    await fs.writeFile(tmp, text);
-    await fs.rename(tmp, f);
-  },
+  writeText: writeFileAtomic,
   readBytes: async (f) => new Uint8Array(await fs.readFile(f)),
-  async writeBytes(f, data) {
-    await fs.mkdir(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.${++tmpSeq}.tmp`;
-    await fs.writeFile(tmp, data);
-    await fs.rename(tmp, f);
-  },
+  writeBytes: writeFileAtomic,
   list: (d) => fs.readdir(d).catch(() => []),
   stat: (f) =>
     fs.stat(f).then(

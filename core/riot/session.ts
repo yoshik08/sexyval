@@ -64,6 +64,8 @@ export interface SessionOptions {
   platformType?: () => string;
   /** 'pinned': use the saved sign-in even while the Riot Client has tokens (Settings > Accounts). */
   accountMode?: () => 'follow' | 'pinned';
+  /** The account SexyVal acts for changed (null: nobody is signed in any more). Before any request for it. */
+  onAccount?: (puuid: string | null) => void;
   /** Tests: how often the Riot Client's account is re-read (default ACCOUNT_CHECK_MS). */
   accountCheckMs?: number;
   /**
@@ -270,6 +272,7 @@ export class RiotSession {
       this.generationSubject = after;
       this.generation++;
       log.info(`account generation ${this.generation}${after ? '' : ' (signed out)'}`);
+      this.opts.onAccount?.(after);
     }
   }
 

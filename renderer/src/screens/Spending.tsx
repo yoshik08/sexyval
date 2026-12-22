@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../lib/dialog';
 import type { SpendingState } from '../../../shared/features';
 import { isSkinOwned } from '../../../shared/collection';
 import { accountValue, collectionVp, convert, fmtMoney, methodLabel, summarize, VP_PRICE, type Currency, type VpPurchase } from '../../../shared/spending';
@@ -30,9 +31,11 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
 
 function PreviewSheet({ rows, onClose, onAdd }: { rows: VpPurchase[]; onClose: () => void; onAdd: (rows: VpPurchase[]) => void }) {
   useBackWhile(true, onClose);
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(onClose, box);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="sheet-in flex max-h-full w-full max-w-[640px] flex-col rounded-[24px] bg-[#101012] ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} className="sheet-in outline-none flex max-h-full w-full max-w-[640px] flex-col rounded-[24px] bg-[#101012] ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <div>
             <h2 className="t-head text-lg text-ink">{rows.length ? `Found ${rows.length} purchase${rows.length === 1 ? '' : 's'}` : 'No purchases found'}</h2>
@@ -71,6 +74,8 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
   const [dayFirst, setDayFirst] = useState(false);
   const [preview, setPreview] = useState<VpPurchase[] | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
+  const pasteBox = useRef<HTMLDivElement>(null);
+  useDialog(() => setPaste(null), pasteBox, paste != null);
   const [draft, setDraft] = useState<{ date: string; vp: string; amount: string; currency: string }>({ date: new Date().toISOString().slice(0, 10), vp: '', amount: '', currency: '' });
   const [bpEdit, setBpEdit] = useState<string | null>(null);
   const catalog = useCatalog();
@@ -374,7 +379,7 @@ export function SpendingPanel({ wallet }: { wallet?: number }) {
 
       {paste != null && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={() => setPaste(null)}>
-          <div className="sheet-in flex w-full max-w-[640px] flex-col gap-3 rounded-[24px] bg-[#101012] p-6 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+          <div ref={pasteBox} tabIndex={-1} className="sheet-in outline-none flex w-full max-w-[640px] flex-col gap-3 rounded-[24px] bg-[#101012] p-6 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
             <h2 className="t-head text-lg text-ink">Paste your purchase history</h2>
             <p className="text-sm text-muted">For purchases Riot’s list doesn’t have (another account, a receipt email): copy them and paste here. Each purchase needs a date and a VP amount; the price and currency are read when they’re there.</p>
             <label className="flex items-center gap-2 text-xs text-muted" title="How dates like 03/04/2025 are read">

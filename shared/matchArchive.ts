@@ -46,3 +46,13 @@ export function oldestIn(history: any): number | undefined {
   const ts = list.map((h) => Number(h?.GameStartTime)).filter((t) => Number.isFinite(t) && t > 0);
   return ts.length ? Math.min(...ts) : undefined;
 }
+
+/**
+ * Where Riot's list ended when only its length is known: the start time of the `index`-th newest kept match in the
+ * queue (everything Riot returned is kept), so what follows it is older than anything already shown.
+ */
+export function endFromKept(kept: readonly ArchivedMatch[], queue: string | undefined, index: number): number {
+  const q = (queue ?? '').toLowerCase();
+  const list = kept.filter((m) => m.t > 0 && (!q || m.q.toLowerCase() === q));
+  return index <= 0 ? Number.MAX_SAFE_INTEGER : list[index - 1]?.t ?? 0;
+}

@@ -259,11 +259,16 @@ export interface Settings {
    * open on the PC and says Match found with the app closed. Desktop ignores it.
    */
   liveWatch: boolean;
-  /** Android: Data saver: no skin videos, no prefetch, lightweight mode (design spec C7). Desktop ignores it. */
+  /**
+   * Data saver. Android: no skin videos, no prefetch, lightweight mode (design spec C7). Desktop: no hover previews,
+   * videos start only when you press play and nothing is saved in the background.
+   */
   dataSaver: boolean;
   cacheVideos: boolean;
-  /** Largest the on-disk video cache may grow, in MB (least recently used files are dropped first). */
+  /** Largest the on-disk video cache may grow, in MB (least recently used files are dropped first). Desktop: half of cacheLimitMb. */
   videoCacheMaxMb: number;
+  /** Desktop: the whole offline cache, in MB: half videos, a quarter images, a quarter data. Android keeps its own (cache-limit.json). */
+  cacheLimitMb: number;
   /** Short muted preview when you rest the pointer on a skin tile. */
   hoverPreviews: boolean;
   /** Skin videos in the detail view play with sound. */

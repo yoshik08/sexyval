@@ -42,6 +42,31 @@ export async function writeJsonWithBackup(file: string, data: unknown): Promise<
 export const writeListeners = new Set<(file: string) => void>();
 
 let tmpSeq = 0;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Temp file, then rename. A failed write (disk full) leaves the old file and no temp file behind. Windows refuses to
+ * replace a file an antivirus or indexer has open for a moment, so the rename is tried again briefly.
+ */
+export async function writeFileAtomic(file: string, data: string | Uint8Array): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${++tmpSeq}.tmp`;
+  try {
+    await fs.writeFile(tmp, data);
+    for (let i = 0; ; i++) {
+      try {
+        await fs.rename(tmp, file);
+        return;
+      } catch (e) {
+        if (i >= 3 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+        await wait(40 * (i + 1));
+      }
+    }
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
 const queues = new Map<string, Promise<void>>();
 
 /**
@@ -51,10 +76,7 @@ const queues = new Map<string, Promise<void>>();
 export function writeJson(file: string, data: unknown): Promise<void> {
   const text = JSON.stringify(data);
   const run = async () => {
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.${++tmpSeq}.tmp`;
-    await fs.writeFile(tmp, text);
-    await fs.rename(tmp, file);
+    await writeFileAtomic(file, text);
     for (const l of writeListeners) l(file);
   };
   const next = (queues.get(file) ?? Promise.resolve()).catch(() => undefined).then(run);

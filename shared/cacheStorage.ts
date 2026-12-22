@@ -1,6 +1,11 @@
+/** Offline cache sizes in Settings, in MB. */
+export const CACHE_LIMITS = [64, 128, 256, 512, 1024, 2048, 4096];
+
 /** Explicit allowlist. Vault, user archives, settings, presets, spending, sign-ins and local lineups stay outside. */
 export function cacheGroup(path: string): string | undefined {
   const [dir, group] = path.split('/');
+  // When SexyVal first saw each skin (Collection's "Newest"): not something a download can bring back.
+  if (path === 'catalog/first-seen.json') return undefined;
   if (dir === 'views' && ['Players', 'Matches', 'Missions', 'Collection', 'Social', 'Replays', 'Lineups'].includes(group)) return group;
   if (['assets', 'catalog', 'skin-prices.json', 'offers.json', 'content-names.json', 'fx.json'].includes(dir)) return 'Catalog';
   if (dir === 'store-cache.json') return 'Store';

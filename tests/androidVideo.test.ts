@@ -51,7 +51,9 @@ it('defaults only Android to a 1 GiB cache, on for phones updated from an older 
     installPlatform({ kind, files: { dataDir: () => '', readJson: async () => saved, writeJson: async () => {} } } as unknown as AppPlatform);
     return loadSettings(null);
   };
-  expect(await read('desktop')).toMatchObject({ cacheVideos: false, videoCacheMaxMb: 2048 });
+  // Desktop 3.0: on for a new profile (512 MB in all, half for videos); an existing file keeps its choice and size.
+  expect(await read('desktop')).toMatchObject({ cacheVideos: true, cacheLimitMb: 512, videoCacheMaxMb: 256 });
+  expect(await read('desktop', { cacheVideos: false, videoCacheMaxMb: 2048 })).toMatchObject({ cacheVideos: false, cacheLimitMb: 4096, videoCacheMaxMb: 2048 });
   expect(await read('android')).toMatchObject({ cacheVideos: true, videoCacheMaxMb: 1024 });
   // The phone has no cache switch: an old build's saved cacheVideos: false was the default, so 2.3 turns it on and
   // keeps a size limit that isn't the old default.

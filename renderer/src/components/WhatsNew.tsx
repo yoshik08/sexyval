@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode, useRef } from 'react';
+import { useDialog } from '../lib/dialog';
 import { api } from '../lib/api';
 import { Btn } from './kit';
 
@@ -13,11 +14,13 @@ export function WhatsNew() {
   useEffect(() => {
     void api.rpc<typeof n>('app:whatsNew').then(setN).catch(() => undefined);
   }, []);
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(() => setN(null), box, !!n);
   if (!n) return null;
   const lines = n.notes.split(/\r?\n/).filter((l) => l.trim());
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onClick={() => setN(null)}>
-      <div className="sheet-in max-h-full w-full max-w-[560px] overflow-y-auto rounded-[28px] bg-[#101012] p-7 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} className="sheet-in outline-none max-h-full w-full max-w-[560px] overflow-y-auto rounded-[28px] bg-[#101012] p-7 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
         <div className="text-xs text-muted">Updated from {n.from}</div>
         <h2 className="t-title mt-1 text-[28px] text-ink">What’s new in {n.version}</h2>
         <div className="mt-4 flex flex-col gap-2 text-sm leading-relaxed text-ink/80">

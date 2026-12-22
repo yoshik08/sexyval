@@ -405,6 +405,9 @@ export interface ProfileView {
   matches: MatchRow[];
   matchesLoading: boolean;
   historyCursor?: { nextIndex: number; done: boolean };
+  /** Set on a saved copy (core/services/viewCache.ts): when it was saved, and whether refreshing it just failed. */
+  savedAt?: number;
+  refreshFailed?: boolean;
 }
 
 // ---------- Estimated MMR (Task 1) ----------
@@ -475,9 +478,11 @@ export interface MmrTeamView {
 /** Small "Estimated MMR" chip on Profiles / Live; links to the MMR tab. */
 export interface MmrChip {
   puuid: string;
+  /** The solo estimate, always: it never changes because the slower team lookup finished. */
   est?: RankInfo;
-  label: string;
-  gapDivisions: number;
+  /** `est` against the current rank; undefined when unrated. */
+  label?: string;
+  rankGap?: number;
   confidence: string;
   usable: number;
 }

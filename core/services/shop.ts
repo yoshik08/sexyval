@@ -176,8 +176,9 @@ export class ShopService {
     return this.puuid ?? this.api.session.puuid;
   }
 
-  async toggleWish(skinId: string): Promise<string[]> {
-    const puuid = this.who;
+  /** `account`: whose watchlist, when nobody is signed in right now (the list itself is local). */
+  async toggleWish(skinId: string, account?: string): Promise<string[]> {
+    const puuid = account ?? this.who;
     if (!puuid) return this.wish.ids(null);
     const ids = await this.wish.toggle(puuid, skinId);
     this.decorate();

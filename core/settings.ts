@@ -2,8 +2,9 @@
 // values) and the debounced save. Desktop-only fields (stretch, boost, overlay, tray) are kept and ignored on a phone.
 import type { Settings } from '../shared/types';
 import { dataDir, platform, readJson, writeJson } from './io';
-import { CURRENT_SETTINGS_VERSION, loginItemOutOfSync, migrateStartupDefault } from '../shared/settingsMigration';
+import { CURRENT_SETTINGS_VERSION, loginItemOutOfSync, migrateCache, migrateStartupDefault } from '../shared/settingsMigration';
 import { TWEAKS } from '../shared/boost';
+import { CACHE_LIMITS } from '../shared/cacheStorage';
 
 const DEFAULTS: Settings = {
   settingsVersion: CURRENT_SETTINGS_VERSION,
@@ -17,6 +18,7 @@ const DEFAULTS: Settings = {
   dataSaver: false,
   cacheVideos: false,
   videoCacheMaxMb: 2048,
+  cacheLimitMb: 4096,
   hoverPreviews: true,
   soundOn: true,
   appIcon: 'mono',
@@ -80,7 +82,8 @@ export async function loadSettings(item: LoginItem | null = null): Promise<Setti
   // Discord Rich Presence was removed in 1.9: drop its old keys so they are never written back.
   for (const k of ['discordEnabled', 'discordClientId', 'discordPrivacy']) delete (s as Record<string, unknown>)[k];
   const defaults = platform().kind === 'android' ? { ...DEFAULTS, cacheVideos: true, videoCacheMaxMb: 1024 } : DEFAULTS;
-  current = { ...defaults, ...s, settingsVersion: migration.settingsVersion, launchAtStartup: migration.launchAtStartup, window: { ...DEFAULTS.window, ...(s.window ?? {}) } };
+  const cache = platform().kind === 'android' ? {} : migrateCache(s);
+  current = { ...defaults, ...s, ...cache, settingsVersion: migration.settingsVersion, launchAtStartup: migration.launchAtStartup, window: { ...DEFAULTS.window, ...(s.window ?? {}) } };
   // The phone has no "Keep watched videos" switch (Data saver is its off switch), so a cacheVideos: false saved by
   // an older build is the old default, not a choice: watched clips are kept from 2.3 on.
   if (platform().kind === 'android') {
@@ -123,6 +126,10 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   if (typeof patch.hoverPreviews === 'boolean') next.hoverPreviews = patch.hoverPreviews;
   if (typeof patch.soundOn === 'boolean') next.soundOn = patch.soundOn;
   if (typeof patch.videoCacheMaxMb === 'number' && Number.isFinite(patch.videoCacheMaxMb)) next.videoCacheMaxMb = Math.min(51200, Math.max(256, Math.round(patch.videoCacheMaxMb)));
+  if (typeof patch.cacheLimitMb === 'number' && CACHE_LIMITS.includes(patch.cacheLimitMb)) {
+    next.cacheLimitMb = patch.cacheLimitMb;
+    next.videoCacheMaxMb = patch.cacheLimitMb / 2;
+  }
   if (typeof patch.pollMs === 'number' && Number.isFinite(patch.pollMs)) next.pollMs = Math.min(30_000, Math.max(2000, Math.round(patch.pollMs)));
   if (typeof patch.historyQueue === 'string' && /^[a-z0-9_]{0,32}$/i.test(patch.historyQueue)) next.historyQueue = patch.historyQueue;
   if (ICONS.includes(patch.appIcon as any)) next.appIcon = patch.appIcon!;

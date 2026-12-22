@@ -5,6 +5,7 @@
 //
 // Party and presence are live: a saved (disk) copy is never kept here, and a live answer is reused for one minute
 // only. More's Friends tile reads this without fetching; it lost "3 online now" when live answers weren't kept at all.
+import { clearScreens } from './screenMemory';
 
 export const LIVE_MS = 60_000;
 const MAX = 64;
@@ -39,6 +40,7 @@ export function fromMemory(key: string, now = Date.now()): unknown {
 }
 
 export function clearMemory(): void {
+  clearScreens();
   answers.clear();
   liveAt.clear();
 }

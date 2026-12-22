@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useDialog } from '../lib/dialog';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
 import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
 import { catalogSkinArt } from '../../../shared/skinArt';
@@ -139,15 +140,8 @@ function DaySheet({ day, onClose }: { day: ShopDay; onClose: () => void }) {
   const owned = useOwned();
   const sets = owned.status === 'ready' ? ownedSets(owned) : null;
   const tierOf = (s?: CatalogSkin) => catalog.tiers.find((t) => t.id === s?.tierId)?.color;
-  useEffect(() => {
-    const k = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(onClose, box);
   const row = (it: ShopDayItem, n: number, source: string, night?: boolean) => {
     const s = idx.get(it.levelId);
     const own = sets?.levels.has(it.levelId);
@@ -184,7 +178,7 @@ function DaySheet({ day, onClose }: { day: ShopDay; onClose: () => void }) {
   };
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" aria-label={`Shop on ${fmtDay(day.date)}`} onClick={onClose}>
-      <div data-day-sheet className="sheet-in max-h-full w-[min(620px,100%)] overflow-auto rounded-[28px] bg-[#101012] p-6 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} data-day-sheet className="sheet-in outline-none max-h-full w-[min(620px,100%)] overflow-auto rounded-[28px] bg-[#101012] p-6 ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="t-title text-[24px]">{fmtDay(day.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>

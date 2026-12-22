@@ -22,6 +22,7 @@ import { Card, CardHead, ChipRail, Empty, Header, IconBtn, Tabs, matchWhen, rank
 import { shareStatCard } from './share';
 import { RankCard } from './HomeScreen';
 import { useMmrChip } from '../lib/mmrChip';
+import { addLookup, recentLookups } from '../lib/recentLookups';
 import { MatchSheet } from './MatchSheet';
 
 type Tab = 'matches' | 'analysis' | 'rounds' | 'lifetime' | 'people';
@@ -37,16 +38,6 @@ const FIRST_PAGING: Paging = { next: HISTORY_FIRST_PAGE, done: false, inFlight: 
 /** Failed pages in a row before Career stops retrying by itself and offers a button. */
 const MAX_PAGE_FAILURES = 4;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const recentKey = (owner?: string) => 'sv:recentLookups:' + owner;
-
-function recentLookups(owner?: string): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(recentKey(owner)) ?? '[]');
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 6) : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Where a player opened from Career goes (2.3.1). The Career tab stays mounted, so it must always be you: from the
@@ -146,9 +137,7 @@ export function CareerScreen({
       setQueue(r.data.matches.some(isCompetitive) ? 'competitive' : 'all');
       if (!r.data.isMe && r.data.name) {
         const label = `${r.data.name}#${r.data.tag}`;
-        const next = [label, ...recentLookups(myPuuid).filter((x) => x.toLowerCase() !== label.toLowerCase())].slice(0, 6);
-        localStorage.setItem(recentKey(myPuuid), JSON.stringify(next));
-        setRecent(next);
+        setRecent(addLookup(myPuuid, label));
       }
     } else setErr(r.error);
   };

@@ -14,6 +14,7 @@ import { CommandPalette, type PaletteNav } from './components/CommandPalette';
 import { WhatsNew } from './components/WhatsNew';
 import { VaultTip } from './screens/DataRecovery';
 import { HealthPanel, useHealth } from './components/HealthPanel';
+import { dialogOpen, pageFocus } from './lib/dialog';
 import { AccountSwitcher, useAccounts } from './components/AccountSwitcher';
 import { LiveScreen } from './screens/Live';
 import { ShopScreen as ShopScreenRaw } from './screens/Shop';
@@ -56,7 +57,7 @@ const GROUPS: NavItem[][] = [
   [
     { id: 'progress', label: 'Missions', Icon: Target },
     { id: 'mastery', label: 'Mastery', Icon: Medal },
-    { id: 'profiles', label: 'Profiles', Icon: UserCircle },
+    { id: 'profiles', label: 'Career', Icon: UserCircle },
     { id: 'mmr', label: 'MMR', Icon: Gauge },
     { id: 'party', label: 'Party', Icon: UsersThree },
     { id: 'hub', label: 'Hub', Icon: Compass },
@@ -70,6 +71,7 @@ const ORDER: View[] = GROUPS.flat().map((g) => g.id);
 const PALETTE: PaletteNav[] = [
   ...GROUPS.flat().map((g) => ({ label: g.label, view: g.id })),
   { label: 'Settings', view: 'settings', sub: 'general' },
+  { label: 'Profiles & match history', hint: 'Career', view: 'profiles' },
   { label: 'Night Market', hint: 'Store', view: 'shop', sub: 'night' },
   { label: 'Bundles', hint: 'Store', view: 'shop', sub: 'bundles' },
   { label: 'Past bundles', hint: 'Store', view: 'shop', sub: 'past' },
@@ -81,6 +83,8 @@ const PALETTE: PaletteNav[] = [
   { label: 'Maps', hint: 'Hub', view: 'hub', sub: 'maps' },
   { label: 'Weapons', hint: 'Hub', view: 'hub', sub: 'weapons' },
   { label: 'My lineups', hint: 'Lineups', view: 'lineups', sub: 'mine' },
+  { label: 'Overlays (map, side, ranks)', hint: 'Settings', view: 'settings', sub: 'overlays' },
+  { label: 'Offline cache', hint: 'Settings', view: 'settings', sub: 'general' },
   { label: 'Accounts', hint: 'Settings', view: 'settings', sub: 'accounts' },
   { label: 'Stretch', hint: 'Settings', view: 'settings', sub: 'stretch' },
   { label: 'Boost', hint: 'Settings', view: 'settings', sub: 'boost' },
@@ -183,7 +187,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
         data-nav={id}
         onClick={() => go(id)}
         aria-current={on ? 'page' : undefined}
-        className={cx('press relative z-10 flex h-[38px] w-full shrink-0 items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
+        className={cx('press relative z-10 flex h-[clamp(28px,calc((100vh_-_286px)/14.8),38px)] w-full shrink-0 items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
       >
         <Icon size={20} weight={on ? 'fill' : 'regular'} />
         {label}
@@ -233,6 +237,20 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
   );
 });
 
+/** Where you are. Every move (sidebar, a player's name, a link) keeps the last place for Back. */
+interface Place {
+  view: View;
+  sub?: string;
+  profileQuery?: string;
+  mmrQuery?: string;
+}
+interface Visited extends Place {
+  scroll: number;
+  /** `data-focus` of what had the keyboard focus, so Back puts it where it was. */
+  focus?: string;
+}
+const samePlace = (a: Place, b: Place) => a.view === b.view && a.sub === b.sub && a.profileQuery === b.profileQuery && a.mmrQuery === b.mmrQuery;
+
 interface Alert {
   kind: 'session-expired';
   label: string;
@@ -240,11 +258,9 @@ interface Alert {
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
-  const [view, setView] = useState<View>('live');
-  const [sub, setSub] = useState<string | undefined>();
-  const [profileQuery, setProfileQuery] = useState<string | undefined>();
-  const [profileTab, setProfileTab] = useState<'history' | 'lifetime' | undefined>();
-  const [mmrQuery, setMmrQuery] = useState<string | undefined>();
+  const [place, setPlace] = useState<Place>({ view: 'live' });
+  const { view, sub, profileQuery, mmrQuery } = place;
+  const trail = useRef<Visited[]>([]);
   const [alert, setAlert] = useState<Alert | null>(null);
   const [palette, setPalette] = useState(false);
   const playerNav = useStore(playerNavStore);
@@ -252,7 +268,30 @@ export function App() {
   const videoPlaying = useVideoPlaying();
   const loadoutDirty = useLoadoutDirty();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingScroll = useRef<number | null>(null);
+  const pending = useRef<{ scroll: number; focus?: string } | null>(null);
+  const here = useRef(place);
+  here.current = place;
+  // The swap is instant: the new screen's own content eases in (.screen-in), nothing snapshots the window or blocks
+  // input. Stable across renders, so memoized screens and the key handler never go stale.
+  const visit = useCallback((next: Place) => {
+    if (samePlace(here.current, next)) return;
+    closeSkin();
+    const focus = pageFocus()?.closest<HTMLElement>('[data-focus]')?.dataset.focus;
+    trail.current.push({ ...here.current, scroll: scrollRef.current?.scrollTop ?? 0, focus });
+    if (trail.current.length > 30) trail.current.shift();
+    here.current = next;
+    pending.current = { scroll: 0 };
+    setPlace(next);
+  }, []);
+  const back = useCallback(() => {
+    const last = trail.current.pop();
+    if (!last) return;
+    closeSkin();
+    const { scroll, focus, ...to } = last;
+    pending.current = { scroll, focus };
+    here.current = to;
+    setPlace(to);
+  }, []);
 
   useEffect(() => {
     startStores();
@@ -260,24 +299,15 @@ export function App() {
     const offState = api.onState(setState);
     const offNav = api.onNav((v) => {
       const [main, tab] = v.split(':') as [View, string | undefined];
-      closeSkin();
       // "mmr:<puuid>" / "profiles:<puuid>" open that player (tray, screenshots).
       const isId = !!tab && /^[0-9a-f-]{36}$/i.test(tab);
-      if (main === 'mmr' && isId) setMmrQuery(tab);
-      if (main === 'profiles' && isId) {
-        setProfileQuery(tab);
-        setProfileTab('lifetime');
-      }
-      setView(main);
-      setSub(isId ? undefined : tab);
+      visit({ view: main, sub: isId ? undefined : tab, profileQuery: main === 'profiles' && isId ? tab : undefined, mmrQuery: main === 'mmr' && isId ? tab : undefined });
     });
     const offAlert = api.on<Alert>('alert', setAlert);
     // After a silent update relaunch: the window and tab it last showed, restored once.
     const offResume = api.on<UiResumeState>('resume', (ui) => {
-      setView(ui.view as View);
-      setSub(ui.sub);
-      if (ui.profileQuery) setProfileQuery(ui.profileQuery);
-      pendingScroll.current = ui.scrollTop;
+      pending.current = { scroll: ui.scrollTop };
+      setPlace({ view: ui.view as View, sub: ui.sub, profileQuery: ui.profileQuery });
     });
     return () => {
       offState();
@@ -285,7 +315,7 @@ export function App() {
       offAlert();
       offResume();
     };
-  }, []);
+  }, [visit]);
 
   // Reported to main on every change (plus a slow heartbeat for scroll drift) so a silent update
   // relaunch can restore roughly where the user left off, and so the safe-moment check knows
@@ -303,63 +333,66 @@ export function App() {
     return () => clearInterval(t);
   }, [view, sub, profileQuery, videoPlaying, loadoutDirty]);
 
+  // Back to where the last screen was scrolled. Its rows can take a moment (a saved view from disk), so this keeps
+  // trying briefly, and stops the moment you scroll or type yourself.
   useLayoutEffect(() => {
-    if (pendingScroll.current != null && scrollRef.current) {
-      scrollRef.current.scrollTop = pendingScroll.current;
-      pendingScroll.current = null;
-    }
-  }, [view]);
+    const want = pending.current;
+    const el = scrollRef.current;
+    pending.current = null;
+    if (!want || !el) return;
+    el.scrollTop = want.scroll;
+    if (!want.scroll && !want.focus) return;
+    let raf = 0;
+    const until = performance.now() + 1500;
+    const stop = () => cancelAnimationFrame(raf);
+    const settle = () => {
+      const target = want.focus ? el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(want.focus)}"]`) : null;
+      if (Math.abs(el.scrollTop - want.scroll) > 1) el.scrollTop = want.scroll;
+      const there = Math.abs(el.scrollTop - want.scroll) <= 1;
+      if (there && target) target.focus({ preventScroll: true });
+      if ((!there || (want.focus && !target)) && performance.now() < until) raf = requestAnimationFrame(settle);
+    };
+    settle();
+    const events = ['wheel', 'pointerdown', 'keydown'] as const;
+    events.forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }));
+    return () => {
+      stop();
+      events.forEach((e) => window.removeEventListener(e, stop));
+    };
+  }, [place]);
 
-  // Stable across renders (memoized children and the key handler never go stale). The swap is instant:
-  // the new screen's own content eases in (.screen-in), nothing snapshots the window or blocks input.
-  const navRef = useRef({ view, sub });
-  navRef.current = { view, sub };
-  const go = useCallback((v: View, tab?: string) => {
-    if (v === navRef.current.view && tab === navRef.current.sub) return;
-    closeSkin();
-    setView(v);
-    setSub(tab);
-    if (v !== navRef.current.view && scrollRef.current && pendingScroll.current == null) scrollRef.current.scrollTop = 0;
+  const navigate = useCallback((v: View, tab?: string) => visit({ view: v, sub: tab }), [visit]);
+  const openCareer = useCallback((q: string) => visit({ view: 'profiles', profileQuery: q }), [visit]);
+  const myCareer = useCallback(() => {
+    // Your own Riot ID was looked up: this page is your Career, not a step to go back to.
+    here.current = { view: 'profiles' };
+    setPlace(here.current);
   }, []);
-  const navigate = useCallback((v: View, tab?: string) => {
-    if (v === 'profiles') {
-      setProfileQuery(undefined);
-      setProfileTab('history');
-    }
-    go(v, tab);
-  }, [go]);
   const openSearch = useCallback(() => setPalette(true), []);
-  const toLoadout = useCallback(() => go('loadout'), [go]);
-  const hubProfile = useCallback(
-    (q: string) => {
-      setProfileQuery(q);
-      setProfileTab('history');
-      go('profiles');
-    },
-    [go],
-  );
-
+  const toLoadout = useCallback(() => navigate('loadout'), [navigate]);
   // Cached screen data belongs to one account: drop it when the signed-in account changes.
   const puuid = state?.conn.puuid;
   const lastPuuid = useRef(puuid);
-  if (puuid && lastPuuid.current && puuid !== lastPuuid.current) clearRpcCache();
+  if (puuid && lastPuuid.current && puuid !== lastPuuid.current) {
+    clearRpcCache();
+    trail.current = [];
+  }
   if (puuid) lastPuuid.current = puuid;
 
   // A Live row's "Full profile" / "Estimated MMR" opens that player by PUUID (no Name#Tag round-trip).
   useEffect(() => {
     if (!playerNav) return;
-    if (playerNav.view === 'mmr') setMmrQuery(playerNav.query);
-    else {
-      setProfileQuery(playerNav.query);
-      setProfileTab('lifetime');
-    }
-    go(playerNav.view);
+    visit(playerNav.view === 'mmr' ? { view: 'mmr', mmrQuery: playerNav.query } : { view: 'profiles', profileQuery: playerNav.query });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerNav?.n]);
 
-  // Ctrl+K palette, Ctrl+1…0 sidebar items.
+  // Ctrl+K palette, Ctrl+1…0 sidebar items, Alt+Left or the mouse's back button for Back.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (e.altKey && e.key === 'ArrowLeft' && !dialogOpen()) {
+        e.preventDefault();
+        return back();
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       if (e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -373,9 +406,18 @@ export function App() {
         }
       }
     };
+    const mouse = (e: MouseEvent) => {
+      if (e.button !== 3 || dialogOpen()) return;
+      e.preventDefault();
+      back();
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [navigate]);
+    window.addEventListener('mouseup', mouse);
+    return () => {
+      window.removeEventListener('keydown', k);
+      window.removeEventListener('mouseup', mouse);
+    };
+  }, [navigate, back]);
 
   const connected = state?.conn.status === 'connected';
   const valorant = !!state?.conn.valorant;
@@ -396,7 +438,7 @@ export function App() {
       <main className="relative min-w-0 flex-1 overflow-hidden">
         {/* window drag strip; stops short of the native window controls */}
         <div className="drag absolute inset-x-0 top-0 z-20 h-10 pr-[148px]" />
-        <div ref={scrollRef} className={cx('h-full pt-10 [scrollbar-gutter:stable]', view === 'collection' ? 'overflow-hidden' : 'overflow-y-auto')}>
+        <div ref={scrollRef} data-scroller className={cx('h-full pt-10 [scrollbar-gutter:stable]', view === 'collection' ? 'overflow-hidden' : 'overflow-y-auto')}>
           {/* Full height for screens that size themselves to the window (Collection's grid, Live's centred waiting
               state and full-bleed match views); content taller than that still scrolls the container. */}
           <div key={view} className={cx('screen-in', (view === 'collection' || view === 'live') && 'h-full')}>
@@ -406,14 +448,14 @@ export function App() {
           {view === 'loadout' && <LoadoutScreen connected={connected} />}
           {view === 'progress' && <ProgressScreen connected={connected} />}
           {view === 'party' && <PartyScreen connected={connected} valorant={valorant} />}
-          {view === 'profiles' && <ProfilesScreen key={state?.conn.puuid} connected={connected} myPuuid={state?.conn.puuid} initialQuery={profileQuery} initialTab={profileTab} historyQueue={settings?.historyQueue ?? ''} />}
+          {view === 'profiles' && <ProfilesScreen connected={connected} myPuuid={state?.conn.puuid} query={profileQuery} historyQueue={settings?.historyQueue ?? ''} onOpen={openCareer} onMe={myCareer} onBack={trail.current.length && profileQuery ? back : undefined} />}
           {view === 'mmr' && <MmrScreen connected={connected} myPuuid={state?.conn.puuid} initialQuery={mmrQuery} players={matchPlayers} />}
           {view === 'hub' && (
             <HubScreen
               connected={connected}
               riotClient={state?.conn.riotClient === 'up'}
               initialTab={sub as any}
-              onProfile={hubProfile}
+              onProfile={openCareer}
             />
           )}
           {view === 'lineups' && <LineupsScreen initialTab={sub === 'mine' || sub === 'library' ? sub : undefined} />}
@@ -439,7 +481,7 @@ export function App() {
                 tone="primary"
                 onClick={() => {
                   setAlert(null);
-                  go('settings', 'accounts');
+                  navigate('settings', 'accounts');
                 }}
               >
                 Sign in again

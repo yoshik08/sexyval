@@ -22,7 +22,7 @@ const enc = encodeURIComponent;
  * pd limiter priorities. A Live roster queues up to 6 pd calls per player; ranks and names are what
  * people look at first, so they jump the queue, then the history lists, then match details.
  */
-export const PRIORITY = { rank: 3, list: 2, detail: 0 } as const;
+export const PRIORITY = { rank: 3, list: 2, row: 0.15, page: 0.1, detail: 0 } as const;
 
 /** pd paths Riot only answers for the token's own player (anything else is 403 NONSELF_OPERATION); group 1 = puuid. */
 const SELF_ONLY = /^\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-fA-F-]{36})(?:[/?]|$)/;
@@ -70,6 +70,7 @@ export class RiotApi {
         limiter,
         maxRetries: retries,
         priority,
+        key: path,
       });
     };
     if (kind === 'pd') this.pdCalls++;
@@ -180,11 +181,14 @@ export class RiotApi {
     const want = endIndex - startIndex;
     return Array.isArray(list) && list.length > want ? { ...res, json: { ...res.json, History: list.slice(0, want), EndIndex: endIndex } } : res;
   }
-  matchDetails(id: string, liveIndex?: number) {
+  matchDetails(id: string, liveIndex?: number, priority: number = liveIndex == null ? PRIORITY.detail : 1 - liveIndex / 5) {
     // Prioritize the newest available match across the roster. Don't wait for
     // slow players before using spare slots. Lists and ranks still go first.
-    const priority = liveIndex == null ? PRIORITY.detail : 1 - liveIndex / 5;
     return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority });
+  }
+  /** Career opened a match that background analysis had already queued: it moves up instead of waiting its turn. */
+  raiseDetails(id: string, priority: number): void {
+    this.pdLimiter.raise(`/match-details/v1/matches/${id}`, priority);
   }
   names(puuids: string[]) {
     return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.rank });

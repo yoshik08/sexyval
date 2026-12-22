@@ -25,3 +25,25 @@ export function migrateStartupDefault(raw: { settingsVersion?: number; launchAtS
 export function loginItemOutOfSync(gotOpenAtLogin: boolean, wantOpenAtLogin: boolean): boolean {
   return gotOpenAtLogin !== wantOpenAtLogin;
 }
+
+/** Video cache size before 3.0, when it was the only limit. */
+const OLD_VIDEO_MB = 2048;
+
+export interface CacheSettings {
+  cacheVideos: boolean;
+  /** One limit for everything cached: half videos, a quarter images, a quarter data (3.0). */
+  cacheLimitMb: number;
+  videoCacheMaxMb: number;
+}
+
+/**
+ * Desktop 3.0: one cache limit instead of a video limit. A fresh install keeps watched videos, 512 MB in all. An
+ * upgrade keeps its choice (off stays off) and its video allowance: the total becomes twice that, so the video half
+ * is exactly what it was, custom sizes past the new range included.
+ */
+export function migrateCache(raw: Partial<CacheSettings>): CacheSettings {
+  if (!Object.keys(raw).length) return { cacheVideos: true, cacheLimitMb: 512, videoCacheMaxMb: 256 };
+  const size = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+  const cacheLimitMb = size(raw.cacheLimitMb) ? raw.cacheLimitMb : 2 * (size(raw.videoCacheMaxMb) ? raw.videoCacheMaxMb : OLD_VIDEO_MB);
+  return { cacheVideos: raw.cacheVideos ?? false, cacheLimitMb, videoCacheMaxMb: cacheLimitMb / 2 };
+}

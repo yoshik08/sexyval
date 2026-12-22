@@ -1,7 +1,12 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, Tray, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, nativeTheme, Notification, screen, shell, Tray, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import type { AppState, Phase, Settings, Toast } from '../shared/types';
-import { registerSchemes, handleApp, handleAssets, handleVideos, handleLocal, videoCacheInfo, clearVideoCache, MB } from './protocol';
+import { registerSchemes, handleApp, handleAssets, handleVideos, handleLocal, fetchVideo } from './protocol';
+import { VideoStore } from './videoStore';
+import { DiskCache, budgets } from './services/diskCache';
+import { createViewCache, loadLastAccount, saveLastAccount, type LastAccount } from './services/desktopCache';
+import { SavedApp } from '../core/savedApp';
+import { readJson, writeJson } from './paths';
 import { loadSettings, getSettings, updateSettings, onSettings, publicSettings } from './settings';
 import { dataDir } from './paths';
 import { log } from './log';
@@ -69,6 +74,21 @@ let valorantConfigDir = defaultValorantConfigDir();
 let coreApp: App | null = null;
 const recentToasts = new Map<string, number>();
 const rpc: Record<string, (...args: any[]) => unknown> = {};
+/** Settles when the services behind the RPCs run (or failed to start): the window loads while they start. */
+let servicesUp: () => void = () => undefined;
+const servicesReady = new Promise<void>((r) => (servicesUp = r));
+/** Disposable files (saved views, art, skin videos) and their one size limit (Settings > General > Offline cache). */
+const disk = new DiskCache(app.getPath('userData'), () => getSettings().cacheLimitMb);
+const videos = new VideoStore({
+  dir: dataDir('videos'),
+  saving: () => getSettings().cacheVideos && !getSettings().dataSaver && !quiet,
+  maxBytes: () => budgets(getSettings().cacheLimitMb).videos,
+  fetch: fetchVideo,
+  index: disk,
+});
+let saved: SavedApp | null = null;
+/** Whose data to show before Riot has answered, or while it can't: the account last on screen. */
+let lastAccount: LastAccount | null = null;
 /** Last work before the app exits (archives, native display, session tweaks). Awaited, max 8 s. */
 const beforeQuit: (() => Promise<void>)[] = [];
 let systems: SystemServices | null = null;
@@ -149,6 +169,10 @@ function iconPath(name = getSettings().appIcon): string {
 }
 
 function send(channel: string, payload: unknown): void {
+  // The saved copy replaces an empty answer, and full answers are saved (core/savedApp.ts).
+  const out = saved?.outgoing(channel, payload);
+  if (out && !out.send) return;
+  if (out) payload = out.value;
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
@@ -157,11 +181,17 @@ function send(channel: string, payload: unknown): void {
 // is hidden or minimized: the newest state goes out the moment it is shown again.
 let stateKey = '';
 let heldState: AppState | null = null;
-function sendState(s: AppState): void {
+/** Offline or still connecting: the saved account unlocks browsing. The status stays as it is, so nothing looks live. */
+function shownState(s: AppState): AppState {
+  if (s.conn.puuid || !saved?.owner) return s;
+  return { ...s, conn: { ...s.conn, puuid: saved.owner, account: s.conn.account ?? (lastAccount?.puuid === saved.owner ? lastAccount.label : undefined) } };
+}
+function sendState(raw: AppState): void {
+  const s = shownState(raw);
   const key = JSON.stringify(s, (k, v) => (k === 'lastPollAt' ? undefined : v));
   if (key === stateKey) return;
   if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) {
-    heldState = s;
+    heldState = raw;
     return;
   }
   stateKey = key;
@@ -342,6 +372,7 @@ async function startServices(): Promise<void> {
     dataDir('accounts.json'),
     authUrls,
     () => {
+      pickOwner();
       send('accounts', accounts?.list());
       pushHealth();
     },
@@ -353,6 +384,51 @@ async function startServices(): Promise<void> {
     { onSignedIn: ({ puuid }) => valWebSync?.onReauth(puuid) },
   );
   await accounts.load();
+  // Saved views first: they can be shown before anything below has reached Riot.
+  await disk.load();
+  lastAccount = await loadLastAccount();
+  const local = lockfilePath ?? defaultLockfilePath();
+  const clientRunning = await fsp.access(local).then(() => true, () => false);
+  const cache = createViewCache(disk, () => coreApp?.session.region ?? lastAccount?.region);
+  const connecting = () => !coreApp || coreApp.loop.state.conn.status === 'connecting';
+  saved = new SavedApp(cache, {
+    prefix: MOCK ? 'mock' : 'riot',
+    emit: send,
+    online: () => net.isOnline(),
+    localWishlist: true,
+    settle: async (until) => {
+      for (let i = 0; i < 200 && connecting(); i++) {
+        if (until === 'owner' ? saved?.owner : coreApp?.session.puuid === saved?.owner && coreApp?.session.ready) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    },
+    missing: (method) => `unknown rpc ${method}`,
+    onRemoved: (puuid) => {
+      removedAccount = puuid;
+      if (lastAccount?.puuid === puuid) void saveLastAccount((lastAccount = null));
+      pickOwner();
+    },
+    storage: async (clear, limit) => {
+      if (limit) updateSettings({ cacheLimitMb: limit });
+      if (clear === 'all' || clear === 'Videos') videos.stop();
+      return disk.info(clear);
+    },
+    ids: {
+      load: () => readJson<Record<string, string>>(dataDir('views', 'Players', 'ids.json'), {}),
+      save: (v) => void writeJson(dataDir('views', 'Players', 'ids.json'), v).catch(() => undefined),
+    },
+  });
+  // The Riot Client says who is playing within a moment; only without it is the last account shown straight away.
+  if (clientRunning && getSettings().accountMode !== 'pinned') setTimeout(() => pickOwner(true), 1500).unref?.();
+  else pickOwner(true);
+  writeListeners.add((f) => void disk.noteFile(f));
+  beforeQuit.push(async () => {
+    videos.stop();
+    await cache.flush();
+    await disk.flush();
+  });
+  // After the first screens are up; lightweight mode puts it off until the game closes.
+  setTimeout(() => deferWhileLite('cache-scan', () => void disk.scan().catch((e) => log.warn('cache scan', e))), 12_000).unref?.();
   // Smart Store Sync route (Settings > Network): store requests only; sign-in never uses it.
   const netRouter = new NetRouter(() => ({ mode: getSettings().netMode, proxyUrl: getSettings().proxyUrl }), undefined, () => pushHealth());
   const mockHandle = mock;
@@ -365,7 +441,7 @@ async function startServices(): Promise<void> {
       : undefined,
     accounts,
     userinfoUrl: authUrls.userinfo,
-    session: { lockfilePath: lockfilePath ?? defaultLockfilePath(), shooterLogPath: shooterLogPath ?? defaultShooterLogPath(), overrideGlz, overridePd, overrideShared },
+    session: { onAccount: (p) => ((sessionAccount = p), pickOwner()), lockfilePath: local, shooterLogPath: shooterLogPath ?? defaultShooterLogPath(), overrideGlz, overridePd, overrideShared },
     offersBase: MOCK && mockHandle ? `${mockHandle.base}/henrik` : undefined,
     route: netRouter,
     riotPage: desktopRiotPage(() => win),
@@ -378,9 +454,14 @@ async function startServices(): Promise<void> {
     emitState: sendState,
     toast,
     notify,
+    // A slow or rate limited Riot: show what arrived and offer the rest, like Android's Career.
+    profileDeadlineMs: 25_000,
+    profileParts: true,
     quiet: () => quiet,
     deferWhileLite,
     onState: (s) => {
+      saved?.onState(s);
+      rememberAccount(s);
       overlay.update(s);
       rosterOverlay.update(s);
       onPhase(s);
@@ -413,6 +494,13 @@ async function startServices(): Promise<void> {
     relaunch: relaunchSoon,
   });
   coreApp = core;
+  saved.attach(core);
+  // Attached after the account was picked: what the window asked for meanwhile is sent now.
+  if (saved.owner) {
+    send('shop', saved.shop());
+    send('wishlist', core.shop.wish.ids(saved.owner));
+  }
+  servicesUp();
   loop = core.loop;
   shop = core.shop;
   valWebSync = core.valWebSync;
@@ -429,12 +517,10 @@ async function startServices(): Promise<void> {
   );
   events.start();
 
-  Object.assign(rpc, core.rpc, {
+  Object.assign(rpc, {
     // ---- desktop only ----
     'overlay:displayMode': () => checkDisplayMode().then(() => displayMode),
     'overlay:displays': () => listDisplays(),
-    'videos:info': () => videoCacheInfo(dataDir('videos')),
-    'videos:clear': () => clearVideoCache(dataDir('videos')).then(() => videoCacheInfo(dataDir('videos'))),
     'vault:openFolder': () => (vault ? shell.openPath(vault.root) : undefined),
     'replays:reveal': async (id: unknown) => {
       const f = typeof id === 'string' && id.length <= 64 && id ? await core.replays.filePath(id) : null;
@@ -511,9 +597,33 @@ async function checkDisplayMode(): Promise<void> {
   }
 }
 
+/** Whose saved views are in use: the session's account, else the pinned one, else the last one on screen. */
+let ownerSettled = false;
+let sessionAccount: string | null = null;
+/** Its sign-in was removed: not shown again unless the Riot Client signs in to it. */
+let removedAccount: string | undefined;
+function pickOwner(settled = false): void {
+  if (settled) ownerSettled = true;
+  if (!saved) return;
+  if (removedAccount && accounts?.list().some((a) => a.puuid === removedAccount)) removedAccount = undefined; // added again
+  const pinned = getSettings().accountMode === 'pinned' ? accounts?.list().find((a) => a.active)?.puuid : undefined;
+  const last = saved.owner ?? (ownerSettled ? lastAccount?.puuid : undefined);
+  const next = sessionAccount ?? pinned ?? (last === removedAccount ? undefined : last);
+  if (saved.select(next) && loop) sendState(loop.state);
+}
+function rememberAccount(s: AppState): void {
+  const { puuid, status } = s.conn;
+  if (!puuid || status !== 'connected' || (puuid === removedAccount && s.conn.tokenSource === 'signin')) return;
+  const label = s.conn.account ?? (s.me?.name ? `${s.me.name}#${s.me.tag ?? ''}` : lastAccount?.puuid === puuid ? lastAccount.label : undefined);
+  const region = coreApp?.session.region ?? undefined;
+  if (lastAccount?.puuid === puuid && lastAccount.label === label && lastAccount.region === region) return;
+  lastAccount = { puuid, label, region };
+  void saveLastAccount(lastAccount);
+}
+
 function registerIpc(): void {
-  handle('state:get', () => loop?.state);
-  handle('shop:get', () => shop?.view ?? { status: 'idle', daily: [], wallet: null });
+  handle('state:get', () => loop && shownState(loop.state));
+  handle('shop:get', () => servicesReady.then(() => (coreApp && saved ? saved.shop() : { status: 'idle', daily: [], wallet: null })));
   handle('shop:refresh', () => shop?.refresh());
   // The renderer never sees the HenrikDev key, only that one is set.
   handle('settings:get', () => publicSettings());
@@ -538,9 +648,15 @@ function registerIpc(): void {
     'warp:install': () => warp.installWarp(),
   });
   handle('rpc', async (method: unknown, args: unknown) => {
-    if (typeof method !== 'string' || !Object.prototype.hasOwnProperty.call(rpc, method)) throw new Error(`unknown rpc ${String(method)}`);
+    if (typeof method !== 'string') throw new Error(`unknown rpc ${String(method)}`);
+    const list = Array.isArray(args) ? args : [];
     try {
-      return await rpc[method](...(Array.isArray(args) ? args : []));
+      // This window's own (update, stretch, warp…); everything else goes through the saved views (core/savedApp.ts).
+      if (Object.prototype.hasOwnProperty.call(rpc, method)) return await rpc[method](...list);
+      await servicesReady;
+      if (Object.prototype.hasOwnProperty.call(rpc, method)) return await rpc[method](...list);
+      if (!coreApp || !saved) throw new Error('SexyVal is still starting. Try again in a moment.');
+      return await saved.rpc(method, ...list);
     } catch (e) {
       log.warn(`rpc ${method} failed`, e);
       throw e;
@@ -594,8 +710,8 @@ if (!app.requestSingleInstanceLock()) {
     resume = new ResumeStore(dataDir('resume.json'));
     resumed = await resume.consume().catch(() => null);
     handleApp(path.join(app.getAppPath(), 'dist-renderer'));
-    handleAssets(dataDir('assets', 'img'));
-    handleVideos({ dir: dataDir('videos'), cacheEnabled: () => getSettings().cacheVideos && !quiet, maxBytes: () => getSettings().videoCacheMaxMb * MB });
+    handleAssets(dataDir('assets', 'img'), disk);
+    handleVideos(videos);
     registerIpc();
     win = createWindow();
     if (recoveredNote) win.webContents.once('did-finish-load', () => toast('info', recoveredNote));
@@ -613,6 +729,7 @@ if (!app.requestSingleInstanceLock()) {
     try {
       await startServices();
     } catch (e) {
+      servicesUp();
       log.error('startup failed', e);
       const msg = `SexyVal couldn't start: ${(e as Error).message}`;
       if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => toast('error', msg));

@@ -25,7 +25,7 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  */
 export class RateLimiter {
   private active = 0;
-  private queue: { run: () => void; priority: number }[] = [];
+  private queue: { run: () => void; priority: number; key?: string }[] = [];
   private pausedUntil = 0;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -51,15 +51,22 @@ export class RateLimiter {
     this.pausedUntil = Math.max(this.pausedUntil, this.now() + ms);
   }
 
-  async schedule<T>(fn: () => Promise<T>, priority = 0): Promise<T> {
+  /** Sorted insert: after every item with the same or a higher priority. */
+  private enqueue(item: { run: () => void; priority: number; key?: string }): void {
+    let i = this.queue.length;
+    while (i > 0 && this.queue[i - 1].priority < item.priority) i--;
+    this.queue.splice(i, 0, item);
+  }
+
+  /** Background work asked for this first and it still waits; now someone is looking at it: move it up. */
+  raise(key: string, priority: number): void {
+    const i = this.queue.findIndex((q) => q.key === key && q.priority < priority);
+    if (i >= 0) this.enqueue({ ...this.queue.splice(i, 1)[0], priority });
+  }
+
+  async schedule<T>(fn: () => Promise<T>, priority = 0, key?: string): Promise<T> {
     if (this.active >= this.opts.concurrency) {
-      await new Promise<void>((resolve) => {
-        const item = { run: resolve, priority };
-        // Sorted insert: after every item with the same or a higher priority.
-        let i = this.queue.length;
-        while (i > 0 && this.queue[i - 1].priority < priority) i--;
-        this.queue.splice(i, 0, item);
-      });
+      await new Promise<void>((resolve) => this.enqueue({ run: resolve, priority, key }));
     } else {
       this.active++;
     }
@@ -92,6 +99,8 @@ export interface RetryOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Limiter priority for every attempt of this request (higher goes first). */
   priority?: number;
+  /** Names the request while it waits, for `RateLimiter.raise`. */
+  key?: string;
 }
 
 /** Runs a request, retrying on 429 (honoring Retry-After) and 5xx (exp backoff). */
@@ -110,7 +119,7 @@ export async function withRetry<R extends RetryableResponse>(doRequest: () => Pr
       }
       return response;
     };
-    const res = opts.limiter ? await opts.limiter.schedule(run, opts.priority ?? 0) : await run();
+    const res = opts.limiter ? await opts.limiter.schedule(run, opts.priority ?? 0, opts.key) : await run();
     if (res.status === 429 && attempt < max) {
       const ra = parseRetryAfter(res.headers.get('retry-after')) ?? base * 2 ** attempt;
       if (!opts.limiter) await sleep(ra);

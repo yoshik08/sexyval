@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../lib/dialog';
 import type { LibraryLineup, LineupLibraryView, Lineup } from '../../../shared/features';
 import { ago, cx } from '../lib/format';
 import { img } from '../lib/media';
@@ -45,14 +46,11 @@ const DIFF_TONE: Record<string, string> = { easy: 'text-win', medium: 'text-warn
 function LineupSheet({ l, agentName, onClose }: { l: LibraryLineup; agentName: string; onClose: () => void }) {
   const settings = useSettings();
   useBackWhile(true, onClose);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(onClose, box);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8 m:z-[60] m:items-stretch m:bg-black m:p-0" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="sheet-in w-full max-w-[980px] overflow-hidden rounded-[24px] bg-[#0c0c0e] ring-1 ring-white/10 m:overflow-y-auto m:rounded-none m:pb-[var(--sab)] m:pt-[var(--sat)] m:ring-0" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} className="sheet-in outline-none w-full max-w-[980px] overflow-hidden rounded-[24px] bg-[#0c0c0e] ring-1 ring-white/10 m:overflow-y-auto m:rounded-none m:pb-[var(--sab)] m:pt-[var(--sat)] m:ring-0" onClick={(e) => e.stopPropagation()}>
         <div className="relative aspect-video bg-black">
           {l.video ? (
             <VideoPlayer src={l.video} poster={l.thumbnail} alt={l.title} autoPlay sound={settings?.soundOn ?? false} onSoundChange={(on) => void saveSettings({ soundOn: on })} className="absolute inset-0" />

@@ -226,6 +226,16 @@ th {
   }
 }
 
+/* Settings: two columns that fill up independently, so a short card leaves no hole beside a tall one. */
+.settings-cols {
+  columns: 2;
+  column-gap: 32px;
+}
+.settings-cols > * {
+  break-inside: avoid;
+  padding-bottom: 36px;
+}
+
 /* ---------- Press / hover ---------- */
 .press {
   transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), opacity var(--dur-quick) var(--ease-out);
@@ -241,6 +251,10 @@ select:focus-visible,
 input:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.9);
   outline-offset: 2px;
+}
+/* A dialog takes focus so Tab and Escape work from it; it isn't a control, so it draws no ring. */
+[tabindex='-1']:focus-visible {
+  outline: none;
 }
 input:focus-visible,
 select:focus-visible {

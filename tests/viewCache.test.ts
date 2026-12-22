@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DataFiles } from '../core/platform';
-import { ViewCache } from '../mobile/viewCache';
-import { cacheGroup, evict } from '../mobile/cacheStorage';
+import { ViewCache } from '../core/services/viewCache';
+import { cacheGroup, evict } from '../shared/cacheStorage';
 import { homeRetry, mergeProfile, ruleFor } from '../shared/savedViews';
 import { memoryPlatform } from './platform/memory';
 

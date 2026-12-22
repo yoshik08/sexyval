@@ -35,9 +35,17 @@ export class MatchArchiveStore {
     if (next === kept) return;
     this.lists.set(puuid, next);
     if (this.timers.has(puuid)) return;
-    this.timers.set(puuid, setTimeout(() => {
-      this.timers.delete(puuid);
-      void writeJson(this.file(puuid), { version: 1, matches: this.lists.get(puuid) ?? [] }).catch((e) => log.warn('match archive save failed', e));
-    }, 1500));
+    this.timers.set(puuid, setTimeout(() => void this.write(puuid), 1500));
+  }
+
+  private write(puuid: string): Promise<void> {
+    clearTimeout(this.timers.get(puuid));
+    this.timers.delete(puuid);
+    return writeJson(this.file(puuid), { version: 1, matches: this.lists.get(puuid) ?? [] }).catch((e) => log.warn('match archive save failed', e));
+  }
+
+  /** At quit: what was recorded in the last moment. */
+  async flush(): Promise<void> {
+    await Promise.all([...this.timers.keys()].map((p) => this.write(p)));
   }
 }
