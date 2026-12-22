@@ -510,7 +510,9 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
 
   const pref = settings?.mmrView ?? 'auto';
   const tv = shown ?? undefined;
-  const mode: 'solo' | 'team' = !tv ? 'solo' : pref === 'auto' ? (stackedGames(tv.team.estimate.team) ? 'team' : 'solo') : pref;
+  // Solo unless you picked the team view: the same estimate the chips show. It used to follow the stacks found so far,
+  // so the headline changed model whenever a premade lookup came back.
+  const mode: 'solo' | 'team' = tv && pref === 'team' ? 'team' : 'solo';
   const soloView = tv?.solo;
   const picks = players.filter((p) => !p.isMe && p.name);
   return (

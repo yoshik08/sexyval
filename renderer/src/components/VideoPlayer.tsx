@@ -313,6 +313,8 @@ export function HoverPreview({ srcs, onStop }: { srcs: string[]; onStop: () => v
   if (!url) return null;
   return (
     <video
+      // A new element per clip: the old one's cleanup unloads it, which emptied the next clip when they shared one.
+      key={url}
       ref={ref}
       src={url}
       muted
