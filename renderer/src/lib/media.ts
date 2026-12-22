@@ -18,11 +18,12 @@ export function img(url?: string | null): string | undefined {
 }
 
 /**
- * `preview: true` marks a hover preview: the main process never caches it and runs at most two at once,
- * so skimming a grid cannot flood the connection. Deliberate plays (detail view) stream and may cache.
+ * `preview: true` marks a hover preview: the main process finishes and keeps its clip only once it has been watched
+ * for a moment (main/videoStore.ts), so skimming a grid cannot flood the connection. `fresh`: a retry after a playback
+ * error, so the saved copy is suspect.
  * On Android a hold (350 ms) is deliberate too: given settings, it may populate the cache like the sheet.
  */
-export function video(url?: string | null, opts: { preview?: boolean; settings?: Pick<Settings, 'cacheVideos' | 'videoCacheMaxMb' | 'dataSaver'> | null } = {}): string | undefined {
+export function video(url?: string | null, opts: { preview?: boolean; fresh?: boolean; settings?: Pick<Settings, 'cacheVideos' | 'videoCacheMaxMb' | 'dataSaver'> | null } = {}): string | undefined {
   if (!url) return undefined;
   const path = `${base.video}${b64url(url)}`;
   // MainActivity forwards path segments only. Only a deliberate play (with settings) may populate the native cache.
@@ -31,7 +32,7 @@ export function video(url?: string | null, opts: { preview?: boolean; settings?:
     const cached = `${path}/${s.dataSaver || !s.cacheVideos ? 0 : s.videoCacheMaxMb}`;
     return opts.preview ? `${cached}?p=1` : cached;
   }
-  return opts.preview ? `${path}?p=1` : path;
+  return opts.preview ? `${path}?p=1` : opts.fresh && base.video !== '/_sv/video/' ? `${path}?r=1` : path;
 }
 
 export function warmVideo(src: string, settings: Pick<Settings, 'dataSaver'> | null): void {

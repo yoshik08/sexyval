@@ -132,7 +132,8 @@ describe('svasset:// never serves the placeholder', () => {
     const first = await serveAsset(req(KNIFE), dir);
     expect(first.status).toBe(200);
     expect(Buffer.from(await first.arrayBuffer()).equals(png('knife'))).toBe(true);
-    expect((await fs.readFile(assetCacheFile(dir, new URL(KNIFE)))).equals(png('knife'))).toBe(true);
+    // Saved behind the answer, so a slow or full disk never delays the picture.
+    await vi.waitFor(async () => expect((await fs.readFile(assetCacheFile(dir, new URL(KNIFE)))).equals(png('knife'))).toBe(true));
     images.delete(KNIFE);
     const again = await serveAsset(req(KNIFE), dir);
     expect(again.status).toBe(200);

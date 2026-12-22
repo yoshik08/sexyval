@@ -395,7 +395,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                         <p className="mt-0.5 text-sm text-muted">{selSkin ? weapon.name : 'Standard skin'}</p>
                       </div>
                       {selSkin && (
-                        <Btn size="sm" onClick={() => openSkin(selSkin.id, { startLevel: selLevel })}>
+                        <Btn size="sm" onClick={() => openSkin(selSkin.id, { startLevel: selLevel, startVariant: gun?.chromaId })}>
                           <Play size={11} weight="fill" /> Watch
                         </Btn>
                       )}

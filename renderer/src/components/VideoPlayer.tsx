@@ -21,6 +21,7 @@ export function VideoPlayer({
   sound,
   onSoundChange,
   onEnded,
+  onFail,
   className,
 }: {
   src: string;
@@ -30,12 +31,14 @@ export function VideoPlayer({
   sound: boolean;
   onSoundChange: (on: boolean) => void;
   onEnded?: () => void;
+  /** The clip can't be played: true when the caller shows something else instead of the error. */
+  onFail?: () => boolean;
   className?: string;
 }) {
-  // Data saver (phone): videos start only when you press play.
+  // Data saver: videos start only when you press play.
   const settings = useSettings();
   const saver = settings?.dataSaver ?? onPhone;
-  const manual = onPhone && saver;
+  const manual = saver;
   const autoPlay = autoPlayWanted && !saver;
   const box = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
@@ -49,7 +52,7 @@ export function VideoPlayer({
   const [uiVisible, setUiVisible] = useState(true);
   const [full, setFull] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const url = video(src, { settings });
+  const url = video(src, { settings, fresh: nonce > 0 });
 
   useEffect(() => {
     const el = vid.current;
@@ -187,7 +190,10 @@ export function VideoPlayer({
             releasePlayback(vid.current!);
             onEnded?.();
           }}
-          onError={() => setState('error')}
+          onError={() => {
+            // Offline or a missing file: the caller may have another clip of the same skin.
+            if (!onFail?.()) setState('error');
+          }}
           className={cx('absolute inset-0 h-full w-full object-contain transition-opacity duration-[420ms] ease-out', started ? 'opacity-100' : 'opacity-0')}
         />
       )}
@@ -273,27 +279,38 @@ export function VideoPlayer({
 }
 
 /**
- * Tile hover preview: muted, loops, plays only while the pointer rests on the tile and the tile is on
- * screen. On leave it drops its connection (pausing alone would keep downloading).
+ * Tile hover preview: muted, loops, one at a time. Mounted only while the pointer rests on the tile, and gone (with its
+ * connection; pausing alone would keep downloading) the moment the page scrolls, the window loses focus or another
+ * video starts. A clip that fails is replaced by the next best one; with none left the artwork simply stays.
  */
-export function HoverPreview({ src, active }: { src?: string; active: boolean }) {
+export function HoverPreview({ srcs, onStop }: { srcs: string[]; onStop: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [at, setAt] = useState(0);
   const [ready, setReady] = useState(false);
-  const url = video(src, { preview: true });
+  const stop = useRef(onStop);
+  stop.current = onStop;
+  const url = video(srcs[at], { preview: true });
   useEffect(() => {
     const el = ref.current;
-    if (!el || !active) return;
+    if (!el) return;
+    if (!document.hasFocus()) return stop.current();
     claimPlayback(el);
     void el.play().catch(() => undefined);
-    const io = new IntersectionObserver(([e]) => !e.isIntersecting && el.pause());
-    io.observe(el);
+    return () => unloadVideo(el);
+  }, [url]);
+  useEffect(() => {
+    const end = () => stop.current();
+    const hidden = () => document.hidden && end();
+    window.addEventListener('blur', end);
+    window.addEventListener('scroll', end, true);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
-      io.disconnect();
-      unloadVideo(el);
-      setReady(false);
+      window.removeEventListener('blur', end);
+      window.removeEventListener('scroll', end, true);
+      document.removeEventListener('visibilitychange', hidden);
     };
-  }, [active, url]);
-  if (!url || !active) return null;
+  }, []);
+  if (!url) return null;
   return (
     <video
       ref={ref}
@@ -302,9 +319,13 @@ export function HoverPreview({ src, active }: { src?: string; active: boolean })
       playsInline
       loop
       preload="none"
+      data-preview
       onPlaying={() => setReady(true)}
-      onError={() => setReady(false)}
-      className={cx('pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms] ease-out', ready ? 'opacity-100' : 'opacity-0')}
+      onError={() => {
+        setReady(false);
+        setAt((i) => i + 1);
+      }}
+      className={cx('pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-180 ease-out', ready ? 'opacity-100' : 'opacity-0')}
     />
   );
 }

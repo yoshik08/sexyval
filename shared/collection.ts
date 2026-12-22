@@ -160,7 +160,21 @@ export function bestLevel(skin: Pick<CatalogSkin, 'levels'>): number {
 }
 
 export function previewVideo(skin: CatalogSkin): string | undefined {
-  return skin.levels[bestLevel(skin)]?.video ?? skin.chromas.find((c) => c.video)?.video;
+  return previewVideos(skin)[0];
+}
+
+/** Clips to try for a preview, best first: the highest upgrade down to the base, then the variants. */
+export function previewVideos(skin: Pick<CatalogSkin, 'levels' | 'chromas'>): string[] {
+  return [...new Set([...[...skin.levels].reverse().map((l) => l.video), ...skin.chromas.map((c) => c.video)].filter((v): v is string => !!v))];
+}
+
+/** The next upgrade to show when the clip at `index` can't be played: the nearest one below it with another clip. */
+export function lowerLevel(skin: Pick<CatalogSkin, 'levels'>, index: number, failed: ReadonlySet<string>): number | undefined {
+  for (let i = index - 1; i >= 0; i--) {
+    const v = skin.levels[i]?.video;
+    if (v && !failed.has(v)) return i;
+  }
+  return undefined;
 }
 
 /** Index of skins by any level/chroma id -> skin id (shop offers use level ids). */

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { onPhone } from '../lib/platform';
 import { api } from '../lib/api';
 import type { CatalogChroma, CatalogLevel, CatalogSkin } from '../../../shared/features';
-import { bestLevel, chromaOwned, isSkinOwned, levelOwned } from '../../../shared/collection';
+import { bestLevel, chromaOwned, isSkinOwned, levelOwned, lowerLevel } from '../../../shared/collection';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { cx, fmtNum } from '../lib/format';
 import { img } from '../lib/media';
 import { morphArt } from '../lib/motion';
 import { BellRinging, Bell, Check, Lock, Play, X } from '../lib/icons';
 import { ownedSets, saveSettings, toggleWish, useCatalog, useOwned, useQuote, useSettings, useWishlist } from '../lib/store';
+import { useDialog } from '../lib/dialog';
 import { Btn } from './kit';
 import { Img, PriceTag, TierMark, tint } from './ui';
 import { VideoPlayer } from './VideoPlayer';
@@ -24,6 +25,8 @@ export interface SkinContext {
   source?: string;
   /** Level to show first (e.g. the one equipped in the loadout). */
   startLevel?: number;
+  /** Variant to show first; wins over startLevel when it isn't the default look. */
+  startVariant?: string;
 }
 
 let openState: { skinId: string; ctx?: SkinContext } | null = null;
@@ -93,7 +96,7 @@ export function SkinDetail() {
   const catalog = useCatalog();
   const skin = useMemo(() => catalog.skins.find((s) => s.id === open?.skinId), [catalog.skins, open?.skinId]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !onPhone) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -103,6 +106,8 @@ export function SkinDetail() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
+  const sheet = useRef<HTMLElement>(null);
+  useDialog(closeSkin, sheet, !!open && !onPhone);
   if (!open) return null;
   // Phones and small tablets (docs/android-design.md C5, C6): a full-height bottom sheet, stage on top.
   if (windowClass !== 'expanded') {
@@ -115,7 +120,7 @@ export function SkinDetail() {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label={skin?.name ?? 'Skin'}>
       <button className="absolute inset-0 cursor-default bg-black/75" aria-label="Close" tabIndex={-1} onClick={closeSkin} />
-      <section className="relative grid h-[min(88vh,800px)] w-[min(1240px,100%)] grid-cols-1 overflow-hidden rounded-[32px] bg-[#09090a] ring-1 ring-white/10 lg:grid-cols-[minmax(0,1fr)_clamp(340px,32vw,400px)]">
+      <section ref={sheet} tabIndex={-1} className="relative grid h-[min(88vh,800px)] w-[min(1240px,100%)] grid-cols-1 overflow-hidden rounded-[32px] bg-[#09090a] outline-none ring-1 ring-white/10 lg:grid-cols-[minmax(0,1fr)_clamp(340px,32vw,400px)]">
         {skin ? <Body key={skin.id} skin={skin} ctx={open.ctx} /> : <div className="col-span-full p-10 text-sm text-muted">This skin is not in the catalog yet.</div>}
         <button onClick={closeSkin} className="press absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-ink hover:bg-white/20" aria-label="Close">
           <X size={16} weight="bold" />
@@ -159,7 +164,11 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
 
   // Start on the best upgrade (the highest level with a video), like the hold preview; a caller may ask for another.
   const start = ctx?.startLevel != null && skin.levels[ctx.startLevel] ? ctx.startLevel : bestLevel(skin);
-  const [sel, setSel] = useState<Sel>({ kind: 'level', index: start });
+  const variant = ctx?.startVariant ? skin.chromas.findIndex((c) => c.id === ctx.startVariant) : -1;
+  const [sel, setSel] = useState<Sel>(variant > 0 ? { kind: 'chroma', index: variant } : { kind: 'level', index: start });
+  // Clips that wouldn't play. Until you choose a level yourself, the next best one takes over.
+  const failed = useRef(new Set<string>());
+  const chosen = useRef(ctx?.startLevel != null || variant > 0);
   const [sequence, setSequence] = useState(false);
   const level = skin.levels[sel.kind === 'level' ? sel.index : 0];
   const chroma = sel.kind === 'chroma' ? skin.chromas[sel.index] : undefined;
@@ -172,8 +181,17 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
 
   const playAll = () => {
     if (!videoLevels.length) return;
+    chosen.current = true;
     setSequence(true);
     setSel({ kind: 'level', index: videoLevels[0] });
+  };
+  const onFail = (): boolean => {
+    if (videoSrc) failed.current.add(videoSrc);
+    if (chosen.current || sel.kind !== 'level' || !navigator.onLine) return false;
+    const lower = lowerLevel(skin, sel.index, failed.current);
+    if (lower == null) return false;
+    setSel({ kind: 'level', index: lower });
+    return true;
   };
   const next = () => {
     if (!sequence) return;
@@ -232,7 +250,7 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
           <Img data-art-dest loading={onPhone ? 'eager' : 'lazy'} src={img(still)} alts={stillAlts} alt={skin.name} className="absolute inset-x-[8%] top-[12%] h-[70%] w-[84%] object-contain drop-shadow-[0_26px_36px_rgba(0,0,0,0.6)]" />
         </div>
         {videoSrc ? (
-          <VideoPlayer key={`${sel.kind}-${sel.index}`} src={videoSrc} alt={skin.name} autoPlay sound={settings?.soundOn ?? true} onSoundChange={(on) => void saveSettings({ soundOn: on })} onEnded={next} className="absolute inset-0" />
+          <VideoPlayer key={`${sel.kind}-${sel.index}`} src={videoSrc} alt={skin.name} autoPlay sound={settings?.soundOn ?? true} onSoundChange={(on) => void saveSettings({ soundOn: on })} onEnded={next} onFail={onFail} className="absolute inset-0" />
         ) : (
           <p className="absolute bottom-5 left-6 text-xs text-faint">Riot has not published a video for this {chroma ? 'variant' : 'level'}.</p>
         )}
@@ -310,6 +328,7 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
                 <button
                   key={l.id}
                   onClick={() => {
+                    chosen.current = true;
                     setSequence(false);
                     setSel({ kind: 'level', index: i });
                   }}
@@ -336,6 +355,7 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
                   <button
                     key={c.id}
                     onClick={() => {
+                      chosen.current = true;
                       setSequence(false);
                       setSel({ kind: 'chroma', index: i });
                     }}

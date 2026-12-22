@@ -2,7 +2,7 @@ import { onPhone } from '../lib/platform';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TIER_REWARD, TIER_STANDARD, type CatalogExtra, type CatalogSkin, type CatalogTier, type ExtraKind, type OwnedFilter, type PriceMap, type SkinFilter, type SkinSort } from '../../../shared/features';
-import { countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, previewVideo } from '../../../shared/collection';
+import { countSkins, extraOwned, filterExtras, filterSkins, isSkinOwned, previewVideos } from '../../../shared/collection';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { api } from '../lib/api';
 import { cx, fmtNum } from '../lib/format';
@@ -245,7 +245,7 @@ export function CollectionScreen() {
   const hoverOn = usePreviews();
   const tileFor = (s: CatalogSkin): TileData => {
     const tier = tierBy.get(s.tierId ?? '');
-    const pv = previewVideo(s);
+    const pv = previewVideos(s);
     const [art, ...artAlts] = catalogSkinArt(s);
     return {
       id: s.id,
@@ -255,8 +255,8 @@ export function CollectionScreen() {
       sub: [weaponBy.get(s.weaponId)?.name, tier?.name].filter(Boolean).join(' · '),
       tierColor: tier?.color,
       owned: sets ? isSkinOwned(s, sets) : null,
-      previewVideo: pv,
-      hasVideo: !!pv,
+      previewVideos: pv,
+      hasVideo: pv.length > 0,
       price: <PriceTag quote={prices[s.id]} size="sm" />,
     };
   };
@@ -381,7 +381,7 @@ export function CollectionScreen() {
                 <SkinCard
                   size="sm"
                   className="!aspect-auto h-full"
-                  s={{ id: t.id, name: t.name, art: t.art, artAlts: t.artAlts, color: t.tierColor, tierIcon: tierBy.get(s.tierId ?? '')?.icon, owned: t.owned, price: <PriceTag quote={prices[s.id]} size="sm" />, preview: t.previewVideo }}
+                  s={{ id: t.id, name: t.name, art: t.art, artAlts: t.artAlts, color: t.tierColor, tierIcon: tierBy.get(s.tierId ?? '')?.icon, owned: t.owned, price: <PriceTag quote={prices[s.id]} size="sm" />, preview: t.previewVideos?.[0] }}
                   onOpen={(art) => openSkin(s.id, undefined, art)}
                 />
               ) : (
