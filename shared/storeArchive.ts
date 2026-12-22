@@ -226,52 +226,119 @@ export function isShopHistoryFile(x: any): x is ShopHistoryFile {
 
 export interface SkinSighting {
   skinId: string;
+  /** Daily stores plus Night Markets it was in. */
   count: number;
+  /** Daily rotations: one per date per account. */
+  daily: number;
+  /** Night Markets: one per event, however many days of it were captured. */
+  night: number;
   last: string;
+  /** The daily dates, and the first captured day of each Night Market. */
   dates: string[];
 }
 
+export interface NightEvent {
+  account: string;
+  first: string;
+  last: string;
+  skins: Set<string>;
+}
+
+const DAY_MS = 86400_000;
+const daysApart = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / DAY_MS;
+/** 2026's Night Markets ran 13 to 25 days, and the next one never opened within 35 days of the last opening. */
+const NIGHT_MAX_DAYS = 28;
+
 /**
- * Per-skin sightings across one account's days. A daily store counts once per day. A Night Market lasts about two
- * weeks, so a skin in it counts once per run (consecutive captured days), not once per day; `night: false` leaves
- * the Night Market out entirely (the "most repeated" stat is about the daily store).
+ * One account's Night Markets. Its six offers stay the same for the whole event (13 to 25 days in 2026), so days are
+ * one event when their offers match, even with days missing or a store read in between that had no Night Market in it.
+ * A day with only some of the offers joins its event as long as no captured day without a market lies between.
  */
-export function sightings(days: ShopDay[], opts: { night?: boolean } = {}): Map<string, SkinSighting> {
-  const m = new Map<string, SkinSighting>();
-  let prevNight = new Set<string>();
-  for (const d of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
-    const night = opts.night === false ? [] : (d.night ?? []);
-    const nightIds = new Set(night.map((i) => i.skinId).filter((id): id is string => !!id));
-    const counted = new Set<string>();
-    for (const it of [...d.daily, ...night]) {
-      if (!it.skinId || counted.has(it.skinId)) continue;
-      counted.add(it.skinId);
-      const s = m.get(it.skinId) ?? { skinId: it.skinId, count: 0, last: d.date, dates: [] };
-      const daily = d.daily.some((x) => x.skinId === it.skinId);
-      // Still the same Night Market as the day before: not a new sighting.
-      const newRun = daily || !prevNight.has(it.skinId);
-      if (newRun && !s.dates.includes(d.date)) {
-        s.count++;
-        s.dates.push(d.date);
+export function nightEvents(days: readonly ShopDay[]): NightEvent[] {
+  const out: NightEvent[] = [];
+  const byAccount = new Map<string, ShopDay[]>();
+  for (const d of days) byAccount.set(d.account, [...(byAccount.get(d.account) ?? []), d]);
+  for (const [account, list] of byAccount) {
+    let event: (NightEvent & { offers: Set<string> }) | null = null;
+    let gap = false;
+    for (const d of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
+      const offers = (d.night ?? []).map((i) => i.levelId);
+      if (!offers.length) {
+        gap = true;
+        continue;
       }
-      s.last = d.date;
-      m.set(it.skinId, s);
+      const both = event ? offers.filter((o) => event!.offers.has(o)).length : 0;
+      const small = event ? Math.min(event.offers.size, new Set(offers).size) : 0;
+      const identical = !!event && both >= 2 && both === event.offers.size && both === offers.length;
+      const same = !!event && daysApart(event.first, d.date) < NIGHT_MAX_DAYS && (identical || (!gap && both > 0 && both * 2 >= small));
+      if (!same) {
+        event = { account, first: d.date, last: d.date, skins: new Set(), offers: new Set() };
+        out.push(event);
+      }
+      gap = false;
+      event!.last = d.date;
+      for (const i of d.night!) {
+        event!.offers.add(i.levelId);
+        if (i.skinId) event!.skins.add(i.skinId);
+      }
     }
-    prevNight = nightIds;
   }
+  return out;
+}
+
+/**
+ * Per-skin sightings, each account on its own: a daily store counts once per date and a Night Market once per event.
+ * `night: false` leaves the Night Market out entirely (the "most repeated" stat is about the daily store).
+ */
+export function sightings(days: readonly ShopDay[], opts: { night?: boolean } = {}): Map<string, SkinSighting> {
+  const m = new Map<string, SkinSighting>();
+  const of = (skinId: string) => {
+    let s = m.get(skinId);
+    if (!s) m.set(skinId, (s = { skinId, count: 0, daily: 0, night: 0, last: '', dates: [] }));
+    return s;
+  };
+  const seen = (s: SkinSighting, date: string, last = date) => {
+    s.count++;
+    if (!s.dates.includes(date)) s.dates.push(date);
+    if (last > s.last) s.last = last;
+  };
+  const counted = new Set<string>();
+  for (const d of days)
+    for (const it of d.daily) {
+      const key = `${d.account}|${d.date}|${it.skinId}`;
+      if (!it.skinId || counted.has(key)) continue;
+      counted.add(key);
+      const s = of(it.skinId);
+      s.daily++;
+      seen(s, d.date);
+    }
+  if (opts.night !== false)
+    for (const e of nightEvents(days))
+      for (const id of e.skins) {
+        const s = of(id);
+        s.night++;
+        seen(s, e.first, e.last);
+      }
+  for (const s of m.values()) s.dates.sort();
   return m;
+}
+
+/** "2 daily stores · 1 Night Market" */
+export function sightingText(s: Pick<SkinSighting, 'daily' | 'night'>): string {
+  const n = (k: number, one: string) => (k ? `${k} ${one}${k === 1 ? '' : 's'}` : '');
+  return [n(s.daily, 'daily store'), n(s.night, 'Night Market')].filter(Boolean).join(' · ');
 }
 
 export function dayTotal(d: ShopDay): number {
   return d.daily.reduce((a, i) => a + (i.vp || 0), 0);
 }
 
-/** Days captured, most repeated skin, highest-value day, how many days had a watchlist skin. */
+/** One account's days: how many were captured, the most repeated daily skin, highest-value day, how many days had a watchlist skin, how many Night Markets. */
 export function historyStats(days: ShopDay[], watch: Set<string>) {
   // Daily store only: a two-week Night Market made its skins "most repeated" (seen 8x after one run).
   const s = sightings(days, { night: false });
   const top = [...s.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))[0];
   const best = [...days].sort((a, b) => dayTotal(b) - dayTotal(a))[0];
   const watchDays = days.filter((d) => [...d.daily, ...(d.night ?? [])].some((i) => i.skinId && watch.has(i.skinId))).length;
-  return { captured: days.length, mostRepeated: top && top.count > 1 ? top : undefined, bestDay: best, watchDays };
+  return { captured: days.length, mostRepeated: top && top.count > 1 ? top : undefined, bestDay: best, watchDays, nightMarkets: nightEvents(days).length };
 }

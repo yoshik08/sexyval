@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
-import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
+import { dayTotal, historyStats, shopDateAt, sightings, sightingText } from '../../../shared/storeArchive';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { previewVideo } from '../../../shared/collection';
 import type { CatalogSkin } from '../../../shared/features';
@@ -186,7 +186,7 @@ const Days = memo(function Days({ days, today }: { days: ShopDay[]; today: strin
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[15px] font-medium text-ink">{skin?.name}</div>
                       <div className="text-[13px] text-muted">
-                        {s.count} {s.count === 1 ? 'day' : 'days'} · last {fmtDay(s.last)}
+                        {sightingText(s)} · last {fmtDay(s.last)}
                       </div>
                     </div>
                   </div>

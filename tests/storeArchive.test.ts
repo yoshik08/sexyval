@@ -136,6 +136,45 @@ describe('shared/storeArchive: shop days', () => {
   });
 });
 
+describe('shared/storeArchive: counting (3.0.0)', () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 11, 1) + n * 86400_000).toISOString().slice(0, 10);
+  const items = (ids: string[]) => ids.map((s) => ({ levelId: `${s}-l1`, skinId: s, vp: 1000 }));
+  const day = (n: number, daily: string[], night: string[] = [], account = 'me'): ShopDay => ({ account, date: at(n), daily: items(daily), night: night.length ? items(night) : undefined, firstSeen: 0, lastSeen: 0 });
+  const market = ['event', 'n2', 'n3', 'n4', 'n5', 'n6'];
+
+  it('two daily rotations beat fourteen days in one Night Market', () => {
+    const days = Array.from({ length: 14 }, (_, i) => day(i, i === 3 || i === 9 ? ['daily', `a${i}`] : [`b${i}`, `c${i}`], market));
+    const st = historyStats(days, new Set());
+    expect(st.mostRepeated).toMatchObject({ skinId: 'daily', count: 2, daily: 2, night: 0 });
+    expect(st.nightMarkets).toBe(1);
+    expect(sightings(days).get('event')).toMatchObject({ count: 1, daily: 0, night: 1, dates: [at(0)], last: at(13) });
+  });
+  it('days that were never captured, or a read without the market, don’t split an event', () => {
+    expect(historyStats([day(0, ['x'], market), day(5, ['y'], market), day(13, ['z'], market)], new Set()).nightMarkets).toBe(1);
+    expect(historyStats([day(0, ['x'], market), day(1, ['w']), day(2, ['y'], market)], new Set()).nightMarkets).toBe(1);
+  });
+  it('two events are two, even with nothing captured between them', () => {
+    const second = ['event', 'q2', 'q3', 'q4', 'q5', 'q6'];
+    const days = [day(0, ['x'], market), day(13, ['y'], market), day(35, ['z'], second), day(36, ['w'], second)];
+    expect(sightings(days).get('event')).toMatchObject({ night: 2, count: 2, dates: [at(0), at(35)] });
+    // Back to back: only the offers tell them apart.
+    expect(sightings([day(0, ['x'], market), day(1, ['y'], second)]).get('event')?.night).toBe(2);
+  });
+  it('a skin in both sources counts in each, also on the same day', () => {
+    const s = sightings([day(0, ['event', 'x'], market), day(1, ['y'], market), day(2, ['event'], market)]).get('event');
+    expect(s).toMatchObject({ daily: 2, night: 1, count: 3 });
+    expect(historyStats([day(0, ['event'], market), day(1, ['event'], market)], new Set()).mostRepeated).toMatchObject({ skinId: 'event', count: 2 });
+  });
+  it('syncing a day twice changes nothing; two accounts are counted apart', () => {
+    const d = day(0, ['x', 'x'], market);
+    expect(sightings([d, { ...d }]).get('x')?.daily).toBe(1);
+    const both = sightings([day(0, ['x'], market), day(0, ['x'], ['event', 'o2'], 'alt'), day(1, ['z'], market)]);
+    expect(both.get('x')?.daily).toBe(2);
+    expect(both.get('event')?.night).toBe(2);
+    expect(both.get('n2')?.night).toBe(1);
+  });
+});
+
 describe('shared/storeArchive: when to fetch', () => {
   it('a minute after the soonest rotation, at least hourly', () => {
     expect(nextFetchAt(T0, [T0 + 10 * 60_000, T0 + 5 * H], T0)).toBe(T0 + 11 * 60_000);

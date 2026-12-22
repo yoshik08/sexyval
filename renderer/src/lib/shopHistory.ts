@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { ArchivedBundle, ShopDay } from '../../../shared/storeArchive';
+import type { ArchivedBundle, ShopDay, SkinSighting } from '../../../shared/storeArchive';
 import { sightings } from '../../../shared/storeArchive';
 import type { CatalogSkin } from '../../../shared/features';
 import { api } from './api';
@@ -58,15 +58,12 @@ export function useResolvedDays(): ShopDay[] {
   return useMemo(() => all.map((d) => ({ ...d, daily: d.daily.map((i) => ({ ...i, skinId: i.skinId ?? idx.get(i.levelId)?.id })), night: d.night?.map((i) => ({ ...i, skinId: i.skinId ?? idx.get(i.levelId)?.id })) })), [all, idx]);
 }
 
-/** How often a skin showed up in any captured shop (all accounts). */
-export function useSeen(skinId: string | undefined): { count: number; last?: string } {
+/** Every captured store a skin was in, all accounts: each account's daily dates and Night Markets count on their own. */
+export function useSeen(skinId: string | undefined): SkinSighting | undefined {
   const resolved = useResolvedDays();
   useEffect(() => start(), []);
-  return useMemo(() => {
-    if (!skinId) return { count: 0 };
-    const s = sightings(resolved.map((d) => ({ ...d, account: '' }))).get(skinId);
-    return s ? { count: s.count, last: s.last } : { count: 0 };
-  }, [resolved, skinId]);
+  const all = useMemo(() => sightings(resolved), [resolved]);
+  return skinId ? all.get(skinId) : undefined;
 }
 
 export const fmtDay = (date: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });

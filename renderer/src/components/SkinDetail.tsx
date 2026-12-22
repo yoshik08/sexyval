@@ -14,6 +14,7 @@ import { Btn } from './kit';
 import { Img, PriceTag, TierMark, tint } from './ui';
 import { VideoPlayer } from './VideoPlayer';
 import { Sheet } from './mobile/Sheet';
+import { sightingText } from '../../../shared/storeArchive';
 import { fmtDay, useSeen } from '../lib/shopHistory';
 import { useWindowClass } from '../shell/useWindowClass';
 
@@ -289,10 +290,9 @@ function Body({ skin, ctx, compact }: { skin: CatalogSkin; ctx?: SkinContext; co
               {caption && <p className="text-pretty mt-2 text-sm text-muted">{caption}</p>}
             </>
           )}
-          {seen.count > 0 && (
+          {seen && (
             <p data-seen className="mt-2 text-xs text-faint">
-              Seen in a captured store {seen.count} time{seen.count === 1 ? '' : 's'}
-              {seen.last ? ` · last ${fmtDay(seen.last)}` : ''}
+              Seen in {sightingText(seen)} · last {fmtDay(seen.last)}
             </p>
           )}
           <div className={cx('mt-4 flex items-center gap-3', alertsOff && 'flex-wrap')}>

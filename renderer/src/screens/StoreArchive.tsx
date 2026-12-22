@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useDialog } from '../lib/dialog';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
-import { dayTotal, historyStats, shopDateAt, sightings } from '../../../shared/storeArchive';
+import { dayTotal, historyStats, shopDateAt, sightings, sightingText } from '../../../shared/storeArchive';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import type { CatalogExtra, CatalogSkin } from '../../../shared/features';
 import { cx, fmtNum } from '../lib/format';
@@ -289,7 +289,7 @@ export function ShopCalendar({ myPuuid }: { myPuuid?: string }) {
         <div className="flex flex-wrap gap-2">
           {matches.map(({ s, skin }) => (
             <button key={s.skinId} onClick={() => setFocus(s.last)} className="press rounded-full bg-white/[0.08] px-3 py-1.5 text-xs text-ink hover:bg-white/[0.14]">
-              {skin?.name} <span className="text-muted">· seen {s.count} time{s.count === 1 ? '' : 's'} · last {fmtDay(s.last)}</span>
+              {skin?.name} <span className="text-muted">· {sightingText(s)} · last {fmtDay(s.last)}</span>
             </button>
           ))}
         </div>
@@ -298,8 +298,8 @@ export function ShopCalendar({ myPuuid }: { myPuuid?: string }) {
 
       <div className="grid grid-cols-4 gap-4 m:grid-cols-2">
         {[
-          ['Days captured', String(stats.captured)],
-          ['Most repeated', topSkin ? `${topSkin.name} · ${stats.mostRepeated!.count}×` : '–'],
+          ['Days captured', `${stats.captured}${stats.nightMarkets ? ` · ${stats.nightMarkets} Night Market${stats.nightMarkets === 1 ? '' : 's'}` : ''}`],
+          ['Most repeated in the daily store', topSkin ? `${topSkin.name} · ${stats.mostRepeated!.count}×` : '–'],
           ['Highest-value day', stats.bestDay ? `${fmtDay(stats.bestDay.date)} · ${fmtNum(dayTotal(stats.bestDay))} VP` : '–'],
           ['Watchlist days', String(stats.watchDays)],
         ].map(([k, v]) => (
