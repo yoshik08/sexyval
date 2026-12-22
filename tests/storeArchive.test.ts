@@ -198,7 +198,7 @@ describe('StoreArchive files', () => {
     return d;
   };
   afterAll(async () => {
-    for (const d of dirs) await fs.rm(d, { recursive: true, force: true });
+    for (const d of dirs) await fs.rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   it('two accounts, one bundle: merged, both days kept, survives a restart', async () => {

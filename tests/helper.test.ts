@@ -45,7 +45,7 @@ describe.skipIf(!fs.existsSync(exe))('helper/stretch.exe --dry-run', () => {
     execFileSync(exe, ['run', cmd, res, '--dry-run']);
     const codes = fs.readFileSync(res, 'utf8').trim().split(/\r?\n/).map((l) => Number(l.split('\t')[0]));
     expect(codes).toEqual([0, -1, -1, -1, 0, -1, 0, -1]);
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 });
 

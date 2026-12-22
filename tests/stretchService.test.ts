@@ -55,7 +55,7 @@ describe('StretchService: Valorant ini', () => {
   afterAll(async () => {
     for (const d of dirs) {
       for (const f of await valorantIniFiles(d)) await fs.chmod(f, 0o666).catch(() => undefined);
-      await fs.rm(d, { recursive: true, force: true });
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 

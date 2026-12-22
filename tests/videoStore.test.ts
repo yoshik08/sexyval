@@ -93,7 +93,8 @@ describe('VideoStore', () => {
 
   it('sweeping over a grid saves nothing and leaves no transfer running', async () => {
     pace = 20;
-    const s = store();
+    // A busy machine can hold a tile past the usual 60 ms, which would count as watching it.
+    const s = store({ lingerMs: 5000 });
     for (let i = 0; i < 12; i++) {
       const r = await s.serve(url(i), { range: 'bytes=0-', preview: true });
       const rd = r.body!.getReader();

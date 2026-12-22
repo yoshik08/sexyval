@@ -121,7 +121,7 @@ describe('Valorant display mode', () => {
     await fs.writeFile(path.join(dir, `${puuid}-ap`, 'WindowsClient', 'GameUserSettings.ini'), 'FullscreenMode=0\n');
     expect(await detectDisplayMode(dir, puuid)).toMatchObject({ mode: 'fullscreen' });
     expect(await detectDisplayMode(dir, null)).toMatchObject({ mode: 'fullscreen' });
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 });
 

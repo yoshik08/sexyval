@@ -52,6 +52,6 @@ it('uses the matching player in saved details without more Riot calls or a guess
     expect(row.name).toBeUndefined();
     expect(liveName({ ...row, name: 'Current' })).toBe('Current');
   } finally {
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });
