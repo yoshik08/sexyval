@@ -4,7 +4,7 @@ import type { ContractView, MissionView, ProgressionView } from '../../../shared
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
 import { Panel, Skeleton } from '../components/ui';
-import { SavedNote, act, Bar, Btn, ErrorNote, PageHeader, useRpc } from '../components/kit';
+import { SavedNote, SignInNote, act, Bar, Btn, ErrorNote, PageHeader, useRpc } from '../components/kit';
 import { Img } from '../components/ui';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -78,7 +78,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
     if (r.ok) setFuture({ ...future, list: r.data });
   };
 
-  if (!connected && !(onPhone && p)) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Progression" title="Missions & passes" /><ErrorNote>Needs tokens: start the Riot Client or sign in (Settings › Accounts). Valorant can stay closed.</ErrorNote></div>;
+  if (!connected && !p) return <div className="px-6 py-7 xl:px-8"><PageHeader label="Progression" title="Missions & passes" /><SignInNote what="your missions" /></div>;
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-7 xl:px-8 m:px-4 m:pt-2">
@@ -96,7 +96,7 @@ export function ProgressScreen({ connected }: { connected: boolean }) {
                 </div>
               </div>
             )}
-            <Btn onClick={() => void reload()} disabled={loading}>Refresh</Btn>
+            <Btn onClick={() => void reload()} disabled={loading || !connected}>Refresh</Btn>
           </div>
         }
       />

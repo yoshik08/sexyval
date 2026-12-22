@@ -20,6 +20,26 @@ export function mergeProfile(old: ProfileView | null, next: ProfileView): Profil
   };
 }
 
+/** One player and queue as shown: the profile with every page loaded so far, and where the next page starts. */
+export interface SeenProfile {
+  profile: ProfileView;
+  cursor?: ProfileView['historyCursor'];
+}
+
+/**
+ * A newer answer for the same player and queue. Rows already loaded further down stay, as long as the new first page
+ * reaches them; when it doesn't (more games than a page since), the list starts over so no match is missing between.
+ */
+export function mergeFirstPage(old: SeenProfile | null, next: ProfileView): SeenProfile {
+  if (!old || old.profile.puuid !== next.puuid) return { profile: next, cursor: next.historyCursor };
+  const merged = mergeProfile(old.profile, next);
+  if (next.matchesLoading || !next.matches.length) return { profile: merged, cursor: old.cursor ?? next.historyCursor };
+  const shown = new Set(old.profile.matches.map((m) => m.matchId));
+  if (!next.matches.some((m) => shown.has(m.matchId))) return { profile: merged, cursor: next.historyCursor };
+  const further = (old.cursor?.nextIndex ?? 0) >= (next.historyCursor?.nextIndex ?? 0);
+  return { profile: { ...merged, matches: mergeMatchPages(next.matches, old.profile.matches) }, cursor: further ? old.cursor : next.historyCursor };
+}
+
 export function homeRetry(count: number, loading: boolean, failed: boolean, complete: boolean) {
   if (loading) return count;
   return complete && !failed ? 0 : count;

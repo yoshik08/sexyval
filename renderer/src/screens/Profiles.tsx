@@ -10,7 +10,7 @@ import { useDialog } from '../lib/dialog';
 import { addLookup, recentLookups } from '../lib/recentLookups';
 import { keep, recall } from '../lib/screenMemory';
 import { onWake } from '../lib/wake';
-import { mergeProfile } from '../../../shared/savedViews';
+import { mergeFirstPage, mergeProfile, type SeenProfile } from '../../../shared/savedViews';
 import { analyzeMatches, filterMatches, type HistoryFilter } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
 import { cx } from '../lib/format';
@@ -205,10 +205,7 @@ function RecentPlayers({ onOpen }: { onOpen: (puuid: string) => void }) {
 type Tab = 'history' | 'stats' | 'rounds' | 'lifetime' | 'people';
 type Cursor = NonNullable<ProfileView['historyCursor']>;
 /** One player and queue as last seen this run: rows, how far back they go, and the filters set on them. */
-interface Seen {
-  profile: ProfileView;
-  cursor?: Cursor;
-}
+type Seen = SeenProfile;
 interface Look {
   queue: string;
   tab: Tab;
@@ -227,20 +224,6 @@ const MAX_EMPTY_PAGES = 3;
 /** Refreshes tried by itself when Riot left something out: 8, 16, 24 s apart (Home on Android does the same). */
 const MAX_RETRIES = 3;
 const QUEUES = ['competitive', 'unrated', 'swiftplay', 'spikerush', 'deathmatch', 'hurm', 'ggteam', 'premier'];
-
-/**
- * A newer answer for the same player and queue. Rows already loaded further down stay, as long as the new first page
- * reaches them; when it doesn't (more games than a page since), the list starts over so no match is missing between.
- */
-export function mergeFirstPage(old: Seen | null, next: ProfileView): Seen {
-  if (!old || old.profile.puuid !== next.puuid) return { profile: next, cursor: next.historyCursor };
-  const merged = mergeProfile(old.profile, next);
-  if (next.matchesLoading || !next.matches.length) return { profile: merged, cursor: old.cursor ?? next.historyCursor };
-  const shown = new Set(old.profile.matches.map((m) => m.matchId));
-  if (!next.matches.some((m) => shown.has(m.matchId))) return { profile: merged, cursor: next.historyCursor };
-  const further = (old.cursor?.nextIndex ?? 0) >= (next.historyCursor?.nextIndex ?? 0);
-  return { profile: { ...merged, matches: mergeMatchPages(next.matches, old.profile.matches) }, cursor: further ? old.cursor : next.historyCursor };
-}
 
 /**
  * Loads one player and queue: what was on screen last time, then the saved copy, then Riot. Mounted per player

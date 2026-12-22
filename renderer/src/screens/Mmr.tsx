@@ -9,7 +9,7 @@ import { ArrowClockwise, ArrowDown, ArrowUp, Minus } from '../lib/icons';
 import { api } from '../lib/api';
 import { saveSettings, useSettings } from '../lib/store';
 import { Img, Panel, Segmented, Skeleton } from '../components/ui';
-import { peek, SavedNote, act, Btn, ErrorNote, PageHeader } from '../components/kit';
+import { peek, SavedNote, SignInNote, act, Btn, ErrorNote, PageHeader } from '../components/kit';
 import { MultiLineChart, SERIES, STACK_RAMP } from '../components/charts';
 import { HistoryInsights } from './Insights';
 import { SquadList, STACK_LABEL, StackIcon, StackTiles } from '../components/squad';
@@ -500,13 +500,13 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   };
   useEffect(() => {
     if (initialQuery) void load(initialQuery);
-    else if ((connected || onPhone) && myPuuid && (!shown || shown.solo.isMe)) void load(myPuuid);
+    else if (myPuuid && (!shown || shown.solo.isMe)) void load(myPuuid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, myPuuid, initialQuery]);
   // Premade lookups land after the first answer; each one pushes a fuller team view.
   useEffect(() => api.on<MmrTeamView>('mmr-team', (v) => target.current === v.puuid && setShown(v)), []);
 
-  if (!connected && !onPhone) return <div className="px-6 py-7 xl:px-8"><PageHeader title="Estimated MMR" /><ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote></div>;
+  if (!connected && !myPuuid && !initialQuery) return <div className="px-6 py-7 xl:px-8"><PageHeader title="Estimated MMR" /><SignInNote what="your Estimated MMR" /></div>;
 
   const pref = settings?.mmrView ?? 'auto';
   const tv = shown ?? undefined;

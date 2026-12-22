@@ -75,3 +75,26 @@ describe('ProfileService with a match that has no row for the player', () => {
     expect(view.matchesLoading).toBe(false);
   });
 });
+
+describe('ProfileService sends what it knows as it learns it (desktop)', () => {
+  it('rank before the history answers, then rows, and a late answer never grows the returned list', async () => {
+    let history!: (v: unknown) => void;
+    const parts: { rank: boolean; rows: string[] }[] = [];
+    const s = service({ history: () => new Promise((r) => { history = r; }), mmr: async () => ({ json: {} }) });
+    (s as any).assets.rank = () => ({ tier: 9, name: 'Silver 1' });
+    let late!: (v: unknown) => void;
+    const row = (id: string, t: number) => ({ matchId: id, startTime: t, queueId: 'competitive', mapId: '', players: [{ subject: ME, teamId: 'Red', characterId: 'x', stats: { kills: 1, deaths: 1, assists: 1, score: 100, roundsPlayed: 13 } }], teams: [{ teamId: 'Red', won: true, roundsWon: 13 }], rounds: [] });
+    (s as any).history.getDetails = (id: string) => (id === 'late' ? new Promise((r) => { late = r; }) : Promise.resolve(row(id, 2)));
+    const job = s.profile(ME, { deadlineMs: 150, onPart: (v) => parts.push({ rank: !!v.rank, rows: v.matches.map((m) => m.matchId) }) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(parts.at(-1)).toEqual({ rank: true, rows: [] });
+    history({ json: { History: [{ MatchID: 'a', GameStartTime: 2 }, { MatchID: 'late', GameStartTime: 1 }] } });
+    const v = await job;
+    expect(parts.some((p) => p.rows.includes('a'))).toBe(true);
+    expect(v.matches.map((m) => m.matchId)).toEqual(['a']);
+    expect(v.historyCursor?.done).toBe(false);
+    late(row('late', 1));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(v.matches).toHaveLength(1);
+  });
+});

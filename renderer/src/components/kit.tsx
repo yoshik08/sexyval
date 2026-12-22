@@ -112,6 +112,11 @@ export function clearRpcCache(): void {
 
 export { savedAt };
 
+/** Nothing saved and nobody signed in: what this screen needs. With a saved copy the screen shows that instead. */
+export function SignInNote({ what }: { what: string }) {
+  return <Note>{onPhone ? `Reconnect to see ${what}.` : `Start the Riot Client or sign in (Settings › Accounts) to see ${what}. Valorant can stay closed.`}</Note>;
+}
+
 export function SavedNote({ data }: { data: unknown }) {
   const at = savedAt(data);
   if (!at) return null;

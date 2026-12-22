@@ -1,10 +1,11 @@
 import { onPhone } from '../lib/platform';
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FriendRequestView, FriendView, LeaderboardView } from '../../../shared/features';
 import { ago, cx } from '../lib/format';
 import { img } from '../lib/media';
 import { Img, Panel, RankBadge, Skeleton } from '../components/ui';
-import { savedAt, SavedNote, act, Btn, ErrorNote, Note, PageHeader, TabBar, useRpc } from '../components/kit';
+import { savedAt, SavedNote, SignInNote, act, Btn, ErrorNote, Note, PageHeader, TabBar, useRpc } from '../components/kit';
+import { LIVE_MS } from '../lib/rpcMemory';
 import { useInterval } from '../lib/store';
 import { ArrowRight, Desktop, DeviceMobile, GameController, Star, type IconProps } from '../lib/icons';
 import { PlayerName } from '../components/PlayerName';
@@ -44,6 +45,7 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
       <button
         className={cx('press tap shrink-0 rounded-full p-1.5 hover:bg-white/[0.08]', watched ? 'text-warn' : 'text-faint hover:text-ink')}
         title={watched ? 'Watching: you get a notification when they come online or finish a match' : 'Watch: notify me when they come online or finish a match'}
+        aria-label={watched ? `Stop watching ${f.name}` : `Watch ${f.name}`}
         aria-pressed={watched}
         onClick={() => onWatch(!watched)}
       >
@@ -58,6 +60,14 @@ function FriendRow({ f, onProfile, watched, onWatch }: { f: FriendView; onProfil
 
 function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q: string) => void }) {
   const { data, setData, error, reload } = useRpc<{ friends: FriendView[]; requests: FriendRequestView[] }>('hub:friends', [], riotClient);
+  // Presence is only true for a moment: when the Riot Client stops answering, statuses go after a minute.
+  const answered = useRef(0);
+  const seen = useRef<unknown>(null);
+  if (seen.current !== data) {
+    seen.current = data;
+    answered.current = Date.now();
+  }
+  const old = !!data && !savedAt(data) && Date.now() - answered.current > LIVE_MS;
   const [nt, setNt] = useState('');
   const [err, setErr] = useState<string | null>(null);
   useInterval(() => riotClient && void reload(), onPhone ? 30000 : 15000, [riotClient, reload]);
@@ -70,13 +80,13 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
     const r = await act<string[]>('hub:watch', p, on);
     if (r.ok) setWatch(r.data);
   };
-  if (data && savedAt(data)) return (
+  if (data && (savedAt(data) || old)) return (
     <Panel className="p-4">
-      <SavedNote data={data} />
-      <p className="mb-3 text-xs text-muted">Presence and requests unavailable</p>
+      <p className="mb-3 text-xs text-muted">Saved {ago(savedAt(data) ?? answered.current)}. {onPhone ? 'Presence and requests are unavailable.' : 'Who’s online and requests need the Riot Client running.'}</p>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="field h-10 w-full" />
-      {data.friends.filter(f => (f.name + '#' + f.tag).toLowerCase().includes(q.trim().toLowerCase())).map(f => <button key={f.puuid} className="block w-full border-b border-line py-3 text-left" onClick={() => onProfile(f.puuid)}>
-        <PlayerName name={f.name} tag={f.tag} />
+      {data.friends.filter(f => (f.name + '#' + f.tag).toLowerCase().includes(q.trim().toLowerCase())).map(f => <button key={f.puuid} aria-label={`Open ${f.name}#${f.tag}`} className="press flex w-full items-center gap-3 border-b border-line px-2 py-3 text-left text-sm last:border-b-0 hover:bg-white/[0.04]" onClick={() => onProfile(f.puuid)}>
+        <PlayerName name={f.name} tag={f.tag} className="min-w-0 flex-1 truncate" />
+        {f.rank && <RankBadge rank={f.rank} compact />}
       </button>)}
     </Panel>
   );
@@ -166,7 +176,7 @@ function Leaderboard({ connected }: { connected: boolean }) {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const lb = useRpc<LeaderboardView>('hub:leaderboard', [season, start, search], connected);
-  if (!connected && !(onPhone && lb.data)) return <ErrorNote>Needs tokens: start the Riot Client or sign in.</ErrorNote>;
+  if (!connected && !lb.data) return <SignInNote what="the leaderboard" />;
   const v = lb.data;
   return (
     <div className="flex flex-col gap-4">

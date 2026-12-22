@@ -1,3 +1,5 @@
+import { plainError } from '../../../shared/plainError';
+import { showToast } from '../components/ui';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Catalog, OwnedState, PriceMap, PriceQuote } from '../../../shared/features';
 import type { Settings } from '../../../shared/types';
@@ -35,11 +37,13 @@ let started = false;
 export function startStores(): void {
   if (started) return;
   started = true;
-  void api.rpc<Catalog>('catalog:get').then(catalogStore.set);
-  void api.rpc<OwnedState>('owned:get').then(ownedStore.set);
+  // A failed first read isn't an error to show: the backend pushes each of these again as soon as it has them.
+  const first = <T>(method: string, set: (v: T) => void) => void api.rpc<T>(method).then(set).catch(() => undefined);
+  first<Catalog>('catalog:get', catalogStore.set);
+  first<OwnedState>('owned:get', ownedStore.set);
   // Every catalog skin has a quote (exact price / contract reward / reason there is none), so this never needs a login.
-  void api.rpc<PriceMap>('prices:get').then(pricesStore.set);
-  void api.rpc<string[]>('wishlist:get').then(wishlistStore.set);
+  first<PriceMap>('prices:get', pricesStore.set);
+  first<string[]>('wishlist:get', wishlistStore.set);
   void api.getSettings().then(settingsStore.set);
   api.on<Catalog>('catalog', catalogStore.set);
   api.on<OwnedState>('owned', ownedStore.set);
@@ -90,8 +94,12 @@ export const useLoadoutDirty = () => useStore(loadoutDirtyStore);
 export const setLoadoutDirty = loadoutDirtyStore.set;
 
 export async function toggleWish(skinId: string): Promise<void> {
-  const next = await api.rpc<string[]>('wishlist:toggle', skinId);
-  if (next) wishlistStore.set(next);
+  try {
+    const next = await api.rpc<string[]>('wishlist:toggle', skinId);
+    if (next) wishlistStore.set(next);
+  } catch (e) {
+    showToast(`Watchlist not changed. ${plainError(String((e as Error)?.message ?? e).replace(/^Error invoking remote method 'rpc': (Error: )?/, ''))}`, 'error');
+  }
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {

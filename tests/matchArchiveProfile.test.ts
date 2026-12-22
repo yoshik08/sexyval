@@ -30,6 +30,8 @@ function service(window: number, calls: { history: number; details: string[] }) 
       const h = all.slice(0, window);
       return { json: { Total: h.length, History: h.slice(start, end) } };
     },
+    mmr: async () => ({ json: {} }),
+    loadout: async () => null,
     competitiveUpdates: async () => ({ json: { Matches: [] } }),
   };
   const history = {
@@ -87,6 +89,30 @@ describe('Career past Riot\'s history window', () => {
     }
     // Riot's fake ignores the queue for its 4; past its end only kept competitive matches older than its oldest.
     expect(ids.slice(4)).toEqual(all.slice(4).filter((m) => m.QueueID === 'competitive').map((m) => m.MatchID));
+  });
+
+  it('a restart with a cursor from a saved view goes on after the last match shown', async () => {
+    const fresh = service(4, { history: 0, details: [] }); // no page asked in this run: it doesn't know where Riot ended
+    const p = await fresh.more(ME, { startIndex: 4, count: 5 });
+    expect(p.matches.map((m) => m.matchId)).toEqual(['m04', 'm05', 'm06', 'm07', 'm08']);
+    const empty = await fresh.more(ME, { startIndex: p.nextIndex, count: 5 });
+    expect(empty.matches.map((m) => m.matchId)).toEqual(['m09', 'm10', 'm11']);
+    expect(empty.done).toBe(true);
+  });
+
+  it('the first page says there is more when only kept matches follow', async () => {
+    const v = await service(4, { history: 0, details: [] }).profile(ME, { count: 5 });
+    expect(v.historyCursor).toEqual({ nextIndex: 4, done: false });
+  });
+
+  it('a kept match Riot deleted is skipped; one Riot was too busy for fails the page instead of vanishing', async () => {
+    const gone = service(4, { history: 0, details: [] });
+    const h = (gone as any).history;
+    const real = h.getDetails;
+    h.getDetails = async (id: string, o: unknown) => (id === 'm05' ? null : real(id, o));
+    expect((await gone.more(ME, { startIndex: 4, count: 5 })).matches.map((m) => m.matchId)).toEqual(['m04', 'm06', 'm07', 'm08']);
+    h.getDetails = async (id: string, o: unknown) => { if (id === 'm05') throw new Error('429'); return real(id, o); };
+    await expect(gone.more(ME, { startIndex: 4, count: 5 })).rejects.toThrow(/busy/);
   });
 
   it('other players\' saved views last 15 minutes, your own keep their short window', () => {

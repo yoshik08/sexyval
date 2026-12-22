@@ -31,6 +31,20 @@ describe('parseRetryAfter', () => {
 });
 
 describe('RateLimiter', () => {
+  it('raise moves a waiting background request ahead, and only that one', async () => {
+    const lim = new RateLimiter({ concurrency: 1 });
+    const order: string[] = [];
+    let release!: () => void;
+    const first = lim.schedule(() => new Promise<void>((r) => { release = r; }));
+    const rest = ['a', 'b', 'c'].map((k) => lim.schedule(async () => void order.push(k), 0, k));
+    lim.raise('c', 0.15);
+    lim.raise('missing', 9);
+    lim.raise('c', 0.1); // never moved back down
+    release();
+    await Promise.all([first, ...rest]);
+    expect(order).toEqual(['c', 'a', 'b']);
+  });
+
   it('reserves a released slot while the next waiter is resuming', async () => {
     const lim = new RateLimiter({ concurrency: 1 });
     let release!: () => void;

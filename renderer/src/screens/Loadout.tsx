@@ -10,7 +10,7 @@ import { img } from '../lib/media';
 import { ArrowClockwise, Check, FloppyDisk, Play, Trash, X } from '../lib/icons';
 import { ownedSets, setLoadoutDirty, useCatalog, useOwned } from '../lib/store';
 import { Img, Panel, Select, Skeleton, Toggle, tint } from '../components/ui';
-import { SavedNote, act, Btn, ErrorNote, Note, PageHeader, useRpc } from '../components/kit';
+import { SavedNote, SignInNote, act, Btn, ErrorNote, PageHeader, useRpc } from '../components/kit';
 import { openSkin } from '../components/SkinDetail';
 
 const GROUPS: [string, string][] = [
@@ -210,11 +210,11 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
     } else setMsg({ ok: false, text: r.error });
   };
 
-  if (!connected && !(onPhone && serverReady))
+  if (!connected && !serverReady)
     return (
       <div className="mx-auto max-w-[1240px] px-6 xl:px-10 pb-16 pt-6 m:px-4 m:pt-2">
         <PageHeader title="Loadout" />
-        <Note>Your loadout needs tokens: start the Riot Client or sign in. Valorant can stay closed.</Note>
+        <SignInNote what="your loadout" />
       </div>
     );
 
@@ -554,7 +554,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
               <Btn tone="ghost" size="sm" onClick={() => serverReady && setDraft(serverReady)} disabled={busy}>
                 Discard
               </Btn>
-              <Btn tone="primary" size="sm" onClick={() => void apply()} disabled={busy || !connected}>
+              <Btn tone="primary" size="sm" onClick={() => void apply()} disabled={busy || !connected} title={connected ? undefined : 'Reconnect to apply'}>
                 {busy ? 'Applying…' : 'Apply'}
               </Btn>
             </>
