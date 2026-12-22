@@ -3,6 +3,7 @@ import type { CatalogSkin, CatalogWeapon, LoadoutGun, LoadoutPreset, LoadoutView
 import { chromaOwned, isSkinOwned, levelOwned, tierRank } from '../../../shared/collection';
 import { EFFECT_STILL, gunArt, isTopLevel, levelIndex, moveToLevel } from '../../../shared/loadoutArt';
 import { catalogSkinArt } from '../../../shared/skinArt';
+import { SkinPreviewButton } from '../components/HoverPreview';
 import { cx } from '../lib/format';
 import { onPhone } from '../lib/platform';
 import { onBack } from '../shell/back';
@@ -283,17 +284,21 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                     const dirty = gunChanged(gn, serverReady?.guns.find((x) => x.weaponId === w.id));
                     const on = weaponId === w.id;
                     return (
-                      <button
+                      <SkinPreviewButton
                         key={w.id}
+                        skin={s}
                         data-weapon={w.id}
                         onClick={() => setWeaponId(w.id)}
                         aria-pressed={on}
                         className={cx('press group relative flex h-[168px] flex-col overflow-hidden rounded-[22px] bg-surface text-left ring-inset transition-shadow duration-[240ms] ease-out m:h-[112px] m:rounded-[18px]', on ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.06] hover:ring-white/[0.18]')}
                       >
+                        {(layer) => (<>
                         <div className="absolute inset-0" style={{ background: color ? `radial-gradient(ellipse 80% 60% at 50% 62%, ${tint(color, 0.24)}, transparent 72%)` : undefined }} />
                         <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pt-3 m:px-2.5 m:pt-2">
                           <Img src={img(art(w, gn))} alts={artAlts(w, gn)} alt={s?.name ?? w.name} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover:scale-[1.05]" />
                         </div>
+                        {layer}
+                        {layer && <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent" />}
                         <div className="relative px-4 pb-3 m:px-2.5 m:pb-2">
                           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink m:text-[12px]">
                             <span className="truncate">{w.name}</span>
@@ -301,7 +306,8 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                           </div>
                           <div className="truncate text-xs text-muted m:text-[11px]">{s?.name ?? 'Standard'}</div>
                         </div>
-                      </button>
+                        </>)}
+                      </SkinPreviewButton>
                     );
                   })}
                 </div>
@@ -409,7 +415,7 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
                       <div className="no-scrollbar rail-fade -mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1 pr-8">
                         <SkinChip label="Standard" art={weapon.defaultSkin?.icon ?? weapon.icon} active={!selSkin} onClick={() => pickSkin(weapon.id, 'standard')} />
                         {ownedForWeapon.map((s) => (
-                          <SkinChip key={s.id} label={s.name} art={s.icon} color={tierBy.get(s.tierId ?? '')?.color} active={selSkin?.id === s.id} onClick={() => pickSkin(weapon.id, s)} />
+                          <SkinChip key={s.id} skin={s} label={s.name} art={s.icon} color={tierBy.get(s.tierId ?? '')?.color} active={selSkin?.id === s.id} onClick={() => pickSkin(weapon.id, s)} />
                         ))}
                       </div>
                       {!sets && <p className="mt-1 text-xs text-faint">{owned.status === 'loading' ? 'Reading what you own…' : 'Your owned skins appear here once the Riot Client is connected.'}</p>}
@@ -565,12 +571,15 @@ export function LoadoutScreen({ connected }: { connected: boolean }) {
   );
 }
 
-function SkinChip({ label, art, color, active, onClick }: { label: string; art?: string; color?: string; active: boolean; onClick: () => void }) {
+function SkinChip({ skin, label, art, color, active, onClick }: { skin?: CatalogSkin; label: string; art?: string; color?: string; active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} title={label} aria-pressed={active} className={cx('press relative flex h-[84px] w-[104px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl bg-white/[0.05] px-2', active ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.08] hover:ring-white/25')}>
+    <SkinPreviewButton skin={skin} onClick={onClick} title={label} aria-pressed={active} className={cx('press relative flex h-[84px] w-[104px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl bg-white/[0.05] px-2', active ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.08] hover:ring-white/25')}>
+      {(layer) => (<>
       {color && <span className="absolute inset-0" style={{ background: `radial-gradient(ellipse 80% 60% at 50% 70%, ${tint(color, 0.22)}, transparent 72%)` }} />}
       <Img src={img(art)} alt="" className="relative h-9 w-full object-contain" />
+      {layer}
       <span className="relative mt-1.5 w-full truncate text-center text-2xs text-muted">{label}</span>
-    </button>
+      </>)}
+    </SkinPreviewButton>
   );
 }

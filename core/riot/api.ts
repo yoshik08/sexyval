@@ -20,9 +20,11 @@ const enc = encodeURIComponent;
 
 /**
  * pd limiter priorities. A Live roster queues up to 6 pd calls per player; ranks and names are what
- * people look at first, so they jump the queue, then the history lists, then match details.
+ * people look at first, so they jump the queue, then the history lists, then match details: a match you opened, the
+ * five newest rows of the profile on screen, its other rows, older pages, other views. Below 0 nobody is waiting: those
+ * use two slots at most, so they can't hold up what is on screen.
  */
-export const PRIORITY = { rank: 3, list: 2, row: 0.15, page: 0.1, detail: 0 } as const;
+export const PRIORITY = { rank: 3, list: 2, open: 1.5, first: 1.2, row: 0.15, page: 0.1, view: 0.05, detail: -1 } as const;
 
 /** pd paths Riot only answers for the token's own player (anything else is 403 NONSELF_OPERATION); group 1 = puuid. */
 const SELF_ONLY = /^\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-fA-F-]{36})(?:[/?]|$)/;
@@ -36,7 +38,7 @@ const SHARED_TTL = 45_000;
  */
 export class RiotApi {
   readonly glzLimiter = new RateLimiter({ concurrency: 2 });
-  readonly pdLimiter = new RateLimiter({ concurrency: 4 });
+  readonly pdLimiter = new RateLimiter({ concurrency: 4, boost: 4, background: 2, stuckMs: 3000 });
   private lastForcedRefresh = 0;
   /** The forced token refresh in flight, if any, and how many have finished (a 401 older than one is resent). */
   private refreshing: Promise<void> | null = null;
@@ -184,11 +186,15 @@ export class RiotApi {
   matchDetails(id: string, liveIndex?: number, priority: number = liveIndex == null ? PRIORITY.detail : 1 - liveIndex / 5) {
     // Prioritize the newest available match across the roster. Don't wait for
     // slow players before using spare slots. Lists and ranks still go first.
-    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority });
+    return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority, retries: priority > 0 ? 2 : 3 });
   }
   /** Career opened a match that background analysis had already queued: it moves up instead of waiting its turn. */
   raiseDetails(id: string, priority: number): void {
     this.pdLimiter.raise(`/match-details/v1/matches/${id}`, priority);
+  }
+  /** The profile that wanted it is gone. False: it was sent already, so its answer is kept like any other. */
+  cancelDetails(id: string): boolean {
+    return this.pdLimiter.cancel(`/match-details/v1/matches/${id}`);
   }
   names(puuids: string[]) {
     return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.rank });

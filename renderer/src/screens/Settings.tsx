@@ -11,6 +11,8 @@ import { saveSettings, useSettings } from '../lib/store';
 import { Panel, Segmented, Select, Toggle, showToast } from '../components/ui';
 import { recheckAccount } from '../components/AccountSwitcher';
 import { WarningCircle } from '../lib/icons';
+import { forgetPages } from '../lib/careerPages';
+import { clearCategory } from '../lib/rpcMemory';
 import { clearRpcCache, Bar, BetaTag, Btn, Note, PageHeader } from '../components/kit';
 import { BoostTab, StretchTab } from './SystemSettings';
 import { DataRecoveryTab } from './DataRecovery';
@@ -86,10 +88,13 @@ function OfflineCache() {
       }
       const next = await api.rpc<CacheStats>('cache:info', clear, limit);
       setInfo(next);
-      if (clear || limit || sync) clearRpcCache();
+      // Only what was cleared: a refresh or another limit leaves the screens you had open as they are.
+      if (clear === 'all') clearRpcCache();
+      else if (clear) clearCategory(clear);
+      if (clear === 'all' || clear === 'Players' || clear === 'Matches') forgetPages();
       if (clear) {
-        const left = clear === 'all' ? 0 : (next.groups[clear] ?? 0);
-        setMessage(left ? { text: `${clear} partly cleared. A file in use stays until it’s closed.`, tone: 'bad' } : { text: 'Cache cleared. Open screens may still show loaded data.', tone: 'ok' });
+        const kept = next.kept?.files ?? 0;
+        setMessage(kept ? { text: `${clear === 'all' ? 'Cache' : clear} partly cleared. ${kept} file${kept === 1 ? ' is' : 's are'} in use (${fmtBytes(next.kept!.bytes)}). Close the skin or video that's open and clear again.`, tone: 'bad' } : { text: 'Cache cleared. Open screens may still show loaded data.', tone: 'ok' });
       }
     } catch {
       setMessage({ text: sync ? 'Could not refresh. Check your connection.' : 'Could not read cache storage.', tone: 'bad' });
@@ -385,8 +390,8 @@ function General({ state }: { state: AppState | null }) {
         {/* Hover previews and the video cache are desktop features. */}
         {!onPhone && (
           <>
-        <Toggle checked={s.hoverPreviews} onChange={(v) => set({ hoverPreviews: v })} label="Hover previews" hint="Rest the pointer on a skin for a moment to see a short muted clip." />
-        <Toggle checked={s.cacheVideos} onChange={(v) => set({ cacheVideos: v })} label="Keep watched videos on this PC" hint="A clip you open, or rest on for a moment, is saved in full once and plays without a connection afterwards." />
+        <Toggle checked={s.hoverPreviews} onChange={(v) => set({ hoverPreviews: v })} label="Hover previews" hint="Point at a skin to play its highest level, muted. While Valorant runs this works only with SexyVal in front." />
+        <Toggle checked={s.cacheVideos} onChange={(v) => set({ cacheVideos: v })} label="Keep watched videos on this PC" hint="A clip you open, or keep pointing at, is saved in full once and plays without a connection afterwards." />
         <Toggle checked={s.dataSaver} onChange={(v) => set({ dataSaver: v })} label="Data saver" hint="No hover previews, videos wait for you to press play, and nothing is saved in the background." />
           </>
         )}

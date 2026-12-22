@@ -404,6 +404,10 @@ export interface ProfileView {
   rrHistory: { t: number; tier: number; rr: number; delta: number; matchId: string }[];
   matches: MatchRow[];
   matchesLoading: boolean;
+  /** While loading: the match ids Riot listed, newest first, so rows still on their way have their place. */
+  listed?: string[];
+  /** Matches Riot listed but didn't answer for. The rest of the view is complete. */
+  missing?: number;
   historyCursor?: { nextIndex: number; done: boolean };
   /** Set on a saved copy (core/services/viewCache.ts): when it was saved, and whether refreshing it just failed. */
   savedAt?: number;

@@ -105,7 +105,7 @@ What happens from queue to match, and why ranks come first (`core/loop.ts`, `cor
   - the web store snapshot uploads the first picture that is a real image, disk cache first (`toVerifiedSnapshot`); `iconAlts` never leave the PC.
   - `node scripts/check-skin-art.mjs` (after `npm run build:main`) downloads every skin's pictures in this order and fails if a store skin's first picture is a placeholder or a skin has no real one: 1,396/1,396 store skins passed on 30 Nov 2026, and the 18 Standard skins fall back to their render. `SEXYVAL_LIVE=1 npm test` also checks the shipped fingerprint against the live file.
   - The yoshik.xyz/val Worker must apply the same rule when it refreshes a store itself: [docs/dev/WORKER_SKIN_ART.md](dev/WORKER_SKIN_ART.md).
-- The still render sits under every video and the video fades in on its first frame; errors show a retry. Hover previews start after a 250 ms rest, use `preload="none"`, and drop their connection when the pointer leaves (pausing alone keeps downloading). One video plays at a time.
+- The still render sits under every video and the video fades in on its first frame; errors show a retry. Pointing anywhere at a skin card plays its best level at once, muted and looping (`components/HoverPreview.tsx`, `lib/hoverControl.ts`; a card crossed on the way to another waits 60 ms). While Valorant runs this needs SexyVal to be the window in front. Previews and drop their connection when the pointer leaves (pausing alone keeps downloading). One video plays at a time.
 
 ## Estimated MMR (our own estimate)
 
@@ -236,7 +236,8 @@ The rules are the Android ones, moved to shared code: which answers may be saved
 - **Writes** are coalesced, skipped when nothing changed, and go to a temporary file that is renamed. A write that fails (full disk, locked file) is logged and the answer still shows. A file that can't be read is removed.
 - **Budget** (`shared/cacheStorage.ts`): half for clips, a quarter each for images and saved views, least recently used first. 512 MB on a new profile. On upgrade the video limit is kept and the total becomes twice that, so 2 GB of clips stays 2 GB.
 - **Never in it:** tokens, cookies, headers, raw responses, live rosters, party state, presence. Accounts, settings, watchlist, store history, match archive, presets, Vault and your own lineups are stored elsewhere and no cache clear touches them.
-- **Career** (`core/services/profiles.ts` `onPart`): header and rank, then each match as Riot answers, then analysis. Visible rows go ahead of older pages and background work in the rate limiter.
+- **Career** (`core/services/profiles.ts` `onPart`): rank, list, RR and name are asked for together and shown as each arrives; the newest five matches go ahead of the other ten. One 14 s deadline covers all of it. A match Riot doesn't answer for is counted (`missing`) and asked for again. Match lines are kept per player in `views/Matches/rows` (`core/services/matchRows.ts`), so a list needs neither the 50-100 KB match files nor Riot. Opening another player drops the matches the last one still waits for.
+- **Request slots** (`shared/rateLimit.ts`): four at once, two at most for work nobody is waiting for. A 429 halves them for a while, and a call left hanging for 3 s gives its slot back.
 - **If the rank call fails** the rank comes from the last ranked game of the act, else it stays unknown and the saved one is kept. It is never reported as Unranked.
 
 `scripts/desktop-check.mjs` drives the real app through these cases against the mock; `scripts/desktop-perf.mjs` measures two builds side by side.

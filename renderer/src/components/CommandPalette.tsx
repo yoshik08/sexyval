@@ -7,6 +7,8 @@ import { MagnifyingGlass } from '../lib/icons';
 import { Img } from './ui';
 import { openSkin } from './SkinDetail';
 import { useDialog } from '../lib/dialog';
+import { SkinPreviewButton } from './HoverPreview';
+import type { CatalogSkin } from '../../../shared/features';
 
 export interface PaletteNav {
   label: string;
@@ -15,7 +17,7 @@ export interface PaletteNav {
   sub?: string;
 }
 
-type Item = { key: string; label: string; hint?: string; icon?: string; iconAlts?: (string | undefined)[]; run: () => void };
+type Item = { key: string; label: string; hint?: string; icon?: string; iconAlts?: (string | undefined)[]; skin?: CatalogSkin; run: () => void };
 
 /**
  * Ctrl+K: jump anywhere. Screens and their tabs, a Name#Tag to open (profile or MMR), and any skin in the
@@ -52,7 +54,7 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
         if (hit(s.name)) {
           n++;
           const [icon, ...alts] = catalogSkinArt(s).map((u) => img(u));
-          out.push({ key: `s:${s.id}`, label: s.name, hint: 'Skin', icon, iconAlts: alts, run: () => openSkin(s.id) });
+          out.push({ key: `s:${s.id}`, label: s.name, hint: 'Skin', icon, iconAlts: alts, skin: s, run: () => openSkin(s.id) });
         }
       }
     }
@@ -96,17 +98,29 @@ export function CommandPalette({ open, onClose, navs, go, openPlayer }: { open: 
         </div>
         <div ref={list} className="max-h-[360px] overflow-y-auto p-1.5">
           {items.map((it, k) => (
-            <button
+            <SkinPreviewButton
               key={it.key}
+              skin={it.skin}
               data-active={k === i}
               onMouseEnter={() => setI(k)}
               onClick={() => run(it)}
               className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm', k === i ? 'bg-white/[0.1] text-ink' : 'text-ink/85')}
             >
-              {it.icon ? <Img src={it.icon} alts={it.iconAlts} alt="" className="h-6 w-12 object-contain" /> : <span className="w-0" />}
-              <span className="min-w-0 flex-1 truncate">{it.label}</span>
-              {it.hint && <span className="text-xs text-faint">{it.hint}</span>}
-            </button>
+              {(layer) => (
+                <>
+                  {it.icon ? (
+                    <span className="relative flex h-[54px] w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.04]">
+                      <Img src={it.icon} alts={it.iconAlts} alt="" className="h-9 w-20 object-contain" />
+                      {layer}
+                    </span>
+                  ) : (
+                    <span className="w-0" />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                  {it.hint && <span className="text-xs text-faint">{it.hint}</span>}
+                </>
+              )}
+            </SkinPreviewButton>
           ))}
           {!items.length && <div className="px-3 py-6 text-center text-sm text-muted">Nothing found.</div>}
         </div>

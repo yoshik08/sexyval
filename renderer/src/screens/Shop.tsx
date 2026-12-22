@@ -1,7 +1,7 @@
 import { cacheLabel } from '../../../shared/netRoute';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSkin } from '../../../shared/features';
-import { previewVideos } from '../../../shared/collection';
+import { levelVideos } from '../../../shared/collection';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import type { ShopItem, ShopView } from '../../../shared/types';
 import { api } from '../lib/api';
@@ -111,7 +111,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
 
   const tile = (i: ShopItem, source: string, sale?: boolean): TileData => {
     const sk = i.skinId ? skinById.get(i.skinId) : undefined;
-    const pv = sk ? previewVideos(sk) : undefined;
+    const pv = sk ? levelVideos(sk) : undefined;
     return {
       id: i.skinId ?? i.offerId,
       name: i.name,

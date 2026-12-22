@@ -88,6 +88,7 @@ function Friends({ riotClient, onProfile }: { riotClient: boolean; onProfile: (q
         <PlayerName name={f.name} tag={f.tag} className="min-w-0 flex-1 truncate" />
         {f.rank && <RankBadge rank={f.rank} compact />}
       </button>)}
+      {!data.friends.length && <p className="px-2 py-4 text-sm text-muted">No friends were on the list then.</p>}
     </Panel>
   );
   if (!riotClient)

@@ -5,6 +5,7 @@
 //
 // Party and presence are live: a saved (disk) copy is never kept here, and a live answer is reused for one minute
 // only. More's Friends tile reads this without fetching; it lost "3 online now" when live answers weren't kept at all.
+import { ruleFor } from '../../../shared/savedViews';
 import { clearScreens } from './screenMemory';
 
 export const LIVE_MS = 60_000;
@@ -37,6 +38,12 @@ export function remember(key: string, value: unknown, now = Date.now()): void {
 export function fromMemory(key: string, now = Date.now()): unknown {
   if (isLive(key) && now - (liveAt.get(key) ?? 0) > LIVE_MS) return undefined;
   return answers.get(key);
+}
+
+/** One category was cleared (Settings › Offline cache): only its answers go. What other screens hold or read stays. */
+export function clearCategory(category: string): void {
+  for (const key of [...answers.keys()]) if (ruleFor(key.split('\u0000')[0])?.group === category) answers.delete(key);
+  if (category === 'Players' || category === 'Matches') clearScreens();
 }
 
 export function clearMemory(): void {

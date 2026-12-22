@@ -1,9 +1,9 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { cx } from '../lib/format';
 import { img } from '../lib/media';
 import { BellRinging, Play } from '../lib/icons';
 import { Img, OwnedMark, tint } from './ui';
-import { HoverPreview } from './VideoPlayer';
+import { useHoverPreview } from './HoverPreview';
 
 export interface TileData {
   id: string;
@@ -26,40 +26,22 @@ export interface TileData {
   badge?: ReactNode;
 }
 
-/** Long enough that crossing a grid starts nothing, short enough to feel like an answer. */
-const HOVER_MS = 250;
-
 /**
  * A skin as a product shot: the render floats on a soft light in the tier's colour. No card frame; the
- * tile is the art, with the name and price underneath. Hovering lifts the render; resting the pointer
- * for HOVER_MS plays a short muted preview when one exists and previews are enabled.
+ * tile is the art, with the name and price underneath. Pointing anywhere at the tile plays its best level's clip
+ * over the art, muted and looping (components/HoverPreview.tsx).
  */
 export const SkinTile = memo(function SkinTile({ t, onOpen, previews = true, className }: { t: TileData; onOpen: (art: HTMLElement | null) => void; previews?: boolean; className?: string }) {
-  const [hover, setHover] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  const enter = () => {
-    if (!previews || !t.previewVideos?.length) return;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setHover(true), HOVER_MS);
-  };
-  const leave = () => {
-    clearTimeout(timer.current);
-    setHover(false);
-  };
-  // Unmounted while waiting (navigation, a filter): nothing may start afterwards.
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const p = useHoverPreview(t.previewVideos, previews);
   const color = t.tierColor ?? '#a1a1a6';
   return (
     <button
       data-skin-card
       onClick={(e) => {
-        leave();
+        p.open();
         onOpen(e.currentTarget.querySelector('[data-art]'));
       }}
-      onMouseEnter={enter}
-      onMouseLeave={leave}
-      onFocus={(e) => e.currentTarget.matches(':focus-visible') && enter()}
-      onBlur={leave}
+      {...p.bind}
       className={cx('group/tile press relative flex h-full w-full flex-col text-left outline-none', className)}
     >
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-[22px] bg-surface ring-1 ring-inset ring-white/[0.06] transition-[box-shadow] duration-[320ms] ease-out [@media(hover:hover)]:group-hover/tile:ring-white/[0.16] group-focus-visible/tile:ring-white/40">
@@ -71,7 +53,7 @@ export const SkinTile = memo(function SkinTile({ t, onOpen, previews = true, cla
           alt={t.name}
           className="absolute inset-x-[7%] top-[10%] h-[70%] w-[86%] object-contain drop-shadow-[0_16px_24px_rgba(0,0,0,0.55)] transition-transform duration-[420ms] ease-out [@media(hover:hover)]:group-hover/tile:-translate-y-1 [@media(hover:hover)]:group-hover/tile:scale-[1.045]"
         />
-        {hover && t.previewVideos && <HoverPreview srcs={t.previewVideos} onStop={leave} />}
+        {p.layer}
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
           {t.badge}
           {t.watched && (
@@ -81,7 +63,8 @@ export const SkinTile = memo(function SkinTile({ t, onOpen, previews = true, cla
           )}
         </div>
         {t.owned && <OwnedMark className="absolute right-3 top-3" />}
-        {t.hasVideo && !hover && (
+        {/* Only where pointing at it doesn't already play it. */}
+        {t.hasVideo && !previews && (
           <span className="absolute bottom-3 right-3 flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-white/90 opacity-0 transition-opacity duration-[240ms] ease-out [@media(hover:hover)]:group-hover/tile:opacity-100">
             <Play size={12} weight="fill" />
           </span>

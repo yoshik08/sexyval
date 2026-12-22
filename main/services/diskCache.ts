@@ -189,21 +189,36 @@ export class DiskCache {
     return job;
   }
 
-  private async drop(rels: string[]): Promise<void> {
+  private async drop(rels: string[]): Promise<{ files: number; bytes: number }> {
+    const kept = { files: 0, bytes: 0 };
     for (const rel of rels) {
       try {
         await this.remove(path.join(this.root, rel));
         this.put(rel, null);
       } catch (e) {
         log.warn(`cache file kept, it couldn't be deleted: ${path.basename(rel)}`, (e as NodeJS.ErrnoException).code ?? e);
+        kept.files++;
+        kept.bytes += this.entries.get(rel)?.bytes ?? 0;
       }
     }
+    return kept;
   }
 
   async info(clear?: string): Promise<CacheStats> {
     await this.scan();
-    if (clear) await this.drop([...this.entries.keys()].filter((rel) => !this.busy.has(rel) && (clear === 'all' || cacheCategory(rel) === clear)));
-    else for (const area of ['videos', 'images', 'data'] as const) await this.trim(area);
+    let kept: CacheStats['kept'];
+    if (clear) {
+      const all = [...this.entries.keys()].filter((rel) => clear === 'all' || cacheCategory(rel) === clear);
+      const open = all.filter((rel) => this.busy.has(rel));
+      kept = await this.drop(all.filter((rel) => !this.busy.has(rel)));
+      // Being played right now: said so, instead of counting as cleared.
+      for (const rel of open) {
+        const e = this.entries.get(rel);
+        if (!e) continue;
+        kept.files++;
+        kept.bytes += e.bytes;
+      }
+    } else for (const area of ['videos', 'images', 'data'] as const) await this.trim(area);
     const groups: Record<string, number> = {};
     let synced = 0;
     for (const [rel, e] of this.entries) {
@@ -211,7 +226,7 @@ export class DiskCache {
       groups[g] = (groups[g] ?? 0) + e.bytes;
       if (rel.startsWith('views/')) synced = Math.max(synced, e.at);
     }
-    return { groups, limitMb: this.limitMb(), synced };
+    return { groups, limitMb: this.limitMb(), synced, ...(kept ? { kept } : {}) };
   }
 
   /** Files of one area (Settings' "3 videos"). */

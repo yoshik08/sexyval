@@ -482,6 +482,9 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
   const [loading, setLoading] = useState(false);
   const [part, setPart] = useState<'overview' | 'squad' | 'matches' | 'insights'>('overview');
   const target = useRef<string | null>(null);
+  /** Whose estimate is on screen, by id: a lookup by Name#TAG only learns it from the answer. */
+  const showing = useRef<MmrTeamView | null>(null);
+  showing.current = shown;
 
   const load = async (q: string, force = false) => {
     if (!q) return;
@@ -491,11 +494,12 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
     // One call carries both views (solo and team-adjusted) on the same matches, for anyone.
     const cached = await peek<MmrTeamView>('mmr:team', q);
     if (target.current !== q) return;
-    if (cached) setShown(cached);
+    // The saved copy fills an empty screen or another player's; it never replaces a newer answer for the same one.
+    if (cached) setShown((s) => (s && s.puuid === cached.puuid && s.fetchedAt >= cached.fetchedAt ? s : cached));
     const r = await act<MmrTeamView>('mmr:team', q, force);
     if (target.current !== q) return;
     setLoading(false);
-    if (r.ok) setShown(r.data);
+    if (r.ok) setShown((s) => (s && s.puuid === r.data.puuid && s.fetchedAt > r.data.fetchedAt ? s : r.data));
     else setErr(r.error); // errors keep the last good result on screen
   };
   useEffect(() => {
@@ -504,7 +508,10 @@ export function MmrScreen({ connected, myPuuid, initialQuery, players }: { conne
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, myPuuid, initialQuery]);
   // Premade lookups land after the first answer; each one pushes a fuller team view.
-  useEffect(() => api.on<MmrTeamView>('mmr-team', (v) => target.current === v.puuid && setShown(v)), []);
+  useEffect(() => api.on<MmrTeamView>('mmr-team', (v) => {
+    const now = showing.current;
+    if (now?.puuid === v.puuid ? v.fetchedAt >= now.fetchedAt : target.current === v.puuid) setShown(v);
+  }), []);
 
   if (!connected && !myPuuid && !initialQuery) return <div className="px-6 py-7 xl:px-8"><PageHeader title="Estimated MMR" /><SignInNote what="your Estimated MMR" /></div>;
 

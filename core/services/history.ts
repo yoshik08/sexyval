@@ -1,6 +1,7 @@
 import { lacksPartyData, lacksRounds, pickHistoryIds, summarizeMatch, summarizePlayer, trimDetails, type RawMatchSummary, type TrimmedDetails } from '../../shared/last5';
 import type { Last5State, MatchSummary, SvScore } from '../../shared/types';
 import { svScore } from '../../shared/score';
+import { CancelledError } from '../../shared/rateLimit';
 import type { RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import { files, HttpError, log, readJson, writeJson } from '../io';
@@ -20,7 +21,9 @@ interface Entry {
 export class HistoryService {
   private entries = new Map<string, Entry>();
   private details = new Map<string, TrimmedDetails>();
-  private detailInflight = new Map<string, Promise<TrimmedDetails | null>>();
+  private detailInflight = new Map<string, { job: Promise<TrimmedDetails | null>; /** Callers that may walk away. */ watching: Set<AbortSignal>; /** Someone needs it whatever happens. */ keep: boolean }>();
+  /** Match files being written. */
+  private writes = new Map<string, Promise<void>>();
   /** Matches re-fetched this session because their cached copy predates partyId (at most once each). */
   private partyRefetched = new Set<string>();
   private loadInflight = new Map<string, Promise<void>>();
@@ -221,6 +224,31 @@ export class HistoryService {
     this.onChange();
   }
 
+  /** Details in memory, least recently used out first. Reads from disk count too: they used to pile up without a limit. */
+  private hold(id: string, d: TrimmedDetails): TrimmedDetails {
+    this.details.delete(id);
+    this.details.set(id, d);
+    if (this.details.size > 200) this.details.delete(this.details.keys().next().value!);
+    return d;
+  }
+
+  /** A caller that may stop caring (Career moved to another player). The last one to go takes a waiting request along. */
+  private follow(id: string, signal: AbortSignal | undefined): void {
+    const entry = this.detailInflight.get(id);
+    if (!entry) return;
+    if (!signal) return void (entry.keep = true);
+    if (signal.aborted || entry.watching.has(signal)) return;
+    entry.watching.add(signal);
+    const leave = () => {
+      entry.watching.delete(signal);
+      if (entry.keep || entry.watching.size || this.detailInflight.get(id) !== entry) return;
+      // Out of the map first: whoever asks next starts afresh instead of getting the cancelled one.
+      if (this.api.cancelDetails?.(id)) this.detailInflight.delete(id);
+    };
+    signal.addEventListener('abort', leave, { once: true });
+    void entry.job.catch(() => undefined).finally(() => signal.removeEventListener('abort', leave));
+  }
+
   private file(id: string): string {
     return files.join(this.dir, `${id.replace(/[^a-zA-Z0-9-]/g, '')}.v2.json`);
   }
@@ -230,34 +258,47 @@ export class HistoryService {
    * cachedOnly: never touches the network (null when not cached).
    * needParty: a cached copy from before partyId was kept is fetched again, once per session.
    */
-  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number; /** Limiter priority; raises a read already waiting. */ priority?: number } = {}): Promise<TrimmedDetails | null> {
+  async getDetails(id: string, opts: { cachedOnly?: boolean; needParty?: boolean; needRounds?: boolean; liveIndex?: number; /** Limiter priority; raises a read already waiting. */ priority?: number; /** Aborted: this caller no longer needs it. */ signal?: AbortSignal; /** Someone is watching the row: don't wait for the match to be saved first. */ quick?: boolean } = {}): Promise<TrimmedDetails | null> {
+    const d = await this.read(id, opts);
+    if (d && !opts.quick) await this.writes.get(id);
+    return d;
+  }
+
+  /** At quit: what is still being saved. */
+  async flush(): Promise<void> {
+    await Promise.all(this.writes.values());
+  }
+
+  private async read(id: string, opts: NonNullable<Parameters<HistoryService['getDetails']>[1]>): Promise<TrimmedDetails | null> {
     // needRounds: a copy cached before rounds were kept (2.5) is fetched again, once per session.
     const stale = (d: TrimmedDetails) => !this.partyRefetched.has(id) && ((!!opts.needParty && lacksPartyData(d)) || (!!opts.needRounds && lacksRounds(d)));
     const valid = (d: TrimmedDetails | null): d is TrimmedDetails => !!d && d.matchId === id && Array.isArray(d.players);
     const mem = this.details.get(id);
-    if (mem && !stale(mem)) return mem;
+    if (mem && !stale(mem)) return this.hold(id, mem);
     const inflight = this.detailInflight.get(id);
     if (inflight) {
       if (opts.priority) this.api.raiseDetails?.(id, opts.priority);
-      return inflight;
+      if (!opts.cachedOnly) this.follow(id, opts.signal);
+      return inflight.job;
     }
     if (opts.cachedOnly && !mem) {
       const disk = await readJson<TrimmedDetails | null>(this.file(id), null);
-      if (valid(disk)) this.details.set(id, disk);
-      return valid(disk) ? disk : null;
+      return valid(disk) ? this.hold(id, disk) : null;
     }
     if (opts.cachedOnly) return mem ?? null;
     if (!mem && Date.now() - (this.notFound.get(id) ?? 0) < 5 * 60 * 1000) return null;
     const p = (async () => {
       const disk = mem ?? (await readJson<TrimmedDetails | null>(this.file(id), null));
       if (valid(disk) && !stale(disk)) {
-        this.details.set(id, disk);
-        return disk;
+        return this.hold(id, disk);
       }
       const old = valid(disk) ? disk : null;
       // A failed re-fetch keeps the old copy (no party data, still a match) and may be retried later in
       // the session; only an answer from Riot marks it as done.
-      const keepOld = () => (old ? (this.details.set(id, old), old) : null);
+      const keepOld = () => (old ? this.hold(id, old) : null);
+      // Everyone who wanted it left while the disk was being read: nothing is sent.
+      const waiting = this.detailInflight.get(id);
+      if (waiting && !waiting.keep && !waiting.watching.size) throw new CancelledError();
       let res;
       try {
         res = await this.api.matchDetails(id, opts.liveIndex, opts.priority);
@@ -272,13 +313,20 @@ export class HistoryService {
       }
       const t = trimDetails(res.json, id);
       if (!t.players.length || (old && t.players.length < old.players.length)) return keepOld();
-      this.details.set(id, t);
-      if (this.details.size > 200) this.details.delete(this.details.keys().next().value!);
-      await writeJson(this.file(id), t).catch((e) => log.warn('persist details failed', e));
+      this.hold(id, t);
+      const write = writeJson(this.file(id), t)
+        .catch((e) => log.warn('persist details failed', e))
+        .finally(() => this.writes.delete(id));
+      this.writes.set(id, write);
       return t;
-    })().finally(() => this.detailInflight.delete(id));
-    this.detailInflight.set(id, p);
-    return p;
+    })();
+    const entry = { job: p, watching: new Set<AbortSignal>(), keep: false };
+    entry.job = p.finally(() => {
+      if (this.detailInflight.get(id) === entry) this.detailInflight.delete(id);
+    });
+    this.detailInflight.set(id, entry);
+    this.follow(id, opts.signal);
+    return entry.job;
   }
 
   async cacheSize(): Promise<number> {

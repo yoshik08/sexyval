@@ -16,7 +16,7 @@ import type { NetRoute } from './platform';
 import { config, dataDir, files, httpRequest, log, platform, readJson, unref, writeJson } from './io';
 import { getSettings, onSettings, publicSettings, updateSettings } from './settings';
 import { RiotSession, type ConnectionCache, type SessionOptions } from './riot/session';
-import { RiotApi } from './riot/api';
+import { PRIORITY, RiotApi } from './riot/api';
 import type { AccountsProvider } from './auth/provider';
 import type { ArtBytes } from './artGuard';
 import { GameLoop } from './loop';
@@ -32,6 +32,7 @@ import { ProgressionService } from './services/progression';
 import { PartyService } from './services/party';
 import { LoadoutService } from './services/loadout';
 import { MatchArchiveStore } from './services/matchArchive';
+import { MatchRowStore } from './services/matchRows';
 import { ProfileService } from './services/profiles';
 import { HubService } from './services/hub';
 import { MmrService } from './services/mmr';
@@ -326,8 +327,13 @@ export async function createApp(shell: AppShell) {
   const party = new PartyService(api, assets, catalog, names);
   const loadout = new LoadoutService(api, dataDir('loadout-presets.json'), () => void owned.refresh());
   const matchArchive = new MatchArchiveStore(dataDir('match-archive'));
-  const profiles = new ProfileService(api, assets, catalog, history, names, matchArchive);
-  shell.beforeQuit.push(() => matchArchive.flush());
+  const matchRows = new MatchRowStore(dataDir('views', 'Matches', 'rows'));
+  const profiles = new ProfileService(api, assets, catalog, history, names, matchArchive, matchRows);
+  shell.beforeQuit.push(() => Promise.all([matchArchive.flush(), matchRows.flush(), history.flush()]).then(() => undefined));
+  /** Profiles being read, and the one on screen (desktop says so, `profile:viewing`; without that every read counts). */
+  const profileJobs = new Map<string, { ac: AbortController; ids: string[]; foreground: boolean }>();
+  let viewing: string | null = null;
+  const jobKey = (q: string, queue: string) => `${q.toLowerCase()}|${queue}`;
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
   const mmrEstimate = new MmrEstimateService(api, assets, catalog, history, names, profiles, dataDir('mmr-updates'));
   const lifetime = new LifetimeService(api, assets, catalog, history, profiles);
@@ -417,6 +423,7 @@ export async function createApp(shell: AppShell) {
       .catch(() => undefined);
   }, 20_000);
 
+  let lastPenalty: number | undefined;
   loop = new GameLoop({
     session,
     api,
@@ -428,11 +435,18 @@ export async function createApp(shell: AppShell) {
       shell.emitState(s);
       if (s.phase !== lastPhase) {
         if (lastPhase === 'ingame' && s.phase !== 'ingame') {
+          // The rank and history read a moment ago are the ones from before this match.
+          api.forget();
           unref(setTimeout(() => ingestSoon('match end'), 90_000));
           // Riot grants MP once the match is processed; ask again a little later.
           unref(setTimeout(() => masterySoon('match end'), 120_000));
         }
         lastPhase = s.phase;
+      }
+      const penalty = loop?.partyPenalty();
+      if (penalty !== lastPenalty) {
+        lastPenalty = penalty;
+        squad.partyChanged();
       }
       pushHealth();
       shell.onState?.(s);
@@ -444,6 +458,7 @@ export async function createApp(shell: AppShell) {
     mmr,
     eventsState: () => shell.eventsState?.() ?? 'off',
     onAccount: (puuid) => {
+      for (const job of profileJobs.values()) job.ac.abort();
       profiles.reset();
       mmrEstimate.reset();
       squad.reset();
@@ -725,33 +740,56 @@ export async function createApp(shell: AppShell) {
       mmr.ensure(p);
       return mmr.get(p);
     }),
+    // Career shows another player or queue: matches the last one still waits for are dropped, and one already being
+    // read behind the scenes moves to the front.
+    'profile:viewing': (q: unknown, queue: unknown) => {
+      viewing = jobKey(str(q, 64), typeof queue === 'string' ? queue : getSettings().historyQueue);
+      for (const [key, job] of profileJobs) {
+        if (key === viewing) {
+          job.foreground = true;
+          job.ids.forEach((id, i) => api.raiseDetails(id, i < 5 ? PRIORITY.first - i / 1000 : PRIORITY.row - i / 1000));
+        } else if (job.foreground) job.ac.abort();
+      }
+    },
     'profile:get': (q: unknown, queue: unknown) => {
       const qu = typeof queue === 'string' ? queue : getSettings().historyQueue;
-      // Desktop's Career fills in while Riot answers: rank, then match by match, a few updates a second.
+      const key = jobKey(str(q, 64), qu);
+      const job = { ac: new AbortController(), ids: [] as string[], foreground: !viewing || viewing === key };
+      profileJobs.set(key, job);
+      // Desktop's Career fills in while Riot answers. The first of a burst goes at once, the rest follow together.
       let timer: ReturnType<typeof setTimeout> | null = null;
       let latest: ProfileView | null = null;
       const send = () => {
         timer = null;
-        if (latest) shell.emit('profile-part', { queue: qu, view: latest });
+        if (!latest) return;
+        shell.emit('profile-part', { query: str(q, 64), queue: qu, view: latest });
         latest = null;
+        timer = setTimeout(send, 80);
       };
       const done = () => {
         if (timer) clearTimeout(timer);
+        timer = null;
         latest = null;
+        if (profileJobs.get(key) === job) profileJobs.delete(key);
       };
       return profiles
         .profile(str(q, 64), {
           count: 15,
           queue: qu,
           deadlineMs: shell.profileDeadlineMs,
+          signal: job.ac.signal,
+          background: !job.foreground,
+          onMatches: (ids) => (job.ids = ids),
           onPart: shell.profileParts ? (v) => {
-            const first = !latest && !timer;
             latest = v;
-            if (first && v.matches.length <= 1) send();
-            timer ??= setTimeout(send, 120);
+            if (!timer) send();
           } : undefined,
         })
         .finally(done);
+    },
+    'profile:known': (q: unknown, ids: unknown) => {
+      if (!Array.isArray(ids) || ids.length > 400) throw new Error('bad argument');
+      return profiles.known(str(q, 64), ids.map((x) => str(x, 64)));
     },
     // Career's endless match list (Android 2.3): one older page per call, from Riot's index `startIndex`.
     'profile:more': (q: unknown, startIndex: unknown, queue: unknown, count: unknown) => {
@@ -918,6 +956,12 @@ export async function createApp(shell: AppShell) {
     },
     session,
     api,
+    /** Your current party's RR penalty, for a saved team estimate (core/savedApp.ts). */
+    partyPenalty: () => loop?.partyPenalty(),
+    /** One part of the offline cache is being cleared: what services keep of it in memory goes too. */
+    forgetCached(category: string) {
+      if (category === 'all' || category === 'Matches') profiles.forgetRows();
+    },
     assets,
     shop,
     catalog,

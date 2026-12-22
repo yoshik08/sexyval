@@ -4,7 +4,7 @@ import { applyPerformance, estimateMmr, factsFromDetails, rankLabel, type MatchF
 import { enemyStacks } from '../../shared/party';
 import { teamFactsFromDetails, type PremadeInfo, type TeamFacts } from '../../shared/team';
 import { seasonRank } from '../../shared/stats';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import type { HistoryService, NameService } from './history';
@@ -96,6 +96,14 @@ export class SquadService {
     return p;
   }
 
+  /** Your party changed: the forecast on screen follows. */
+  partyChanged(): void {
+    const me = this.d.api.session?.puuid;
+    const base = me ? this.bases.get(me) : undefined;
+    const shown = me ? this.cache.get(me) : undefined;
+    if (base && shown && shown.livePenalty !== this.live(me!)) this.d.onUpdate(this.rebuild(base));
+  }
+
   private async load(puuid: string, force: boolean): Promise<MmrTeamView> {
     const session = this.d.api.session?.generation;
     const pd0 = this.d.api.pdCalls;
@@ -111,7 +119,7 @@ export class SquadService {
       Promise.all(
         ids.map(async (id) => {
           // Copies cached before partyId was kept are fetched once more for their party data.
-          const det = await this.d.history.getDetails(id, { needParty: true, needRounds: true }).catch(() => null);
+          const det = await this.d.history.getDetails(id, { needParty: true, needRounds: true, priority: PRIORITY.view }).catch(() => null);
           facts[id] = det ? factsFromDetails(det, puuid) : undefined;
           team[id] = det ? teamFactsFromDetails(det, puuid) : undefined;
           const line = det?.rounds?.length ? analyzeMatch({ rounds: det.rounds, extras: det.extras, players: det.players, teams: det.teams }).players.find((x) => x.p === puuid) : undefined;

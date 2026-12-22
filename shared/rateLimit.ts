@@ -11,8 +11,31 @@ export function parseRetryAfter(value: string | null | undefined, now = Date.now
 
 export interface LimiterOptions {
   concurrency: number;
+  /**
+   * Adaptive: a 429 halves the slots (never under two) and every answered burst gives one back, up to this many. Left
+   * out: always `concurrency`.
+   */
+  boost?: number;
+  /** Tasks with a priority below 0 (nobody is waiting for them) take at most this many slots. */
+  background?: number;
+  /**
+   * A request the server has left unanswered this long gives its slot back (it still runs, up to its own timeout), so
+   * a few hanging calls can't stop everything behind them. At most `concurrency` of them at once.
+   */
+  stuckMs?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+}
+
+interface Waiting {
+  run: () => void;
+  drop: () => void;
+  priority: number;
+  key?: string;
+  /** Took a background slot. */
+  behind?: boolean;
+  /** Unanswered for so long that its slot went to someone else. */
+  stuck?: boolean;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -25,7 +48,11 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  */
 export class RateLimiter {
   private active = 0;
-  private queue: { run: () => void; priority: number; key?: string }[] = [];
+  private behind = 0;
+  private stuck = 0;
+  private limit: number;
+  private answered = 0;
+  private queue: Waiting[] = [];
   private pausedUntil = 0;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -33,6 +60,7 @@ export class RateLimiter {
   constructor(private readonly opts: LimiterOptions) {
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? defaultSleep;
+    this.limit = opts.concurrency;
   }
 
   get running(): number {
@@ -48,11 +76,14 @@ export class RateLimiter {
   }
 
   pause(ms: number): void {
+    // One 429 in a burst is one signal: its siblings arrive while the pause is already running.
+    if (this.opts.boost && !this.pauseRemaining) this.limit = Math.max(2, Math.floor(this.limit / 2));
+    this.answered = 0;
     this.pausedUntil = Math.max(this.pausedUntil, this.now() + ms);
   }
 
   /** Sorted insert: after every item with the same or a higher priority. */
-  private enqueue(item: { run: () => void; priority: number; key?: string }): void {
+  private enqueue(item: Waiting): void {
     let i = this.queue.length;
     while (i > 0 && this.queue[i - 1].priority < item.priority) i--;
     this.queue.splice(i, 0, item);
@@ -61,29 +92,88 @@ export class RateLimiter {
   /** Background work asked for this first and it still waits; now someone is looking at it: move it up. */
   raise(key: string, priority: number): void {
     const i = this.queue.findIndex((q) => q.key === key && q.priority < priority);
-    if (i >= 0) this.enqueue({ ...this.queue.splice(i, 1)[0], priority });
+    if (i < 0) return;
+    const item = this.queue.splice(i, 1)[0];
+    item.priority = priority;
+    this.enqueue(item);
+    this.next();
+  }
+
+  /** Nobody wants this any more. Only one still waiting is dropped (it rejects); a request already sent runs on. */
+  cancel(key: string): boolean {
+    const i = this.queue.findIndex((q) => q.key === key);
+    if (i < 0) return false;
+    this.queue.splice(i, 1)[0].drop();
+    return true;
+  }
+
+  private free(priority: number): boolean {
+    return this.active < this.limit && (priority >= 0 || this.behind < (this.opts.background ?? Infinity));
+  }
+
+  /** Slots are taken here, before a waiter wakes: a task arriving in between can't slip into one. */
+  private take(item: Waiting): void {
+    this.active++;
+    item.behind = item.priority < 0;
+    if (item.behind) this.behind++;
+  }
+
+  private release(item: Waiting): void {
+    this.active--;
+    if (item.behind) this.behind--;
+    this.next();
+  }
+
+  private next(): void {
+    for (let i = this.queue.findIndex((q) => this.free(q.priority)); i >= 0; i = this.queue.findIndex((q) => this.free(q.priority))) {
+      const [item] = this.queue.splice(i, 1);
+      this.take(item);
+      item.run();
+    }
   }
 
   async schedule<T>(fn: () => Promise<T>, priority = 0, key?: string): Promise<T> {
-    if (this.active >= this.opts.concurrency) {
-      await new Promise<void>((resolve) => this.enqueue({ run: resolve, priority, key }));
-    } else {
-      this.active++;
-    }
+    const item: Waiting = { priority, key, run: () => undefined, drop: () => undefined };
+    if (this.free(priority)) this.take(item);
+    else
+      await new Promise<void>((resolve, reject) => {
+        item.run = resolve;
+        item.drop = () => reject(new CancelledError());
+        this.enqueue(item);
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       let wait = this.pauseRemaining;
       while (wait > 0) {
         await this.sleep(wait);
         wait = this.pauseRemaining;
       }
-      return await fn();
+      if (this.opts.stuckMs)
+        timer = setTimeout(() => {
+          if (this.stuck >= this.opts.concurrency) return;
+          this.stuck++;
+          item.stuck = true;
+          this.release(item);
+        }, this.opts.stuckMs);
+      const out = await fn();
+      if (this.opts.boost && !this.pauseRemaining && this.limit < this.opts.boost && ++this.answered >= this.limit * 2) {
+        this.answered = 0;
+        this.limit++;
+      }
+      return out;
     } finally {
-      // Transfer ownership before waking a waiter. Otherwise a new microtask
-      // can take its slot before the suspended schedule() resumes.
-      const next = this.queue.shift();
-      if (next) next.run();
-      else this.active--;
+      clearTimeout(timer);
+      if (item.stuck) this.stuck--;
+      else this.release(item);
     }
+  }
+}
+
+/** A queued request nobody needs any more (RateLimiter.cancel). */
+export class CancelledError extends Error {
+  constructor() {
+    super('No longer needed.');
+    this.name = 'CancelledError';
   }
 }
 

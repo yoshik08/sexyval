@@ -81,7 +81,8 @@ const servicesReady = new Promise<void>((r) => (servicesUp = r));
 const disk = new DiskCache(app.getPath('userData'), () => getSettings().cacheLimitMb);
 const videos = new VideoStore({
   dir: dataDir('videos'),
-  saving: () => getSettings().cacheVideos && !getSettings().dataSaver && !quiet,
+  saving: () => getSettings().cacheVideos && !getSettings().dataSaver,
+  background: () => !quiet,
   maxBytes: () => budgets(getSettings().cacheLimitMb).videos,
   fetch: fetchVideo,
   index: disk,
@@ -395,6 +396,7 @@ async function startServices(): Promise<void> {
     prefix: MOCK ? 'mock' : 'riot',
     emit: send,
     online: () => net.isOnline(),
+    busy: () => quiet,
     localWishlist: true,
     settle: async (until) => {
       for (let i = 0; i < 200 && connecting(); i++) {
@@ -455,7 +457,7 @@ async function startServices(): Promise<void> {
     toast,
     notify,
     // A slow or rate limited Riot: show what arrived and offer the rest, like Android's Career.
-    profileDeadlineMs: 25_000,
+    profileDeadlineMs: 14_000,
     profileParts: true,
     quiet: () => quiet,
     deferWhileLite,

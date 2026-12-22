@@ -1,11 +1,14 @@
 import type { DataFiles } from '../platform';
-import { eligible, mergeProfile, ruleFor, savedModel, ttlFor, viewGroups } from '../../shared/savedViews';
+import { eligible, mergeProfile, ruleFor, savedModel, ttlFor, viewGroups, viewRules } from '../../shared/savedViews';
 
 interface Entry {
   version: number;
   at: number;
   data: any;
 }
+
+/** A profile with a match Riot didn't answer for is worth showing, but asked again soon. */
+const GAP_TTL = 20_000;
 
 const unsafe = /"(?:access[_-]?token|refresh[_-]?token|id[_-]?token|entitlements?(?:[_-]?token)?|authorization|headers|cookie|password|secret|token|x-riot-entitlements-jwt)"\s*:|Bearer\s+\S+|(?:access_token|id_token)=/i;
 
@@ -31,6 +34,11 @@ const plain = (method: string, key: string) => ({ dir: method, file: encodeURICo
  */
 export class ViewCache {
   private epoch = 0;
+  /** Bumped per method: a write or one cleared category must not throw away what other screens are reading. */
+  private methodEpoch = new Map<string, number>();
+  private ageOf(method: string): string {
+    return `${this.epoch}:${this.methodEpoch.get(method) ?? 0}`;
+  }
   private staleBefore = 0;
 
   expire() {
@@ -41,7 +49,10 @@ export class ViewCache {
   /** The signed-in player. The owner folder also names the server ("riot:<puuid>"), so it can't be compared with a query. */
   private me = '';
   private memory = new Map<string, Entry>();
-  private pending = new Map<string, Promise<any>>();
+  private pending = new Map<string, { job: Promise<any>; force: boolean }>();
+  /** Order in which reads of a view started: an older answer never replaces a newer one. */
+  private started = 0;
+  private savedFrom = new Map<string, number>();
   private reading = new Map<string, Promise<Entry | null>>();
   /** Writes waiting for `delayMs`, newest entry per file. Not tied to the account: the path names its owner. */
   private queued = new Map<string, Entry>();
@@ -65,13 +76,27 @@ export class ViewCache {
     this.memory.clear();
     this.pending.clear();
     this.reading.clear();
+    this.savedFrom.clear();
+  }
+
+  /** Forgets these methods only: what is in memory, queued or being read. Files are the caller's. */
+  private drop(methods: Iterable<string>, owner?: string) {
+    for (const m of methods) {
+      this.methodEpoch.set(m, (this.methodEpoch.get(m) ?? 0) + 1);
+      const mark = `/${(this.options.name ?? plain)(m, '').dir}/`;
+      const own = owner == null ? null : this.folder(m, owner);
+      for (const map of [this.memory, this.pending, this.reading, this.savedFrom, this.queued, this.onDisk] as Map<string, unknown>[])
+        for (const key of [...map.keys()]) if (own ? key.startsWith(own) : key.includes(mark)) map.delete(key);
+    }
   }
 
   /** The files are about to be cleared from outside: a queued write, or one under way, would bring them back. */
-  async cleared(): Promise<void> {
-    this.queued.clear();
-    this.onDisk.clear();
-    this.reset();
+  async cleared(category = 'all'): Promise<void> {
+    if (category === 'all') {
+      this.queued.clear();
+      this.onDisk.clear();
+      this.reset();
+    } else this.drop(Object.keys(viewRules).filter((m) => viewRules[m].group === category));
     await Promise.all(this.writing);
   }
 
@@ -106,14 +131,17 @@ export class ViewCache {
     }
     const active = this.reading.get(key);
     if (active) return active;
-    const epoch = this.epoch;
+    const age = this.ageOf(method);
     const read = this.files.readJson<Entry | null>(key, null).then(e => {
-      if (epoch !== this.epoch || !e || e.version !== 1 || !Number.isFinite(e.at) || e.at <= 0 ||
+      // Something newer was saved while the file was being read.
+      const newer = this.memory.get(key);
+      if (newer) return newer;
+      if (age !== this.ageOf(method) || !e || e.version !== 1 || !Number.isFinite(e.at) || e.at <= 0 ||
           e.at > Date.now() + 60_000 || !eligible(method, e.data) || unsafe.test(JSON.stringify(e.data))) return null;
       this.remember(key, e);
       return e;
     }).catch(() => null).finally(() => {
-      if (epoch === this.epoch) this.reading.delete(key);
+      if (this.reading.get(key) === read) this.reading.delete(key);
     });
     this.reading.set(key, read);
     return read;
@@ -159,11 +187,10 @@ export class ViewCache {
 
   async invalidate(methods: string[]) {
     const owner = this.owner;
-    this.reset();
+    this.drop(methods.filter((m) => ruleFor(m)), owner || undefined);
     if (!owner) return;
     await Promise.all(methods.map(m => {
       const dir = this.folder(m, owner);
-      for (const map of [this.queued, this.onDisk]) for (const key of map.keys()) if (key.startsWith(dir)) map.delete(key);
       return Promise.all(this.writing).then(() => this.files.removeDir(dir.slice(0, -1)));
     }));
   }
@@ -181,17 +208,20 @@ export class ViewCache {
     const key = this.path(method, args);
     if (!key) return fetch();
     const other = this.pending.get(key);
-    if (other) return other;
-    const epoch = this.epoch;
+    // A refresh you asked for never settles for a read that may just hand back the saved copy; an ordinary read may
+    // share a refresh.
+    if (other && (other.force || !force)) return other.job;
+    const age = this.ageOf(method);
+    const order = ++this.started;
     const check = () => {
-      if (this.epoch !== epoch || !current()) throw new Error('Account or cache changed.');
+      if (this.ageOf(method) !== age || !current()) throw new Error('Account or cache changed.');
     };
     const run = async () => {
       const old = await this.peek(method, args);
       check();
       const rule = ruleFor(method)!;
       const saved = () => ({ ...old!.data, savedAt: old!.at });
-      if (old && old.at > this.staleBefore && !force && !(rule.force != null && args[rule.force] === true) && Date.now() - old.at < ttlFor(method, args, this.me)) return saved();
+      if (old && old.at > this.staleBefore && !force && !(rule.force != null && args[rule.force] === true) && Date.now() - old.at < (old.data?.missing ? GAP_TTL : ttlFor(method, args, this.me))) return saved();
       let value;
       try {
         value = await fetch();
@@ -213,14 +243,20 @@ export class ViewCache {
         (method === 'replays:list' && value.items.some((i: any) => !i.startTime)))) {
         return { ...saved(), refreshFailed: true };
       }
-      await this.save(method, args, value);
+      // A read that started later has answered already: that one is what stays saved.
+      if ((this.savedFrom.get(key) ?? 0) < order) {
+        this.savedFrom.set(key, order);
+        if (this.savedFrom.size > 200) this.savedFrom.delete(this.savedFrom.keys().next().value!);
+        await this.save(method, args, value);
+      }
       check();
       return value;
     };
-    const job = run().finally(() => {
-      if (epoch === this.epoch) this.pending.delete(key);
+    const entry = { job: Promise.resolve() as Promise<any>, force };
+    this.pending.set(key, entry);
+    entry.job = run().finally(() => {
+      if (this.pending.get(key) === entry) this.pending.delete(key);
     });
-    this.pending.set(key, job);
-    return job;
+    return entry.job;
   }
 }

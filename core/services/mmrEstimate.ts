@@ -3,7 +3,7 @@ import { analyzeMatch } from '../../shared/rounds';
 import { applyPerformance, estimateMmr, factsFromDetails, parseUpdate, type CompUpdate, type MatchFacts, type MmrEstimate } from '../../shared/mmr';
 import { isLastPage, PAGE_SIZE, stitchPages } from '../../shared/lifetime';
 import { seasonRank } from '../../shared/stats';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import type { HistoryService, NameService } from './history';
@@ -95,7 +95,8 @@ export class MmrEstimateService {
     return this.cache.get(puuid);
   }
 
-  async get(query: string, force = false): Promise<MmrView> {
+  /** `background`: a chip beside a profile. Its twenty matches wait behind everything on screen. */
+  async get(query: string, force = false, background = false): Promise<MmrView> {
     const gen = this.api.session?.generation;
     const puuid = await this.profiles.resolve(query);
     if (gen !== this.api.session?.generation) throw new Error('Account changed.');
@@ -103,13 +104,13 @@ export class MmrEstimateService {
     if (hit && !force && Date.now() - hit.fetchedAt < TTL) return hit;
     const running = this.inflight.get(puuid);
     if (running) return running;
-    const p = this.load(puuid, force).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
+    const p = this.load(puuid, force, background ? PRIORITY.detail : PRIORITY.view).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
     this.inflight.set(puuid, p);
     return p;
   }
 
   async chip(puuid: string): Promise<MmrChip> {
-    const v = await this.get(puuid);
+    const v = await this.get(puuid, false, true);
     return { puuid, est: v.est, label: v.estimate.label, rankGap: v.estimate.rankGap, confidence: v.estimate.confidence, usable: v.estimate.usable };
   }
 
@@ -136,7 +137,7 @@ export class MmrEstimateService {
     return p;
   }
 
-  private async load(puuid: string, force: boolean): Promise<MmrView> {
+  private async load(puuid: string, force: boolean, priority: number): Promise<MmrView> {
     const gen = this.api.session?.generation;
     const namesReady = this.names.waitFor([puuid]);
     const src = await this.source(puuid, force);
@@ -147,7 +148,7 @@ export class MmrEstimateService {
     const lines: { matchId: string; swing: number; rating: number; trs: number; kast: number; rounds: number }[] = [];
     await Promise.all(
       updates.map(async (u: CompUpdate) => {
-        const d = await this.history.getDetails(u.matchId, { needRounds: true }).catch(() => null);
+        const d = await this.history.getDetails(u.matchId, { needRounds: true, priority }).catch(() => null);
         facts[u.matchId] = d ? factsFromDetails(d, puuid) : undefined;
         // Round-by-round impact in the same match (2.5): feeds the performance adjustment below.
         const line = d?.rounds?.length ? analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams }).players.find((x) => x.p === puuid) : undefined;

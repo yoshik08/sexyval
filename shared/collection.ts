@@ -149,7 +149,6 @@ export function countSkins(skins: CatalogSkin[], owned: OwnedSets | null): { all
   return { all, byWeapon, byTheme };
 }
 
-/** First level/chroma with a video, used for card hover previews. */
 /**
  * The level a skin opens on and previews with: its best (highest) upgrade that has a video, else its top level.
  * Ora has 5 levels, Kuronami's Phantom 4 and its melee 2: holding or opening one shows the fully upgraded look.
@@ -161,6 +160,14 @@ export function bestLevel(skin: Pick<CatalogSkin, 'levels'>): number {
 
 export function previewVideo(skin: CatalogSkin): string | undefined {
   return previewVideos(skin)[0];
+}
+
+/**
+ * A card's hover clips: the level the skin opens on (bestLevel), then each lower one with a clip of its own. Never a
+ * variant's clip: that would show another look than the card.
+ */
+export function levelVideos(skin: Pick<CatalogSkin, 'levels'>): string[] {
+  return [...new Set(skin.levels.slice(0, bestLevel(skin) + 1).reverse().map((l) => l.video).filter((v): v is string => !!v))];
 }
 
 /** Clips to try for a preview, best first: the highest upgrade down to the base, then the variants. */

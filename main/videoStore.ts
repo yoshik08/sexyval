@@ -21,7 +21,9 @@ const DETACHED_MAX = 2;
 /** Previews streamed straight through (saving off) at once. */
 const PREVIEW_MAX = 2;
 /** A preview has to be watched this long before its clip is finished in the background. */
-const LINGER_MS = 700;
+const LINGER_MS = 1200;
+/** A clip nobody watches steps aside for one somebody waits for, but not so long that the CDN hangs up. */
+const YIELD_MS = 15_000;
 /** Between a preview closing and the detail view it opened asking for the same clip. */
 const HANDOFF_MS = 1500;
 /** A read this far past what has arrived waits for the download; further is a seek and gets its own request. */
@@ -32,8 +34,10 @@ export type Fetch = (url: string, init: { headers: Record<string, string>; signa
 
 export interface VideoStoreOptions {
   dir: string;
-  /** Keep what is watched (the setting, unless Data saver is on or Valorant is running). */
+  /** Keep what is watched (the setting, unless Data saver is on). */
   saving: () => boolean;
+  /** Clips may be finished with nobody watching (not while Valorant runs). */
+  background?: () => boolean;
   /** The video half of the cache limit. */
   maxBytes: () => number;
   fetch: Fetch;
@@ -157,6 +161,8 @@ class Download {
     void (async () => {
       try {
         for (;;) {
+          // Not reading makes the CDN pause, so the clip under the pointer gets the whole connection.
+          for (const from = Date.now(); !this.readers && this.store.someoneWaits(this) && Date.now() - from < YIELD_MS && !this.ac.signal.aborted; ) await wait(100);
           const { done, value } = await reader.read();
           if (done) break;
           await put(value);
@@ -209,13 +215,29 @@ class Download {
 
 export class VideoStore {
   private downloads = new Map<string, Download>();
-  private previews = new Set<AbortController>();
+  private previews = new Map<AbortController, string>();
 
   constructor(private readonly o: VideoStoreOptions) {}
 
   /** Transfers running now (tests, diagnostics). */
   get active(): number {
     return this.downloads.size;
+  }
+
+  /** Another clip is being watched and still arriving. */
+  someoneWaits(d: Download): boolean {
+    for (const x of this.downloads.values()) if (x !== d && x.readers && x.state !== 'done') return true;
+    return false;
+  }
+
+  /** The pointer is on another skin now: previews nobody lingered on stop at once instead of after the handoff. */
+  private dropSkimmed(href: string): void {
+    for (const d of [...this.downloads.values()]) if (d.href !== href && !d.readers && !d.wanted) d.fail();
+    for (const [ac, h] of [...this.previews]) {
+      if (h === href) continue;
+      this.previews.delete(ac);
+      ac.abort();
+    }
   }
 
   finished(d: Download): void {
@@ -225,6 +247,7 @@ export class VideoStore {
 
   async serve(href: string, r: VideoRequest): Promise<Response> {
     const file = videoFile(this.o.dir, href);
+    if (r.preview) this.dropSkimmed(href);
     if (r.fresh) return this.replace(href, file, r);
     const saved = await this.saved(file, r.range);
     if (saved) return saved;
@@ -290,7 +313,7 @@ export class VideoStore {
       if (Date.now() - d.firstReaderAt >= (this.o.lingerMs ?? LINGER_MS)) d.wanted = true;
       d.detachedAt = Date.now();
       setTimeout(() => {
-        if (!d.readers && !d.wanted) d.fail();
+        if (!d.readers && (!d.wanted || this.o.background?.() === false)) d.fail();
         this.sweep();
       }, this.o.handoffMs ?? HANDOFF_MS).unref?.();
       this.sweep();
@@ -375,11 +398,11 @@ export class VideoStore {
     if (r.preview && !release) {
       // A preview the user already hovered away from must not hog the connection.
       while (this.previews.size >= PREVIEW_MAX) {
-        const oldest = this.previews.values().next().value as AbortController;
+        const oldest = this.previews.keys().next().value as AbortController;
         this.previews.delete(oldest);
         oldest.abort();
       }
-      this.previews.add(ac);
+      this.previews.set(ac, href);
     }
     const end = () => {
       this.previews.delete(ac);

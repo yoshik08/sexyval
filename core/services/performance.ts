@@ -5,7 +5,7 @@ import { analyzeMatch, fitWinModel, matchSamples, PRIOR, summarizeForm, winProb,
 import { pickHistoryIds, summarizeMatch, type TrimmedDetails } from '../../shared/last5';
 import { queueTag } from '../../shared/queues';
 import type { FormView, MatchAnalysisView, PlayerAnalysisView } from '../../shared/features';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { HistoryService, NameService } from './history';
 import type { ProfileService } from './profiles';
@@ -42,7 +42,7 @@ export class PerformanceService {
 
   /** One match, round by round, from the signed-in player's view. */
   async match(matchId: string): Promise<MatchAnalysisView> {
-    const d = await this.history.getDetails(matchId, { needRounds: true });
+    const d = await this.history.getDetails(matchId, { needRounds: true, priority: PRIORITY.open });
     if (!d) throw new Error('Match details aren’t available yet');
     const a = this.analyze(d);
     if (!a) throw new Error('This match has no round data (Deathmatch and some modes don’t)');
@@ -149,7 +149,7 @@ export class PerformanceService {
     const details: TrimmedDetails[] = [];
     // A few at a time: older cached matches are fetched again for their rounds (pd rate limits).
     for (let i = 0; i < ids.length; i += 4) {
-      const got = await Promise.all(ids.slice(i, i + 4).map((id) => this.history.getDetails(id, { needRounds: true }).catch((e) => (log.warn(`form details ${id.slice(0, 8)} failed`, e), null))));
+      const got = await Promise.all(ids.slice(i, i + 4).map((id) => this.history.getDetails(id, { needRounds: true, priority: PRIORITY.view }).catch((e) => (log.warn(`form details ${id.slice(0, 8)} failed`, e), null))));
       for (const d of got) if (d?.rounds?.length) details.push(d);
     }
     // Learn this lobby's real conversion rates from every round in these matches.

@@ -163,6 +163,31 @@ export interface Forecast {
   skipPossible: boolean;
   /** Team mode: the live party's RR factor (1 − SkillDisparityRRPenalty) already applied above. */
   rrFactor?: number;
+  /** Team mode: your average win and loss before any party penalty, so another party's can be applied (withPartyPenalty). */
+  base?: { win: number; loss: number; rr: number };
+}
+
+/** Wins to the next division and the cost of a loss, at these average RR changes. */
+function forecastRR(win: number, loss: number, rr: number, tier: number): Pick<Forecast, 'winsToNext' | 'lossCost'> {
+  return {
+    winsToNext: win > 0 && tier >= MIN_TIER && tier < MAX_TIER ? Math.max(1, Math.ceil((100 - Math.min(99, rr)) / win)) : undefined,
+    lossCost: loss > 0 ? Math.round(loss) : undefined,
+  };
+}
+
+/**
+ * The same estimate with your current party's RR penalty (0–1; undefined: none). It changes only the forecast. A saved
+ * estimate goes through this, so its forecast never carries the penalty of a party you have left.
+ */
+export function withPartyPenalty(e: MmrEstimate, penalty: number | undefined): MmrEstimate {
+  const { rrFactor: old, base, ...rest } = e.forecast;
+  const factor = penalty != null && penalty > 0 ? 1 - penalty : undefined;
+  // Saved before the base was kept: without it a forecast made with a penalty can't be corrected, only left out.
+  const plain = base ? forecastRR(base.win * (factor ?? 1), base.loss * (factor ?? 1), base.rr, e.myTier) : old != null ? { winsToNext: undefined, lossCost: undefined } : {};
+  const forecast: Forecast = { ...rest, ...plain, ...(base ? { base } : {}), ...(factor != null && base ? { rrFactor: Math.round(factor * 100) / 100 } : {}) };
+  const sp = e.team?.stackPenalty;
+  const team = e.team && sp ? { ...e.team, stackPenalty: { ...sp, party: penalty, source: penalty != null ? ('party-field' as const) : sp.five != null ? ('measured' as const) : ('none' as const) } } : e.team;
+  return { ...e, forecast, ...(team ? { team } : {}) };
 }
 
 export interface MmrEstimate {
@@ -546,11 +571,11 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
   const lossRR = l.raw * (rrFactor ?? 1);
   const decidedInAct = rows.filter((r) => r.ex !== 'other act').map((r) => ({ result: resultOf(r.u, r.f) })).reverse();
   const forecast: Forecast = {
-    winsToNext: winRR > 0 && myTier >= MIN_TIER && myTier < MAX_TIER ? Math.max(1, Math.ceil((100 - Math.min(99, input.myRR)) / winRR)) : undefined,
+    ...forecastRR(winRR, lossRR, input.myRR, myTier),
     nextTier: myTier >= MIN_TIER && myTier < MAX_TIER ? myTier + 1 : undefined,
-    lossCost: lossRR > 0 ? Math.round(lossRR) : undefined,
     skipPossible: gap >= 2 && result.estTier > myTier,
     ...(rrFactor != null ? { rrFactor: Math.round(rrFactor * 100) / 100 } : {}),
+    ...(teamMode ? { base: { win: w.raw, loss: l.raw, rr: input.myRR } } : {}),
   };
 
   const valueOf = new Map(signal.map((x) => [x.r.u.matchId, x.v]));

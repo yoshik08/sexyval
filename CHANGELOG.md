@@ -6,6 +6,7 @@ See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md
 
 ## What's new in 3.0.0 for Windows
 
+- **Skins play when you point at them.** No click and no wait, on every skin card: store, bundles, Night Market, past bundles, history, collection, loadout and search. It also works while Valorant runs, with SexyVal in front.
 - **Career opens at once.** Your saved profile and matches show immediately and refresh behind the page. A player you haven't opened shows rank first, then matches, then analysis. Scroll, filters and loaded pages are where you left them when you come back from a match.
 - **Career keeps going.** After Riot's history ends, matches already seen on this PC follow, up to 5,000 per player. Slow or failed answers keep what's on screen, say why and try again by themselves. A failed rank lookup no longer reads as "Unranked".
 - **Works offline.** Career, missions, mastery, loadout, collection, store, friends, leaderboard, MMR and replays open from this PC first. Another player's profile is reused for 15 minutes. Who's online is never shown from an old copy.

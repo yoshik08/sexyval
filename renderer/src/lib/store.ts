@@ -48,8 +48,8 @@ export function startStores(): void {
   api.on<Catalog>('catalog', catalogStore.set);
   api.on<OwnedState>('owned', ownedStore.set);
   api.on<PriceMap>('prices', pricesStore.set);
-  // Boost: while Valorant runs, videos stop and hover previews are off (no GPU use from SexyVal).
   api.on<string[]>('wishlist', wishlistStore.set);
+  // Valorant just started (or lightweight mode came on): what is playing stops.
   api.on<boolean>('quiet', (on) => {
     quietStore.set(on);
     // Lightweight mode: animations, transitions and backdrop blur off (index.css, html.lite).
@@ -60,11 +60,15 @@ export function startStores(): void {
 
 const quietStore = createStore(false);
 export const useQuiet = () => useStore(quietStore);
-/** Hover previews: the setting, unless Boost has SexyVal staying quiet during a match. */
+export const isQuiet = () => quietStore.get();
+/**
+ * Hover previews: the setting, Data saver and "always lightweight" decide. While Valorant merely runs they stay
+ * available: they used to be off then, so a card showed its play icon and did nothing. components/HoverPreview.tsx plays
+ * them only in the window in front, so nothing decodes behind the game.
+ */
 export function usePreviews(): boolean {
   const s = useSettings();
-  const quiet = useQuiet();
-  return (s?.hoverPreviews ?? true) && !quiet && !s?.dataSaver;
+  return (s?.hoverPreviews ?? true) && !s?.dataSaver && s?.perfMode !== 'always';
 }
 
 export function useStore<T>(store: ReturnType<typeof createStore<T>>): T {

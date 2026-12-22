@@ -1,5 +1,6 @@
 import type { ProfileView } from './features';
 import { mergeMatchPages } from './last5';
+import { withPartyPenalty } from './mmr';
 
 /** A header, deadline or missing history must not erase rows from the same player and queue. */
 export function mergeProfile(old: ProfileView | null, next: ProfileView): ProfileView {
@@ -15,7 +16,8 @@ export function mergeProfile(old: ProfileView | null, next: ProfileView): Profil
     cardWide: next.cardWide ?? old.cardWide,
     level: next.level ?? old.level,
     rrHistory: next.rrHistory.length ? next.rrHistory : old.rrHistory,
-    matches: partial ? mergeMatchPages(next.matches, old.matches) : next.matches,
+    // A match Riot didn't answer for this time may be one that already shows.
+    matches: partial || next.missing ? mergeMatchPages(next.matches, old.matches) : next.matches,
     matchesLoading: partial,
   };
 }
@@ -73,7 +75,7 @@ export const viewRules: Record<string, Rule> = {
   'loadout:get': { group: 'Collection', ttl: minute, valid: v => rows(v.guns) && v.guns.every((g: any) => g.weaponId && g.skinId) && Array.isArray(v.sprays) },
   'owned:get': { group: 'Collection', ttl: 10 * minute, valid: v => ['levels', 'chromas', 'buddies', 'sprays', 'cards', 'titles', 'agents'].every(k => Array.isArray(v[k])) && v.levels.length > 0 },
   'progress:get': { group: 'Missions', ttl: 2 * minute, valid: v => Array.isArray(v.weeklies) && Array.isArray(v.dailies) && Array.isArray(v.queuedWeeklies) && (rows(v.agentContracts) || rows(v.weeklies) || rows(v.dailies) || !!v.dailyTicket) },
-  'hub:friends': { group: 'Social', ttl: 0, valid: v => rows(v.friends) && v.friends.every((f: any) => !!f.puuid) },
+  'hub:friends': { group: 'Social', ttl: 0, valid: v => Array.isArray(v.friends) && Array.isArray(v.requests) && v.friends.every((f: any) => !!f?.puuid) }, // an empty list is an answer too
   'hub:leaderboard': { group: 'Social', regional: true, ttl: 5 * minute, valid: v => rows(v.players) && v.players.every((p: any) => Number.isFinite(p.rank)) },
   'warehouse:get': { group: 'Players', ttl: 5 * minute, valid: v => !!v.puuid && v.total > 0 && Array.isArray(v.agents) && Array.isArray(v.maps) },
   'lineups:library': { group: 'Lineups', ttl: day, force: 2, valid: v => !!v.agent && !!v.map && rows(v.lineups) },
@@ -101,8 +103,15 @@ export function savedModel(method: string, v: any) {
     return { friends: v.friends.map(({ puuid, name, tag, rank, level }: any) => ({ puuid, name, tag, rank, level })), requests: [], saved: true };
   }
   if (method === 'owned:get') return { ...v, buddyInstances: {}, shapes: {} };
-  if (method === 'mmr:team') return { ...v, livePenalty: undefined };
+  // Saved without your party's penalty; it goes back on, as it is then, when the view is read (withLivePenalty).
+  if (method === 'mmr:team') return withLivePenalty(v, undefined);
   return v;
+}
+
+/** A team MMR view with your current party's RR penalty, or none: the number and the forecast made with it together. */
+export function withLivePenalty<T extends { livePenalty?: number; team: { estimate: any } }>(v: T, penalty: number | undefined): T {
+  if (!v?.team?.estimate?.forecast) return { ...v, livePenalty: penalty };
+  return { ...v, livePenalty: penalty, team: { ...v.team, estimate: withPartyPenalty(v.team.estimate, penalty) } };
 }
 
 export function eligible(method: string, v: any): boolean {
@@ -113,4 +122,6 @@ export interface CacheStats {
   groups: Record<string, number>;
   limitMb: number;
   synced: number;
+  /** After a clear: files that couldn't go (open, or locked by another program). */
+  kept?: { files: number; bytes: number };
 }

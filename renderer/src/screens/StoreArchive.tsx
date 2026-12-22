@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useDialog } from '../lib/dialog';
 import type { ArchivedBundle, ShopDay, ShopDayItem } from '../../../shared/storeArchive';
 import { dayTotal, historyStats, shopDateAt, sightings, sightingText } from '../../../shared/storeArchive';
@@ -12,6 +12,7 @@ import { fmtDay, useArchivedBundles, useLevelIndex, useResolvedDays } from '../l
 import { Img, Panel, Segmented, tint } from '../components/ui';
 import { useBackWhile } from '../lib/popover';
 import { openSkin } from '../components/SkinDetail';
+import { SkinPreviewButton } from '../components/HoverPreview';
 
 // ---------------- Past bundles ----------------
 
@@ -66,10 +67,11 @@ function BundleCard({ b, now }: { b: ArchivedBundle; now: number }) {
           const skin = i.kind === 'skin' ? (i.skinId ? catalog.skins.find((s) => s.id === i.skinId) : levels.get(i.itemId)) : undefined;
           const extra = skin ? undefined : extras.get(i.itemId);
           const tier = skin ? catalog.tiers.find((t) => t.id === skin.tierId) : undefined;
-          const content = (
+          const content = (layer?: ReactNode) => (
             <>
-              <div className="flex h-16 items-center justify-center rounded-xl" style={{ background: tier ? tint(tier.color, 0.12) : 'rgba(255,255,255,0.03)' }}>
-                <Img src={img(skin ? catalogSkinArt(skin)[0] : extra?.icon)} alts={skin ? catalogSkinArt(skin).slice(1).map((u) => img(u)) : undefined} alt="" className="max-h-14 max-w-[85%] object-contain" />
+              <div className="relative flex h-24 items-center justify-center overflow-hidden rounded-xl" style={{ background: tier ? tint(tier.color, 0.12) : 'rgba(255,255,255,0.03)' }}>
+                <Img src={img(skin ? catalogSkinArt(skin)[0] : extra?.icon)} alts={skin ? catalogSkinArt(skin).slice(1).map((u) => img(u)) : undefined} alt="" className="max-h-20 max-w-[85%] object-contain" />
+                {layer}
               </div>
               <div className="mt-2 truncate text-sm text-ink">{skin?.name ?? extra?.name ?? i.kind}</div>
               <div className="mt-0.5 flex items-baseline gap-2 text-sm">
@@ -80,12 +82,12 @@ function BundleCard({ b, now }: { b: ArchivedBundle; now: number }) {
             </>
           );
           return skin ? (
-            <button key={i.itemId} className="press bg-surface p-3 text-left hover:bg-hover" onClick={() => openSkin(skin.id, { price: i.discountedPrice, basePrice: i.basePrice, source: `Bundle: ${b.name ?? 'Featured bundle'}` })}>
+            <SkinPreviewButton key={i.itemId} data-skin-card skin={skin} className="press bg-surface p-3 text-left hover:bg-hover" onClick={() => openSkin(skin.id, { price: i.discountedPrice, basePrice: i.basePrice, source: `Bundle: ${b.name ?? 'Featured bundle'}` })}>
               {content}
-            </button>
+            </SkinPreviewButton>
           ) : (
             <div key={i.itemId} className="bg-surface p-3">
-              {content}
+              {content()}
             </div>
           );
         })}
@@ -124,11 +126,12 @@ const addMonths = (date: string, n: number) => {
   return iso(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d.getUTCDate(), last));
 };
 
-function Thumb({ skin, tierColor, small }: { skin?: CatalogSkin; tierColor?: string; small?: boolean }) {
+function Thumb({ skin, tierColor, small, layer }: { skin?: CatalogSkin; tierColor?: string; small?: boolean; layer?: ReactNode }) {
   const art = catalogSkinArt(skin);
   return (
-    <div className={cx('flex items-center justify-center overflow-hidden rounded-md', small ? 'h-[26px]' : 'h-16')} style={{ background: tint(tierColor, small ? 0.2 : 0.14) }} title={skin?.name}>
+    <div className={cx('relative flex items-center justify-center overflow-hidden rounded-md', small ? 'h-[26px]' : 'h-16')} style={{ background: tint(tierColor, small ? 0.2 : 0.14) }} title={skin?.name}>
       <Img src={img(art[0])} alts={art.slice(1).map((u) => img(u))} alt="" className={cx('object-contain', small ? 'max-h-[22px] max-w-[90%]' : 'max-h-14 max-w-[85%]')} />
+      {layer}
     </div>
   );
 }
@@ -146,13 +149,16 @@ function DaySheet({ day, onClose }: { day: ShopDay; onClose: () => void }) {
     const s = idx.get(it.levelId);
     const own = sets?.levels.has(it.levelId);
     return (
-      <button
+      <SkinPreviewButton
         key={`${source}-${it.levelId}-${n}`}
+        skin={s}
+        data-skin-card
         disabled={!s}
         onClick={() => s && openSkin(s.id, { price: it.vp || undefined, basePrice: it.baseVp, discountPercent: it.discountPercent, source })}
-        className="press grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-4 rounded-2xl p-2 text-left hover:bg-white/[0.04]"
+        className="press grid grid-cols-[114px_minmax(0,1fr)_auto] items-center gap-4 rounded-2xl p-2 text-left hover:bg-white/[0.04]"
       >
-        <Thumb skin={s} tierColor={tierOf(s)} />
+        {(layer) => (<>
+        <Thumb skin={s} tierColor={tierOf(s)} layer={layer} />
         <div className="min-w-0">
           <div className="truncate text-md text-ink">{s?.name ?? 'Unknown skin'}</div>
           <div className="mt-0.5 flex items-center gap-2 text-xs">
@@ -173,7 +179,8 @@ function DaySheet({ day, onClose }: { day: ShopDay; onClose: () => void }) {
             </div>
           ) : null}
         </div>
-      </button>
+        </>)}
+      </SkinPreviewButton>
     );
   };
   return (

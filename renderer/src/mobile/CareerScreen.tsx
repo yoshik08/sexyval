@@ -365,7 +365,7 @@ export function CareerScreen({
                     </button>
                   </div>
                 )}
-                {profile.matchesLoading && !loading && (
+                {(profile.matchesLoading || !!profile.missing) && !loading && (
                   <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
                     <span>Some matches are still loading.</span>
                     <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => target && void load(target, true)}>

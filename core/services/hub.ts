@@ -135,9 +135,11 @@ export class HubService {
           this.api.local('GET', '/chat/v4/presences', undefined, 'presences'),
           this.api.local('GET', '/chat/v4/friendrequests', undefined, 'friendRequests'),
         ]);
+    // An empty list is a real answer. Something that isn't a list is not: it must not read as "no friends".
+    if (!Array.isArray(f.json?.friends)) throw new Error('The friends list didn’t load. Try again in a moment.');
     const presences = new Map<string, any[]>();
     for (const x of Array.isArray(p.json?.presences) ? p.json.presences : []) if (x?.puuid) presences.set(x.puuid, [...(presences.get(x.puuid) ?? []), x]);
-    const friends: FriendView[] = (Array.isArray(f.json?.friends) ? f.json.friends : []).map((x: any) => {
+    const friends: FriendView[] = f.json.friends.filter((x: any) => x?.puuid).map((x: any) => {
       const pr = friendPresence(presences.get(x.puuid) ?? []);
       const dec = pr.valorant;
       return {

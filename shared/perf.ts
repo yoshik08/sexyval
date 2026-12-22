@@ -17,7 +17,7 @@ export function liteActive(mode: PerfMode, valorantRunning: boolean, boostQuiet:
  * the game loop, Live screen, overlay, account switching and the active account's store.
  */
 export const LITE_EFFECTS = [
-  'Animations, blur and hover video previews off',
+  'Animations and blur off; skin videos play on hover only while SexyVal is the window in front',
   'Window drawing throttled while it is in the background; SexyVal runs at below-normal priority',
   'Store sync for your other accounts waits until Valorant closes',
   'Friend-watch polling, history indexing and the game-update catalog refresh wait',
