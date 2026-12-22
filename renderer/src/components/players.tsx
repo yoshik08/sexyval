@@ -353,7 +353,7 @@ function OpenedExtras({ p, open, narrow }: { p: PlayerRow; open?: boolean; narro
             e.stopPropagation();
             setSeen(true);
           }}
-          className="press inline-flex h-7 items-center rounded-full bg-white/[0.08] px-2.5 text-xs font-medium text-ink hover:bg-white/[0.14]"
+          className="press inline-flex min-h-7 items-center rounded-2xl bg-white/[0.08] px-2.5 py-1 text-left text-xs font-medium text-ink hover:bg-white/[0.14]"
         >
           Show lifetime and estimated MMR
         </button>

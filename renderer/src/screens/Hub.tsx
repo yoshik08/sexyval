@@ -251,7 +251,7 @@ function Browser({ kind }: { kind: 'agents' | 'maps' | 'weapons' }) {
         <Panel className="overflow-hidden">
           {kind === 'agents' && (
             <div className="relative p-6">
-              {item.portrait && <Img src={img(item.portrait)} alt="" className="absolute -right-10 top-0 h-[420px] opacity-40" />}
+              {item.portrait && <Img src={img(item.portrait)} alt="" className="absolute -right-24 top-0 h-[420px] opacity-25 xl:-right-10" />}
               <div className="relative max-w-[520px]">
                 <div className="label">{item.role}</div>
                 <h2 className="font-display text-2xl font-bold uppercase tracking-wide">{item.name}</h2>

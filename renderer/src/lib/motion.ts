@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { flushSync } from 'react-dom';
+import { onPhone } from './platform';
 
 // Motion rules (see the design skills): UI motion 120-280 ms with one exponential ease-out, nothing on
 // high-frequency or keyboard-driven actions, one authored moment (a skin's render travelling from its
@@ -56,6 +57,12 @@ export function staggerIn(container: HTMLElement | null, selector = '[data-row]'
   if (!container || reducedMotion()) return;
   const items = container.querySelectorAll(selector);
   if (!items.length) return;
+  // Desktop: every row is readable from the first frame and settled in 0.24 s. Ten rows used to take 0.74 s from
+  // invisible, with the agent select timer already running.
+  if (!onPhone) {
+    gsap.fromTo(items, { opacity: 0.35, y: 6 }, { opacity: 1, y: 0, duration: 0.18, ease: EASE_OUT, stagger: { amount: 0.06 }, clearProps: 'opacity,transform' });
+    return;
+  }
   gsap.fromTo(items, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.42, ease: EASE_OUT, stagger: 0.035, clearProps: 'opacity,transform' });
 }
 

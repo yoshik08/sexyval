@@ -325,7 +325,7 @@ function EnemyRanks({ v }: { v: PregameView }) {
 }
 
 /** Below this the five portrait cards are too narrow to read and push the enemy team off the screen: rows instead. */
-const CARDS_WIDE = '(min-width: 1360px) and (min-height: 760px)';
+const CARDS_WIDE = '(min-width: 1500px) and (min-height: 860px)';
 function useCards(): boolean {
   return useSyncExternalStore(
     (fn) => {
