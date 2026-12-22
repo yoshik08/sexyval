@@ -359,13 +359,49 @@ export interface ScoreboardRow {
   avgSpent: number | null;
 }
 
-export interface MatchRow {
+/** What a line in a match list always has, and what Riot's competitive updates say about a ranked match. */
+export interface RowBase {
   matchId: string;
   startTime: number;
   queueId: string;
   queueTag: string;
   mapId?: string;
   mapName?: string;
+  rrChange?: number;
+  tierAfter?: number;
+  tierBefore?: number;
+  rrBefore?: number;
+  rrAfter?: number;
+  /** RR on top for playing well, when Riot said so. */
+  perfBonus?: number;
+}
+
+/**
+ * A ranked match known from competitive updates only: its details haven't arrived. The missing fields are typed as
+ * absent, so nothing can count them as zero, and the result is never guessed from the RR.
+ */
+export interface PendingRow extends RowBase {
+  pending: true;
+  agentId?: undefined;
+  agentName?: undefined;
+  agentIcon?: undefined;
+  result?: undefined;
+  score?: undefined;
+  kills?: undefined;
+  deaths?: undefined;
+  assists?: undefined;
+  acs?: undefined;
+  adr?: undefined;
+  hsPct?: undefined;
+  trs?: undefined;
+  rating?: undefined;
+}
+
+/** A line in Career: complete, or still waiting for its match details. */
+export type CareerRow = MatchRow | PendingRow;
+
+export interface MatchRow extends RowBase {
+  pending?: undefined;
   agentId?: string;
   agentName?: string;
   agentIcon?: string;
@@ -377,8 +413,6 @@ export interface MatchRow {
   acs: number;
   adr: number | null;
   hsPct: number | null;
-  rrChange?: number;
-  tierAfter?: number;
   /** 2.5: ≈ Tracker Score and round-impact rating (shared/rounds.ts), when the match has round data. */
   trs?: number;
   rating?: number;
@@ -402,7 +436,9 @@ export interface ProfileView {
   peak?: RankInfo;
   leaderboardRank?: number;
   rrHistory: { t: number; tier: number; rr: number; delta: number; matchId: string }[];
-  matches: MatchRow[];
+  matches: CareerRow[];
+  /** Ranked matches older than this page, from competitive updates: shown below it until their own page arrives. */
+  ahead?: PendingRow[];
   matchesLoading: boolean;
   /** While loading: the match ids Riot listed, newest first, so rows still on their way have their place. */
   listed?: string[];

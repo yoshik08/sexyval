@@ -1,23 +1,22 @@
-import { isCompetitive, mergeMatchPages, pageRetryDelay, type ProfilePage } from '../../../shared/last5';
+import { CAREER_QUEUES, careerQueue, careerRows } from '../../../shared/career';
+import { fullRows, isCompetitive } from '../../../shared/last5';
+import { knownResults, sessionSummary } from '../../../shared/session';
 import { onPhone } from '../lib/platform';
 import { tierName } from '../../../shared/mmr';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Encounter, MatchDetailView, MatchRow, ProfileView } from '../../../shared/features';
+import type { CareerRow, Encounter, MatchDetailView, ProfileView } from '../../../shared/features';
 import type { MmrState } from '../../../shared/types';
 import { ArrowClockwise, ArrowRight, CaretLeft, MagnifyingGlass } from '../lib/icons';
-import { api } from '../lib/api';
 import { useDialog } from '../lib/dialog';
 import { addLookup, recentLookups } from '../lib/recentLookups';
 import { keep, recall } from '../lib/screenMemory';
-import { onWake } from '../lib/wake';
-import { pagesOf, rememberPages } from '../lib/careerPages';
+import { useCareer, useOlderPages } from '../lib/useCareer';
 import { isQuiet } from '../lib/store';
-import { mergeFirstPage, mergeProfile, type SeenProfile } from '../../../shared/savedViews';
 import { analyzeMatches, filterMatches, type HistoryFilter } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
 import { cx } from '../lib/format';
 import { Img, Panel, RankBadge, Skeleton } from '../components/ui';
-import { act, Btn, ErrorNote, peek, SavedNote, TabBar } from '../components/kit';
+import { act, Btn, ErrorNote, SavedNote, TabBar } from '../components/kit';
 import { TrackerButton } from '../components/players';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
 import { LifetimeSection, MatchLine, MmrChip } from '../components/lifetime';
@@ -133,29 +132,10 @@ function Scoreboard({ matchId, myPuuid, onClose, onOpenProfile }: { matchId: str
   );
 }
 
-/** Today's ranked session and the climb to the next rank, from Riot's competitive updates. */
-function sessionFacts(profile: ProfileView) {
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  const today = profile.rrHistory.filter((h) => h.t >= midnight.getTime());
-  const net = today.reduce((a, h) => a + h.delta, 0);
-  // RR sign as the result: competitive updates carry no W/L, and a draw is 0 RR.
-  const w = today.filter((h) => h.delta > 0).length;
-  const l = today.filter((h) => h.delta < 0).length;
-  const gains = profile.rrHistory.filter((h) => h.delta > 0).map((h) => h.delta);
-  const losses = profile.rrHistory.filter((h) => h.delta < 0).map((h) => -h.delta);
-  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-  const avgWin = avg(gains);
-  const avgLoss = avg(losses);
-  const tier = profile.rank?.tier ?? 0;
-  const toNext = tier >= 3 && tier < 24 ? Math.max(0, 100 - (profile.rr ?? 0)) : null;
-  const winsNeeded = toNext != null && avgWin > 0 ? Math.ceil(toNext / avgWin) : null;
-  // Net games needed at your recent win rate: each game is worth p·win − (1−p)·loss.
-  const decided = profile.rrHistory.filter((h) => h.delta !== 0);
-  const p = decided.length ? decided.filter((h) => h.delta > 0).length / decided.length : 0;
-  const perGame = p * avgWin - (1 - p) * avgLoss;
-  const gamesNeeded = toNext != null && perGame > 0.5 ? Math.ceil(toNext / perGame) : null;
-  return { today: today.length, net, w, l, avgWin, avgLoss, tier, toNext, winsNeeded, gamesNeeded, climbing: perGame > 0.5, winShare: p, decided: decided.length };
+/** Today's ranked session and the climb to the next rank, from Riot's competitive updates and the results that are in. */
+function sessionFacts(profile: ProfileView, results: ReadonlyMap<string, string>) {
+  const s = sessionSummary(profile.rrHistory, profile.rank?.tier ?? 0, profile.rr ?? 0, Date.now(), results);
+  return { ...s, tier: profile.rank?.tier ?? 0, climbing: s.gamesNeeded != null };
 }
 
 function Fact({ k, v, sub, tone, title }: { k: string; v: ReactNode; sub?: string; tone?: string; title?: string }) {
@@ -205,194 +185,13 @@ function RecentPlayers({ onOpen }: { onOpen: (puuid: string) => void }) {
 }
 
 type Tab = 'history' | 'stats' | 'rounds' | 'lifetime' | 'people';
-/** One player and queue as last seen this run: rows, how far back they go, and the filters set on them. */
-type Seen = SeenProfile;
+/** The queue, tab and filters picked for a player this run. */
 interface Look {
-  queue: string;
+  /** null: none picked, so it follows Settings (shared/career.ts careerQueue). */
+  queue: string | null;
   tab: Tab;
   filter: HistoryFilter;
 }
-/** "profile:get still loading" from the main process: rank, then rows as Riot answers. */
-interface Part {
-  query: string;
-  queue: string;
-  view: ProfileView;
-}
-
-/** Failed older pages in a row before Career waits for a click. */
-const MAX_PAGE_FAILURES = 4;
-/** Older pages read in a row without one row passing the filters: then it asks before reading on. */
-const MAX_EMPTY_PAGES = 3;
-/** Riot has said nothing for this long: Career says so and offers to ask again. */
-const SLOW_MS = 6000;
-/** Refreshes tried by itself when Riot left something out: 8, 16, 24 s apart (Home on Android does the same). */
-const MAX_RETRIES = 3;
-const QUEUES = ['competitive', 'unrated', 'swiftplay', 'spikerush', 'deathmatch', 'hurm', 'ggteam', 'premier'];
-
-/** The same row as before when nothing about it changed, so the list doesn't draw it again. */
-function sameRows(old: readonly MatchRow[], next: MatchRow[]): MatchRow[] {
-  const by = new Map(old.map((m) => [m.matchId, m]));
-  return next.map((m) => {
-    const o = by.get(m.matchId);
-    return o && o.rrChange === m.rrChange && o.tierAfter === m.tierAfter && o.trs === m.trs && o.agentIcon === m.agentIcon && o.mapName === m.mapName ? o : m;
-  });
-}
-
-/** What Riot has sent so far, over what this screen already has for the same player and queue. */
-function withPart(s: Seen | null, v: ProfileView): Seen | null {
-  // A complete list (just now, or saved) stays as it is and is swapped in one go when the refresh is done.
-  if (s && (!s.profile.matchesLoading || s.profile.savedAt)) return s;
-  const old = s?.profile.matches ?? [];
-  // Once Riot's list is known, rows shown from this PC that aren't on it go: there could be newer matches between.
-  const paged = !!s?.cursor && s.cursor.nextIndex > 0;
-  const keep = v.listed && !paged ? old.filter((m) => v.listed!.includes(m.matchId)) : old;
-  const next = mergeProfile(s?.profile ?? null, v);
-  return { profile: { ...next, listed: v.listed, matches: sameRows(old, mergeMatchPages(v.matches, keep)) }, cursor: s?.cursor };
-}
-
-/**
- * Loads one player and queue: what was on screen last time, then the saved copy, then Riot. Mounted per player
- * (key), so nothing of one player can show under another; a queue change keeps the header and swaps the rows.
- */
-function usePlayer(owner: string | undefined, target: string, queue: string, connected: boolean) {
-  const key = `${owner}|career|${target.toLowerCase()}|${queue}`;
-  const [state, setState] = useState<{ key: string; seen: Seen | null }>(() => ({ key, seen: recall<Seen>(key) ?? null }));
-  // The header (name, rank, card) is the player's, whatever the queue: it stays while the new queue's rows load.
-  const header = useRef<ProfileView | null>(state.seen?.profile ?? null);
-  if (state.seen && state.key === key) header.current = state.seen.profile;
-  const seen = state.key === key ? state.seen : (recall<Seen>(key) ?? null);
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [slow, setSlow] = useState(false);
-  const request = useRef(0);
-  const retries = useRef(0);
-  const [retryAt, setRetryAt] = useState<number | null>(null);
-  const now = useRef(key);
-  now.current = key;
-
-  const update = useCallback(
-    (fn: (s: Seen | null) => Seen | null) =>
-      setState((s) => {
-        const next = fn(s.key === key ? s.seen : (recall<Seen>(key) ?? null));
-        if (next) keep(key, next);
-        return { key, seen: next };
-      }),
-    [key],
-  );
-
-  /** After a restart: the older pages that were loaded, from this PC, once the first page is seen to join up with them. */
-  const deeper = useCallback(
-    async (first: ProfileView) => {
-      const pages = pagesOf(`${owner}|${first.puuid}|${queue}`);
-      const shown = recall<Seen>(key);
-      if (!pages || !shown || shown.profile.puuid !== first.puuid || pages.ids.length <= shown.profile.matches.length) return;
-      const have = new Set(shown.profile.matches.map((m) => m.matchId));
-      if (!pages.ids.some((id) => have.has(id))) return;
-      const r = await act<MatchRow[]>('profile:known', first.puuid, pages.ids.filter((id) => !have.has(id)));
-      // One line short (the cache was cleared) and the list would have a hole: it loads page by page instead.
-      if (now.current !== key || !r.ok || r.data.length !== pages.ids.filter((id) => !have.has(id)).length) return;
-      update((s) => {
-        if (!s || s.profile.puuid !== first.puuid || (s.cursor?.nextIndex ?? 0) >= pages.cursor.nextIndex) return s;
-        return { profile: { ...s.profile, matches: mergeMatchPages(s.profile.matches, r.data) }, cursor: pages.cursor };
-      });
-    },
-    [key, owner, queue, update],
-  );
-
-  const load = useCallback(
-    async (force = false) => {
-      const id = ++request.current;
-      const current = () => request.current === id && now.current === key;
-      setLoading(true);
-      setErr(null);
-      setRetryAt(null);
-      // Says who is on screen, so matches the last player still waits for are dropped, and learns their id.
-      let puuid: string | null = null;
-      void act<string | null>('profile:viewing', target, queue).then((r) => (puuid = r.ok ? r.data : null));
-      if (!recall<Seen>(key)?.profile.matches.length) {
-        const hit = await peek<ProfileView>('profile:get', target, queue);
-        if (!current()) return;
-        if (hit) {
-          update((s) => (s?.profile.matches.length ? s : { profile: hit, cursor: hit.historyCursor }));
-          void deeper(hit);
-        } else if (!header.current?.rank)
-          void act<ProfileView>('profile:header', target).then((r) => {
-            if (current() && r.ok) update((s) => (s ? { ...s, profile: mergeProfile(r.data, s.profile) } : { profile: r.data }));
-          });
-      }
-      // Rows as they arrive, only for a list that has none yet: an update of what's on screen swaps in one go.
-      const off = api.on<Part>('profile-part', (p) => {
-        if (!current() || p.queue !== queue) return;
-        if (p.query.toLowerCase() !== target.toLowerCase() && p.view.puuid !== (puuid ?? target.toLowerCase())) return;
-        update((s) => (s && s.profile.puuid !== p.view.puuid ? s : withPart(s, p.view)));
-      });
-      const r = force ? await act<ProfileView>('cache:refresh', 'profile:get', target, queue) : await act<ProfileView>('profile:get', target, queue);
-      off();
-      if (!current()) return;
-      setLoading(false);
-      let missing: boolean;
-      if (r.ok) {
-        update((s) => {
-          // Rows that came in just now are this very answer: nothing to line up with.
-          const fresh = !!s && s.profile.matchesLoading && !s.profile.savedAt && !s.cursor?.nextIndex;
-          const next = fresh && s!.profile.puuid === r.data.puuid ? { profile: mergeProfile(s!.profile, r.data), cursor: r.data.historyCursor } : mergeFirstPage(s, r.data);
-          return { ...next, profile: { ...next.profile, listed: undefined, missing: r.data.missing, matches: sameRows(s?.profile.matches ?? [], next.profile.matches) } };
-        });
-        if (!r.data.matchesLoading) void deeper(r.data);
-        missing = r.data.matchesLoading || !!r.data.missing || !!r.data.refreshFailed;
-      } else {
-        setErr(r.error);
-        missing = true;
-      }
-      if (!missing) retries.current = 0;
-      else if (retries.current < MAX_RETRIES) setRetryAt(Date.now() + 8000 * ++retries.current);
-    },
-    [key, target, queue, update, deeper],
-  );
-
-  useEffect(() => {
-    retries.current = 0;
-    void load();
-    const again = () => void load();
-    const offWake = onWake(again);
-    const offExpired = api.on('cache:expired', again);
-    const asked = request;
-    return () => {
-      asked.current++;
-      offWake();
-      offExpired();
-    };
-  }, [load]);
-  // Riot came back (or the sign-in did): what couldn't be loaded before is asked for now.
-  const was = useRef(connected);
-  useEffect(() => {
-    if (connected && !was.current) {
-      retries.current = 0;
-      void load();
-    }
-    was.current = connected;
-  }, [connected, load]);
-  useEffect(() => {
-    if (retryAt == null || !connected) return;
-    const t = setTimeout(() => document.visibilityState === 'visible' && void load(true), Math.max(0, retryAt - Date.now()));
-    return () => clearTimeout(t);
-  }, [retryAt, connected, load]);
-
-  useEffect(() => {
-    setSlow(false);
-    if (!loading) return;
-    const t = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => clearTimeout(t);
-  }, [loading, key]);
-  // How far down the list goes, for the next start.
-  const depth = seen && !seen.profile.matchesLoading && !seen.profile.missing && seen.cursor ? seen : null;
-  useEffect(() => {
-    if (depth && depth.profile.matches.length > 15) rememberPages(`${owner}|${depth.profile.puuid}|${queue}`, depth.profile.matches.map((m) => m.matchId), depth.cursor!);
-  }, [depth, owner, queue]);
-
-  return { seen, header: seen?.profile ?? header.current, err, loading, slow, load, update, willRetry: retryAt != null && connected };
-}
-
 const ROW = 'h-[57px] border-b border-line last:border-b-0';
 
 function RowSkeleton() {
@@ -419,9 +218,11 @@ function RowSkeletons({ n }: { n: number }) {
 }
 
 /** Rank, today and the last ten results: what you open Career for, in one row above the matches. */
-function PlayerCard({ p, rows, loading }: { p: ProfileView | null; rows: MatchRow[]; loading: boolean }) {
-  const f = p ? sessionFacts(p) : null;
-  const last = rows.slice(0, 10);
+function PlayerCard({ p, rows, loading }: { p: ProfileView | null; rows: CareerRow[]; loading: boolean }) {
+  const f = p ? sessionFacts(p, knownResults(p.matches)) : null;
+  // The ten newest; one still waiting for its details has no result and counts for nothing yet.
+  const shown = rows.slice(0, 10);
+  const last = fullRows(shown);
   const wins = last.filter((m) => m.result === 'W').length;
   const losses = last.filter((m) => m.result === 'L').length;
   const deaths = last.reduce((a, m) => a + m.deaths, 0);
@@ -467,10 +268,10 @@ function PlayerCard({ p, rows, loading }: { p: ProfileView | null; rows: MatchRo
         </div>
         <div className="col-span-2 grid grid-cols-[minmax(200px,1.5fr)_repeat(4,minmax(0,1fr))] items-start gap-5 border-t border-line pt-3">
           <div>
-            <div className="text-2xs text-muted">Last {last.length || 10}</div>
+            <div className="text-2xs text-muted">Last {shown.length || 10}</div>
             <div className="mt-1.5 flex h-4 items-center gap-1" aria-label={last.length ? `${wins} wins, ${losses} losses` : undefined}>
-              {last.length
-                ? last.map((m) => <span key={m.matchId} title={`${m.mapName ?? 'Match'} · ${m.score}`} className={cx('h-4 w-3.5 rounded-[4px]', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />)
+              {shown.length
+                ? shown.map((m) => <span key={m.matchId} title={`${m.mapName ?? 'Match'}${m.score ? ` · ${m.score}` : ''}`} className={cx('h-4 w-3.5 rounded-[4px]', m.pending ? 'bg-white/[0.08]' : m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />)
                 : loading && <Skeleton className="h-4 w-40 rounded-md" />}
             </div>
           </div>
@@ -478,15 +279,15 @@ function PlayerCard({ p, rows, loading }: { p: ProfileView | null; rows: MatchRo
           <Fact k="K/D" v={kd != null ? kd.toFixed(2) : loading ? wait : '–'} sub={last.length ? `last ${last.length}` : undefined} />
           <Fact
             k="Ranked today"
-            v={!f || (loading && !p?.rrHistory.length) ? wait : f.today ? `${f.net > 0 ? '+' : ''}${f.net} RR` : 'None'}
-            tone={f && f.today && f.net > 0 ? 'text-win' : f && f.today && f.net < 0 ? 'text-loss' : undefined}
-            sub={f?.today ? `${f.w}W ${f.l}L` : undefined}
+            v={!f || (loading && !p?.rrHistory.length) ? wait : f.games ? `${f.net > 0 ? '+' : ''}${f.net} RR` : 'None'}
+            tone={f && f.games && f.net > 0 ? 'text-win' : f && f.games && f.net < 0 ? 'text-loss' : undefined}
+            sub={f && f.wins + f.losses > 0 ? `${f.wins}W ${f.losses}L` : undefined}
           />
           <Fact
             k="To next rank"
             v={!f || (loading && !p?.rank) ? wait : f.toNext != null ? `${f.toNext} RR` : f.tier >= 24 ? 'Immortal+' : '–'}
             sub={f?.winsNeeded != null ? `≈ ${f.winsNeeded} win${f.winsNeeded === 1 ? '' : 's'}` : undefined}
-            title={f?.toNext != null && f.decided ? `At your recent average of +${Math.round(f.avgWin)} per win and −${Math.round(f.avgLoss)} per loss${f.gamesNeeded != null ? `, about ${f.gamesNeeded} games at ${Math.round(f.winShare * 100)}% wins` : f.climbing ? '' : ', you’re not climbing right now'}.` : undefined}
+            title={f?.toNext != null && f.winRate != null ? `At your recent average of +${Math.round(f.avgWin)} per win and −${Math.round(f.avgLoss)} per loss${f.gamesNeeded != null ? `, about ${f.gamesNeeded} games at ${Math.round(f.winRate * 100)}% wins` : f.climbing ? '' : ', you’re not climbing right now'}.` : undefined}
           />
         </div>
       </div>
@@ -535,18 +336,15 @@ const FIELD = 'field h-8 min-w-0 py-0 text-sm';
 function Career({ connected, myPuuid, target, historyQueue, onOpen, onMe }: { connected: boolean; myPuuid?: string; target: string; historyQueue: string; onOpen: (q: string) => void; onMe: () => void }) {
   const mine = target === myPuuid;
   const lookKey = `${myPuuid}|career-look|${target.toLowerCase()}`;
-  // Your own Career opens on Competitive: that's what moves your rank. Others follow Settings › History queue.
-  const [look, setLook] = useState<Look>(() => recall<Look>(lookKey) ?? { queue: mine ? 'competitive' : historyQueue, tab: 'history', filter: {} });
+  // Competitive unless another queue was picked, here or in Settings › History queue: that's what moves the rank.
+  const [look, setLook] = useState<Look>(() => recall<Look>(lookKey) ?? { queue: null, tab: 'history', filter: {} });
   useEffect(() => keep(lookKey, look), [lookKey, look]);
-  const { queue, tab, filter } = look;
-  const { seen, header, err, loading, slow, load, update, willRetry } = usePlayer(myPuuid, target, queue, connected);
+  const { tab, filter } = look;
+  const queue = look.queue ?? careerQueue(historyQueue);
+  const { seen, header, err, loading, slow, load, update, willRetry } = useCareer(myPuuid, target, queue, connected);
   const [openMatch, setOpenMatch] = useState<string | null>(null);
-  const [paging, setPaging] = useState(false);
-  const [failures, setFailures] = useState(0);
-  const [empties, setEmpties] = useState(0);
   const [nearEnd, setNearEnd] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
-  const page = useRef(0);
 
   // Looked up under your own Riot ID: that's your Career.
   useEffect(() => {
@@ -557,13 +355,19 @@ function Career({ connected, myPuuid, target, historyQueue, onOpen, onMe }: { co
     if (label) addLookup(myPuuid, label);
   }, [label, myPuuid]);
 
-  const all = useMemo(() => seen?.profile.matches ?? [], [seen]);
-  const rows = useMemo(() => filterMatches(all, { ...filter, queue: queue || undefined }), [all, filter, queue]);
   const filtered = !!(filter.agentId || filter.mapId || filter.result || filter.from);
   const player = seen?.profile.puuid;
   const cursor = seen?.cursor;
   const more = tab === 'history' && !!player && !!cursor && !cursor.done;
-  const canPage = more && connected && !loading && !(err && !all.length);
+  // Paging needn't wait for a refresh, only for a first page to go on from.
+  const older = useOlderPages({
+    seen, queue, update, nearEnd,
+    enabled: more && connected && !(err && !seen?.profile.matches.length),
+    fits: (page) => filterMatches(page, { ...filter, queue: queue || undefined }).length,
+  });
+  const { paging, failures, asks, gaveUp, lookFurther } = older;
+  const all = useMemo(() => careerRows(seen, older.rows), [seen, older.rows]);
+  const rows = useMemo(() => filterMatches(all, { ...filter, queue: queue || undefined }), [all, filter, queue]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -572,52 +376,22 @@ function Career({ connected, myPuuid, target, historyQueue, onOpen, onMe }: { co
     io.observe(el);
     return () => io.disconnect();
   }, [more, player, queue]);
-  useEffect(() => {
-    const asked = page;
-    asked.current++;
-    setPaging(false);
-    setFailures(0);
-    setEmpties(0);
-    return () => void asked.current++;
-  }, [queue, target]);
-  useEffect(() => setEmpties(0), [filter]);
-  // Nothing to show for the last pages (a filter, or matches Riot no longer has): it asks before reading on.
-  const asks = empties >= MAX_EMPTY_PAGES;
-  useEffect(() => {
-    if (!canPage || !cursor || !player || !nearEnd || paging || failures >= MAX_PAGE_FAILURES || asks) return;
-    const start = cursor.nextIndex;
-    const timer = window.setTimeout(() => {
-      const id = ++page.current;
-      setPaging(true);
-      void act<ProfilePage>('profile:more', player, start, queue).then((r) => {
-        if (id !== page.current) return;
-        setPaging(false);
-        if (!r.ok || r.data.puuid !== player) return setFailures((n) => n + 1);
-        const next = r.data;
-        const hits = filterMatches(next.matches, { ...filter, queue: queue || undefined }).length;
-        setEmpties((n) => (hits ? 0 : n + 1));
-        setFailures(0);
-        // A cursor that didn't move would ask for the same page forever.
-        update((s) => s && { profile: { ...s.profile, matches: mergeMatchPages(s.profile.matches, next.matches) }, cursor: { nextIndex: Math.max(start, next.nextIndex), done: next.done || next.nextIndex <= start } });
-      });
-    }, failures ? pageRetryDelay(failures) : 0);
-    return () => window.clearTimeout(timer);
-  }, [canPage, cursor, player, nearEnd, paging, failures, asks, queue, filter, update]);
+  useEffect(() => lookFurther(), [filter, lookFurther]);
 
   const stats = useMemo(() => (tab === 'stats' ? analyzeMatches(rows) : null), [tab, rows]);
   const agents = useMemo(() => [...new Map(all.filter((m) => m.agentId).map((m) => [m.agentId!, m.agentName ?? '?'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all]);
   const maps = useMemo(() => [...new Map(all.filter((m) => m.mapId).map((m) => [m.mapId!, m.mapName ?? '?'])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all]);
-  const queues = useMemo(() => [...new Set([...QUEUES, queue, ...all.map((m) => m.queueId)].filter(Boolean))], [all, queue]);
+  const queues = useMemo(() => [...new Set([...CAREER_QUEUES, queue, ...all.map((m) => m.queueId)].filter(Boolean))], [all, queue]);
   const set = (patch: Partial<Look>) => setLook((l) => ({ ...l, ...patch }));
   const setFilter = (patch: HistoryFilter) => set({ filter: { ...filter, ...patch } });
   const missing = loading ? 0 : (seen?.profile.missing ?? 0);
   const incomplete = (!!seen?.profile.matchesLoading || missing > 0) && !loading;
   const nothing = !all.length;
   // The kept matches of this PC may go on where Riot has none to show: the list looks there before it says "none".
-  const looking = nothing && more && !err && !incomplete && failures < MAX_PAGE_FAILURES && !asks;
+  const looking = nothing && more && !err && !incomplete && !gaveUp && !asks;
   // Rows still on their way keep their place, so nothing moves when they land.
   const listed = loading && !filtered ? seen?.profile.listed : undefined;
-  const lines = useMemo<(MatchRow | string)[]>(() => {
+  const lines = useMemo<(CareerRow | string)[]>(() => {
     if (!listed) return rows;
     const by = new Map(rows.map((m) => [m.matchId, m]));
     return [...listed.map((id) => by.get(id) ?? id), ...rows.filter((m) => !listed.includes(m.matchId))];
@@ -710,12 +484,12 @@ function Career({ connected, myPuuid, target, historyQueue, onOpen, onMe }: { co
               <Btn size="sm" onClick={() => void load(true)}>Load the rest</Btn>
             </div>
           )}
-          {more && (!nothing || looking || (!err && !incomplete && (asks || failures >= MAX_PAGE_FAILURES))) && (
+          {more && (!nothing || looking || (!err && !incomplete && (asks || gaveUp))) && (
             <div ref={sentinel} className="flex h-14 items-center justify-center px-5 text-sm text-muted" role="status">
               {!connected ? 'Older matches load once you’re connected again.'
-                : failures >= MAX_PAGE_FAILURES ? <Btn size="sm" onClick={() => setFailures(0)}>Riot is busy. Retry older matches</Btn>
+                : gaveUp ? <Btn size="sm" onClick={older.retry}>Riot is busy. Retry older matches</Btn>
                 : looking ? 'Looking for older matches on this PC…'
-                : asks ? <Btn size="sm" onClick={() => setEmpties(0)}>Look further back</Btn>
+                : asks ? <Btn size="sm" onClick={lookFurther}>Look further back</Btn>
                 : failures ? 'Riot is busy. Retrying older matches…'
                 : 'Loading older matches…'}
             </div>
@@ -795,7 +569,7 @@ function useWarmRecent(owner: string | undefined, historyQueue: string, target: 
 /** Career: you by default, or the player `query` names (their own page; Back returns to where you were). */
 export function ProfilesScreen({ connected, myPuuid, query, historyQueue, onOpen, onMe, onBack }: { connected: boolean; myPuuid?: string; query?: string; historyQueue: string; onOpen: (q: string) => void; onMe: () => void; onBack?: () => void }) {
   const target = query || myPuuid;
-  useWarmRecent(myPuuid, historyQueue, target);
+  useWarmRecent(myPuuid, careerQueue(historyQueue), target);
   return (
     <div className="mx-auto max-w-[1180px] px-6 pb-7 pt-4 xl:px-8">
       <div className="mb-4 flex items-center justify-between gap-6">

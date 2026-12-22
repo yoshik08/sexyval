@@ -333,7 +333,7 @@ export class GameLoop {
       this.presenceParty.clear();
       this.mePresence = { rounds: 0 };
     }
-    if ((phase === 'idle' || phase === 'queue') && this.state.phase !== 'ingame') this.d.history.ensure(me);
+    if ((phase === 'idle' || phase === 'queue') && this.state.phase !== 'ingame') this.d.history.ensure(me, false, false);
     return phase;
   }
 

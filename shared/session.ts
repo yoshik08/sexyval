@@ -6,6 +6,12 @@ export interface RrPoint {
   tier: number;
   rr: number;
   delta: number;
+  matchId?: string;
+}
+
+/** Results Riot's match details gave, by match id. A match whose details aren't in is simply not there. */
+export function knownResults(rows: readonly { matchId: string; result?: string }[]): Map<string, string> {
+  return new Map(rows.flatMap((m) => (m.result === 'W' || m.result === 'L' || m.result === 'D' ? [[m.matchId, m.result] as [string, string]] : [])));
 }
 
 export interface SessionSummary {
@@ -30,10 +36,16 @@ export interface SessionSummary {
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /**
- * RR sign stands in for the result: competitive updates carry no W/L, and a draw is 0 RR. `history` may be in any
- * order. `now` decides what "today" is (local midnight).
+ * `results` (knownResults) says who won: competitive updates carry no W/L, so wins, losses, the streak and the win
+ * rate count only matches whose details are in. Left out: the RR sign stands in for the result. `history` may be in
+ * any order. `now` decides what "today" is (local midnight).
  */
-export function sessionSummary(history: RrPoint[], tier: number, rr: number, now = Date.now()): SessionSummary {
+export function sessionSummary(history: RrPoint[], tier: number, rr: number, now = Date.now(), results?: ReadonlyMap<string, string>): SessionSummary {
+  const won = (h: RrPoint): number | null => {
+    if (!results) return Math.sign(h.delta);
+    const r = h.matchId ? results.get(h.matchId) : undefined;
+    return r ? (r === 'W' ? 1 : r === 'L' ? -1 : 0) : null;
+  };
   const list = [...history].sort((a, b) => b.t - a.t);
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
@@ -43,20 +55,23 @@ export function sessionSummary(history: RrPoint[], tier: number, rr: number, now
   const avgWin = avg(gains);
   const avgLoss = avg(losses);
   const toNext = tier >= 3 && tier < 24 ? Math.max(0, 100 - rr) : null;
-  const decided = list.filter((h) => h.delta !== 0);
-  const p = decided.length ? decided.filter((h) => h.delta > 0).length / decided.length : 0;
+  const decided = list.filter((h) => !!won(h));
+  const p = decided.length ? decided.filter((h) => won(h)! > 0).length / decided.length : 0;
   const perGame = p * avgWin - (1 - p) * avgLoss;
   let streak = 0;
-  for (const h of decided) {
-    const s = h.delta > 0 ? 1 : -1;
+  for (const h of list) {
+    const s = won(h);
+    if (s === 0) continue;
+    // Nobody knows yet how this one went: the run before it may or may not go on.
+    if (s == null) break;
     if (streak === 0 || Math.sign(streak) === s) streak += s;
     else break;
   }
   return {
     games: today.length,
     net: today.reduce((a, h) => a + h.delta, 0),
-    wins: today.filter((h) => h.delta > 0).length,
-    losses: today.filter((h) => h.delta < 0).length,
+    wins: today.filter((h) => won(h) === 1).length,
+    losses: today.filter((h) => won(h) === -1).length,
     toNext,
     winsNeeded: toNext != null && avgWin > 0 ? Math.max(toNext === 0 ? 0 : 1, Math.ceil(toNext / avgWin)) : null,
     gamesNeeded: toNext != null && perGame > 0.5 ? Math.ceil(toNext / perGame) : null,

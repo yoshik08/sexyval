@@ -127,9 +127,10 @@ export class HubService {
   ) {}
 
   // ---- friends (local Riot Client chat API; needs the Riot Client) ----
-  async friends(): Promise<{ friends: FriendView[]; requests: FriendRequestView[] }> {
+  /** `force`: past the phone's 20 s copy (pull to refresh). */
+  async friends(force = false): Promise<{ friends: FriendView[]; requests: FriendRequestView[] }> {
     const [f, p, r] = this.chat
-      ? await this.chat.snapshot().then((s) => [{ json: { friends: s.friends } }, { json: { presences: s.presences } }, { json: { requests: s.requests } }] as const)
+      ? await this.chat.snapshot(force).then((s) => [{ json: { friends: s.friends } }, { json: { presences: s.presences } }, { json: { requests: s.requests } }] as const)
       : await Promise.all([
           this.api.local('GET', '/chat/v4/friends', undefined, 'friends'),
           this.api.local('GET', '/chat/v4/presences', undefined, 'presences'),

@@ -1,6 +1,7 @@
-import type { MatchDetailView, MatchRow, ProfileView, ScoreboardRow } from '../../shared/features';
+import type { CareerRow, MatchDetailView, MatchRow, PendingRow, ProfileView, ScoreboardRow } from '../../shared/features';
 import type { MmrState } from '../../shared/types';
-import { HISTORY_PAGE, historyPage, isCompetitive, isRoundBased, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
+import { HISTORY_PAGE, historyPage, isCompetitive, isFull, isRoundBased, mergeMatchPages, mergeSources, type ProfilePage, type TrimmedDetails } from '../../shared/last5';
+import { parseUpdate } from '../../shared/mmr';
 import { queueTag } from '../../shared/queues';
 import { peakTier, seasonRank } from '../../shared/stats';
 import { PRIORITY, type RiotApi } from '../riot/api';
@@ -8,13 +9,31 @@ import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import type { HistoryService, NameService } from './history';
 import type { MatchArchiveStore } from './matchArchive';
-import { savedRow, type MatchRowStore, type SavedRow } from './matchRows';
+import { rankedLine, savedRow, type MatchRowStore, type RankedLine, type RrLine, type SavedRow } from './matchRows';
 import { CancelledError } from '../../shared/rateLimit';
 import { archivePage, endFromKept, oldestIn } from '../../shared/matchArchive';
 import { assetUrl, log } from '../io';
 
 /** Rows asked for ahead of everything but ranks and lists. */
 const FIRST_ROWS = 5;
+
+/** Ranked matches in one competitive-updates answer. */
+const UPDATES_PAGE = 20;
+
+export interface ProfileOptions {
+  count?: number;
+  queue?: string;
+  deadlineMs?: number;
+  /** Rank first, then each match as Riot answers: what is known so far. */
+  onPart?: (v: ProfileView) => void;
+  /** The same after the deadline: `profile` has answered (or given up), and what Riot still sends goes here. */
+  onLate?: (v: ProfileView) => void;
+  signal?: AbortSignal;
+  /** The priority when nobody is looking at it (a refresh behind the scenes, a player made ready in advance). */
+  background?: () => number | undefined;
+  /** The matches it asks for, newest first (so they can be moved up when the player is opened after all). */
+  onMatches?: (ids: string[]) => void;
+}
 
 /** Profiles, match history with RR impact, full scoreboards. */
 export class ProfileService {
@@ -85,12 +104,12 @@ export class ProfileService {
   }
 
   /** One player's row in a match list (Profiles history, lifetime list). Also indexes the scoreboard's names. */
-  matchRow(d: TrimmedDetails, puuid: string, rr?: { delta: number; tier: number }): MatchRow | null {
+  matchRow(d: TrimmedDetails, puuid: string, rr?: RrLine): MatchRow | null {
     const s = this.lineOf(d, puuid);
     return s && this.toRow(s, rr);
   }
 
-  private toRow(s: SavedRow, rr: { delta: number; tier: number } | undefined = s.rr): MatchRow {
+  private toRow(s: SavedRow, rr: RrLine | undefined = s.rr): MatchRow {
     const agent = this.assets.agent(s.characterId);
     return {
       matchId: s.matchId,
@@ -110,11 +129,19 @@ export class ProfileService {
       acs: s.acs,
       adr: s.adr ?? null,
       hsPct: s.hsPct ?? null,
-      rrChange: rr?.delta,
-      tierAfter: rr?.tier,
+      ...this.rrFields(rr),
       trs: s.trs,
       rating: s.rating,
     };
+  }
+
+  private rrFields(rr?: RrLine) {
+    return { rrChange: rr?.delta, tierAfter: rr?.tier, tierBefore: rr?.tierBefore, rrBefore: rr?.rrBefore, rrAfter: rr?.rrAfter, perfBonus: rr?.bonus };
+  }
+
+  /** A ranked match whose details aren't here yet. */
+  private toPending(l: RankedLine): PendingRow {
+    return { pending: true, matchId: l.matchId, startTime: l.startTime, queueId: 'competitive', queueTag: queueTag('competitive'), mapId: l.mapId, mapName: l.mapId ? this.assets.mapName(l.mapId) : undefined, ...this.rrFields(l.rr) };
   }
 
   async header(query: string, cachedRank: (puuid: string) => MmrState | undefined): Promise<ProfileView> {
@@ -129,7 +156,8 @@ export class ProfileService {
     const name = this.names.get(puuid);
     return {
       status: 'ready', puuid, isMe, name: name?.name, tag: name?.tag,
-      rank: cached?.current?.rank ?? this.assets.rank(rank?.tier),
+      // The rank store answered "done" without a rank: that is Unranked. No answer at all throws above.
+      rank: cached?.current?.rank ?? this.assets.rank(rank?.tier ?? 0),
       peak: cached?.peak?.rank ?? this.assets.rank(data ? peakTier(data) : undefined),
       rr: cached?.current?.rr ?? rank?.rr, leaderboardRank: rank?.leaderboardRank || undefined,
       rrHistory: [], matches: [], matchesLoading: true,
@@ -138,29 +166,16 @@ export class ProfileService {
 
   /**
    * One player and queue. Every request starts at once and none waits for another: the rank, the history list, the
-   * competitive updates and the name each show when they arrive, and the matches are asked for the moment the list is
-   * in, the newest five ahead of the rest. `onPart` gets each step.
+   * competitive updates and the name each show when they arrive. The first of history and updates to answer starts the
+   * match details, the newest five ahead of the rest, and no match is asked for twice. Ranked matches show from the
+   * updates alone (map, rank, RR) until their details are in. `onPart` gets each step.
    *
    * `deadlineMs` covers all of it, name lookup included: what Riot hasn't answered by then is left out, and
-   * `matchesLoading` says more may come on a retry. Requests still running finish behind it and are kept, so the retry
-   * finds them. `signal`: another player was opened; matches not asked for yet are dropped, unless something else wants
-   * them too.
+   * `matchesLoading` says more may come. Requests still running finish behind it, go to `onLate` and are kept, so a
+   * retry finds them. `signal`: another player was opened; matches not asked for yet are dropped, unless something
+   * else wants them too.
    */
-  async profile(
-    query: string,
-    opts: {
-      count?: number;
-      queue?: string;
-      deadlineMs?: number;
-      /** Rank first, then each match as Riot answers: what is known so far (desktop shows it while the rest loads). */
-      onPart?: (v: ProfileView) => void;
-      signal?: AbortSignal;
-      /** Nobody is looking at it (a refresh behind the scenes): every match waits its turn. */
-      background?: boolean;
-      /** The matches it asks for, newest first (so they can be moved up when the player is opened after all). */
-      onMatches?: (ids: string[]) => void;
-    } = {},
-  ): Promise<ProfileView> {
+  async profile(query: string, opts: ProfileOptions = {}): Promise<ProfileView> {
     let late = false;
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -198,26 +213,49 @@ export class ProfileService {
         if (!live()) throw new Error('Account changed. Open the profile again.');
       };
       const count = opts.count ?? 15;
+      const queue = (opts.queue ?? '').toLowerCase();
       const puuid = await inTime(this.resolve(query));
       if (!puuid) throw new Error('Riot is answering slowly. Try again in a minute.');
       changed();
       const me = this.api.session.puuid;
       const view: ProfileView = { status: 'ready', puuid, isMe: puuid === me, rrHistory: [], matches: [], matchesLoading: false };
 
-      /** Match ids in the list's order; rows and RR changes land in any order. */
-      let order: string[] = [];
+      /** Riot's list for this page; null until it answered. */
+      let page: { id: string; t: number }[] | null = null;
+      let pageDone = false;
+      let noList = false;
+      let cursor: ProfileView['historyCursor'];
+      /** Matches this PC already had, and ranked ones: Riot's answer now, else what was saved. */
+      let seeds: { matchId: string; startTime: number }[] = [];
+      let answered: RankedLine[] | null = null;
+      const ranked = new Map<string, RankedLine>();
       const rows = new Map<string, SavedRow>();
-      let rrBy = new Map<string, { delta: number; tier: number }>();
+      /** Answered, without a line for this player (not in it, or Riot no longer has it), or failed. */
+      const gone = new Set<string>();
+      let missing = 0;
       let own: any = null;
-      const list = () =>
-        order
-          .map((id) => rows.get(id))
-          .filter((r): r is SavedRow => !!r)
-          .map((r) => this.toRow(r, rrBy.get(r.matchId)))
-          .sort((a, b) => b.startTime - a.startTime);
+
+      const arrange = (): { ids: string[]; ahead: string[] } => {
+        const rr = queue && queue !== 'competitive' ? [] : (answered ?? (page ? [] : [...ranked.values()]));
+        if (page) return mergeSources(page, rr, pageDone);
+        const all = new Map([...seeds, ...rr].map((r) => [r.matchId, { matchId: r.matchId, startTime: r.startTime }]));
+        const { ids } = mergeSources(null, [...all.values()]);
+        return { ids: ids.slice(0, count), ahead: ids.slice(count) };
+      };
+      const line = (id: string): CareerRow | null => {
+        const full = rows.get(id);
+        const rr = ranked.get(id);
+        return full ? this.toRow(full, rr?.rr ?? full.rr) : rr && rr.startTime > 0 ? this.toPending(rr) : null;
+      };
+      const list = (ids: string[]) => ids.map(line).filter((r): r is CareerRow => !!r).sort((a, b) => b.startTime - a.startTime);
+      const older = (ids: string[]) => {
+        const out = ids.map((id) => ranked.get(id)).filter((r): r is RankedLine => !!r).map((r) => this.toPending(r));
+        return out.length ? out : undefined;
+      };
+      const waiting = (ids: string[]) => ids.some((id) => !rows.has(id) && !gone.has(id));
       /** Name, card, title and level: your own loadout, or how the player looked in their newest match. */
-      const dress = () => {
-        const last = [...rows.values()].filter((r) => order.includes(r.matchId)).sort((a, b) => b.startTime - a.startTime)[0]?.who;
+      const dress = (ids: string[]) => {
+        const last = ids.map((id) => rows.get(id)).filter((r): r is SavedRow => !!r).sort((a, b) => b.startTime - a.startTime)[0]?.who;
         const cardId = own?.Identity?.PlayerCardID ?? last?.card;
         const titleId = own?.Identity?.PlayerTitleID ?? last?.title;
         view.level = Number(own?.Identity?.AccountLevel) || last?.level;
@@ -228,91 +266,146 @@ export class ProfileService {
         view.name = n?.name || last?.name;
         view.tag = n?.name ? n.tag : last?.tag;
       };
-      const part = () => {
-        if (closed || !opts.onPart || opts.signal?.aborted || !live()) return;
-        dress();
-        opts.onPart({ ...view, matches: list(), listed: listed ? order.filter((id) => !gone.has(id)) : undefined, matchesLoading: true });
-      };
-      /** Answered, without a line for this player (not in it, or Riot no longer has it). */
-      const gone = new Set<string>();
-
-      const namesReady = this.names.waitFor([puuid]).then(part);
-      const rankJson = this.api.mmr(puuid).then((r) => {
-        this.ranked(view, r.json);
-        part();
-        return r;
-      });
-      let updates: any[] = [];
-      const updatesRead = this.api.competitiveUpdates(puuid, 20).then((r) => {
-        updates = Array.isArray(r?.json?.Matches) ? r.json.Matches : [];
-        rrBy = new Map(updates.map((u) => [u.MatchID, { delta: Number(u.RankedRatingEarned) || 0, tier: Number(u.TierAfterUpdate) || 0 }]));
-        view.rrHistory = updates
-          .map((u) => ({ t: Number(u.MatchStartTime) || 0, tier: Number(u.TierAfterUpdate) || 0, rr: Number(u.RankedRatingAfterUpdate) || 0, delta: Number(u.RankedRatingEarned) || 0, matchId: u.MatchID }))
-          .sort((a, b) => a.t - b.t);
-        part();
-        return r;
-      });
-      const loadoutRead = puuid === me ? this.api.loadout().then((r) => ((own = r?.json ?? null), part()), () => undefined) : null;
-
-      let listed = false;
-      let missing = 0;
-      let loads: Promise<unknown>[] = [];
-      // Matches this PC has seen for the player and queue show before Riot has answered anything. The real list
-      // replaces them; if it never comes, they stay.
-      const seeded = opts.onPart ? this.seed(puuid, opts.queue, count).then((known) => {
-        if (listed || closed || !known.length) return;
-        order = known.map((r) => r.matchId);
-        for (const r of known) rows.set(r.matchId, r);
-        part();
-      }).catch(() => undefined) : null;
-      const historyRead = this.api.history(puuid, count, 0, opts.queue || undefined).then((r) => {
-        const page = historyPage(r?.json, 0, count);
-        listed = true;
-        order = page.ids;
-        opts.onMatches?.(page.ids);
-        loads = page.ids.map((id, i) =>
-          this.row(id, puuid, { priority: opts.background ? PRIORITY.detail : i < FIRST_ROWS ? PRIORITY.first - i / 1000 : PRIORITY.row - i / 1000, signal: opts.signal }).then(
-            (row) => {
-              if (row) rows.set(id, row);
-              else gone.add(id);
-              part();
-            },
-            (e) => {
-              if (e instanceof CancelledError) return;
-              missing++;
-              gone.add(id);
-              log.warn(`profile: match ${id.slice(0, 8)} didn't load`, (e as Error).message);
-              part();
-            },
-          ),
-        );
-        part();
-        return { json: r?.json, page };
-      });
-
-      // When neither the rank nor the history answered, throw instead of returning an empty "Unranked, 0 matches"
-      // view: the screen keeps what it has and shows the plain error (Nord 4, airplane mode).
+      /** Requests still running. */
+      let open = 0;
       let mmrError: unknown = null;
       let historyError: unknown = null;
+      const part = () => {
+        const to = closed ? (late ? opts.onLate : undefined) : opts.onPart;
+        if (!to || opts.signal?.aborted || !live()) return;
+        const { ids, ahead } = arrange();
+        dress(ids);
+        const matches = list(ids);
+        const v: ProfileView = { ...view, matches, ahead: older(ahead), listed: page ? ids.filter((id) => !gone.has(id) || ranked.has(id)) : undefined, matchesLoading: true };
+        // Scrolling on needn't wait for the slowest request, only for this page's rows.
+        if (cursor && !cursor.done && !waiting(ids)) v.historyCursor = cursor;
+        if (closed) {
+          v.missing = missing || undefined;
+          v.matchesLoading = open > 0 || !page || !!mmrError || (missing > 0 && !matches.some(isFull));
+        }
+        to(v);
+      };
+      const track = <T>(p: Promise<T>): Promise<T> => {
+        open++;
+        return p.finally(() => {
+          open--;
+          part();
+        });
+      };
+
+      const asked = new Map<string, Promise<void>>();
+      /** Asks for the details of these matches, newest first; one already asked for only moves up. */
+      const want = (ids: string[]) => {
+        ids.forEach((id, i) => {
+          const back = opts.background?.();
+          const priority = back != null ? back : i < FIRST_ROWS ? PRIORITY.first - i / 1000 : PRIORITY.row - i / 1000;
+          if (asked.has(id)) {
+            if (!rows.has(id) && !gone.has(id)) this.api.raiseDetails?.(id, priority);
+            return;
+          }
+          asked.set(
+            id,
+            track(
+              this.row(id, puuid, { priority, signal: opts.signal }).then(
+                (row) => void (row ? rows.set(id, row) : gone.add(id)),
+                (e) => {
+                  if (e instanceof CancelledError) return;
+                  missing++;
+                  gone.add(id);
+                  log.warn(`profile: match ${id.slice(0, 8)} didn't load`, (e as Error).message);
+                },
+              ),
+            ),
+          );
+        });
+        opts.onMatches?.([...asked.keys()]);
+      };
+      /** What either source has listed so far. Before Riot's list, "all queues" can only be sure of the newest few. */
+      const wantListed = () => {
+        if (opts.signal?.aborted || !live()) return;
+        const { ids } = arrange();
+        if (page || noList) want(ids);
+        else if (answered) want(ids.filter((id) => ranked.has(id)).slice(0, queue ? count : FIRST_ROWS));
+      };
+
+      const back = opts.background?.();
+      const prio: [] | [number] = back == null ? [] : [back];
+      const namesReady = track(this.names.waitFor([puuid]).then(() => undefined));
+      const rankJson = track(
+        this.api.mmr(puuid, ...prio).then((r) => {
+          this.ranked(view, r.json);
+          return r;
+        }),
+      );
+      let updates: any[] = [];
+      const updatesRead = track(
+        (back == null ? this.api.competitiveUpdates(puuid, UPDATES_PAGE) : this.api.competitiveUpdates(puuid, UPDATES_PAGE, 'competitive', 0, back)).then((r) => {
+          updates = Array.isArray(r?.json?.Matches) ? r.json.Matches : [];
+          const lines = this.rankedLines(puuid, updates, 0);
+          for (const l of lines) ranked.set(l.matchId, l);
+          answered = lines;
+          view.rrHistory = lines.map((l) => ({ t: l.startTime, tier: l.rr.tier, rr: l.rr.rrAfter ?? 0, delta: l.rr.delta, matchId: l.matchId })).sort((a, b) => a.t - b.t);
+          wantListed();
+          return r;
+        }),
+      );
+      const loadoutRead = puuid === me ? track(this.api.loadout().then((r) => void (own = r?.json ?? null), () => undefined)) : null;
+      // Matches this PC has seen for the player and queue show before Riot has answered anything. The real list
+      // replaces them; if it never comes, they stay.
+      const seeded = track(
+        this.seed(puuid, opts.queue, count)
+          .then((known) => {
+            for (const l of known.ranked) if (!ranked.has(l.matchId)) ranked.set(l.matchId, l);
+            if (!opts.onPart || page) return;
+            seeds = known.rows;
+            for (const r of known.rows) rows.set(r.matchId, r);
+          })
+          .catch(() => undefined),
+      );
+      const historyRead = track(
+        this.api.history(puuid, count, 0, opts.queue || undefined, ...prio).then(
+          (r) => {
+            const p = historyPage(r?.json, 0, count);
+            const times = new Map<string, number>((Array.isArray(r?.json?.History) ? r.json.History : []).map((h: any) => [h?.MatchID, Number(h?.GameStartTime) || 0]));
+            page = p.ids.map((id) => ({ id, t: times.get(id) ?? 0 }));
+            pageDone = p.done;
+            if (Array.isArray(r?.json?.History)) cursor = { nextIndex: p.nextIndex, done: p.done };
+            wantListed();
+            return { json: r?.json, page: p };
+          },
+          (e) => {
+            noList = true;
+            wantListed();
+            throw e;
+          },
+        ),
+      );
+
+      // When nothing answered, throw instead of returning an empty "Unranked, 0 matches" view: the screen keeps what
+      // it has and shows the plain error (Nord 4, airplane mode).
       const [mmr, , hist] = await Promise.all([
         inTime(rankJson.catch((e) => (log.warn('mmr failed', e), (mmrError = e), null))),
         inTime(updatesRead.catch((e) => (log.warn('competitive updates failed', e), null))),
         inTime(historyRead.catch((e) => (log.warn('history failed', e), (historyError = e), null))),
         loadoutRead ? inTime(loadoutRead) : null,
       ]);
-      if (mmrError && historyError) throw historyError;
-      if (late && !mmr && !hist) throw new Error('Riot is answering slowly. Try again in a minute.');
-      await inTime(Promise.all(loads));
+      if (mmrError && historyError && !answered) throw historyError;
+      if (late && !mmr && !hist && !answered) throw new Error('Riot is answering slowly. Try again in a minute.');
+      if (!hist) {
+        if (!late) noList = true;
+        await inTime(seeded);
+      }
+      await inTime(Promise.all(asked.values()));
       await inTime(namesReady);
-      if (!hist && seeded) await inTime(seeded);
       changed();
       // Answers after this still arrive and are kept for next time: the list returned now must not grow under the caller.
       closed = true;
-      if (!mmr) this.rankFromUpdates(view, updates);
-      dress();
-      view.matches = list();
-      this.keepRR(puuid, order, rows, rrBy);
-      this.remember(puuid, view.name, view.tag);
+      const { ids, ahead } = arrange();
+      const out: ProfileView = view;
+      if (!mmr) this.rankFromUpdates(out, updates);
+      dress(ids);
+      out.matches = list(ids);
+      this.remember(puuid, out.name, out.tag);
 
       const json = hist?.json;
       const hasList = Array.isArray(json?.History);
@@ -324,24 +417,41 @@ export class ProfileService {
         changed();
       }
       // Riot has nothing (any more) in this queue, but this PC does: the first page is the kept matches themselves.
-      const kept = more && !order.length ? await inTime(this.archivedPage(puuid, hist!.page.nextIndex, count, this.riotEnd.get(`${puuid}|${opts.queue ?? ''}`)!, opts.queue, generation).catch(() => null)) : null;
-      if (kept) view.matches = kept.matches;
-      const waiting = hasList && late && order.some((id) => !rows.has(id) && !gone.has(id));
-      view.historyCursor = hasList && !waiting ? { nextIndex: hist!.page.nextIndex, done: hist!.page.done && !more } : { nextIndex: 0, done: false };
-      if (kept) view.historyCursor = { nextIndex: kept.nextIndex, done: kept.done };
+      const kept = more && !hist!.page.ids.length ? await inTime(this.archivedPage(puuid, hist!.page.nextIndex, count, this.riotEnd.get(`${puuid}|${opts.queue ?? ''}`)!, opts.queue, generation).catch(() => null)) : null;
+      if (kept) out.matches = mergeMatchPages(kept.matches, out.matches);
+      cursor = hasList && !(late && waiting(ids)) ? { nextIndex: hist!.page.nextIndex, done: hist!.page.done && !more } : { nextIndex: 0, done: false };
+      if (kept) cursor = { nextIndex: kept.nextIndex, done: kept.done };
+      out.historyCursor = cursor;
+      if (!kept) out.ahead = older(ahead);
       // A match Riot couldn't answer for doesn't hold up the profile: the rest is complete, and it is asked for again
       // soon. A match without a line for this player is nothing missing at all.
-      if (missing) view.missing = missing;
-      if (late || mmrError || !hasList || (missing && !view.matches.length)) {
-        view.matchesLoading = true;
-        if (late) log.warn(`profile: Riot was slow, returned ${view.matches.length} of ${order.length || '?'} matches at the deadline`);
+      if (missing) out.missing = missing;
+      if (late || mmrError || !hasList || (missing && !out.matches.some(isFull))) {
+        out.matchesLoading = true;
+        if (late) log.warn(`profile: Riot was slow, returned ${out.matches.length} of ${ids.length || '?'} matches at the deadline`);
       }
-      return view;
+      // A copy: what comes later goes to `onLate`, not into the answer.
+      return { ...out };
     } finally {
       closed = true;
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', stop);
     }
+  }
+
+  /** Competitive updates as ranked lines, saved for next time and for the RR of older pages. */
+  private rankedLines(puuid: string, matches: unknown, start: number): RankedLine[] {
+    const list = Array.isArray(matches) ? matches : [];
+    const lines = list.map(parseUpdate).filter((u) => !!u).map(rankedLine);
+    let s = this.rrPages.get(puuid);
+    if (!s) this.rrPages.set(puuid, (s = { by: new Map(), next: 0, done: false }));
+    for (const l of lines) s.by.set(l.matchId, l);
+    if (s.next <= start) {
+      s.next = start + list.length;
+      s.done = list.length < UPDATES_PAGE;
+    }
+    void this.rows?.putRanked(puuid, lines).catch(() => undefined);
+    return lines;
   }
 
   private ranked(view: ProfileView, json: any): void {
@@ -375,19 +485,25 @@ export class ProfileService {
     return r;
   }
 
-  /** RR changes are saved with the lines: competitive updates only reach back so far, and a restart forgets them. */
-  private keepRR(puuid: string, ids: string[], rows: ReadonlyMap<string, SavedRow>, rrBy: ReadonlyMap<string, { delta: number; tier: number }>): void {
-    for (const id of ids) {
-      const r = rows.get(id);
-      const rr = rrBy.get(id);
-      if (r && rr && r.rr?.delta !== rr.delta) void this.rows?.put(puuid, { ...r, rr });
-    }
+  /** Match lines already on this PC, without asking Riot: the pages Career had loaded before a restart. */
+  async known(puuid: string, ids: string[]): Promise<CareerRow[]> {
+    const rows = await this.rows?.get(puuid);
+    const ranked = await this.rows?.ranked(puuid);
+    return ids.flatMap((id): CareerRow[] => {
+      const full = rows?.get(id);
+      const rr = ranked?.get(id);
+      return full ? [this.toRow(full)] : rr ? [this.toPending(rr)] : [];
+    });
   }
 
-  /** Match lines already on this PC, without asking Riot: the pages Career had loaded before a restart. */
-  async known(puuid: string, ids: string[]): Promise<MatchRow[]> {
-    const rows = await this.rows?.get(puuid);
-    return ids.map((id) => rows?.get(id)).filter((r): r is SavedRow => !!r).map((r) => this.toRow(r));
+  /** A saved profile or page whose rows were still waiting for details that have arrived since. */
+  async complete<T extends { puuid: string; matches: CareerRow[] }>(v: T): Promise<T> {
+    if (!Array.isArray(v?.matches) || v.matches.every(isFull)) return v;
+    const rows = await this.rows?.get(v.puuid);
+    return { ...v, matches: v.matches.map((m) => {
+      const full = !isFull(m) && rows?.get(m.matchId);
+      return full ? this.toRow(full) : m;
+    }) };
   }
 
   private lineOf(d: TrimmedDetails, puuid: string): SavedRow | null {
@@ -395,16 +511,18 @@ export class ProfileService {
     return savedRow(d, puuid);
   }
 
-  /** The newest matches this PC already has a line for, in this queue. */
-  private async seed(puuid: string, queue: string | undefined, count: number): Promise<SavedRow[]> {
+  /** The newest matches this PC already has a line for, in this queue, and the ranked ones it knows only the RR of. */
+  private async seed(puuid: string, queue: string | undefined, count: number): Promise<{ rows: SavedRow[]; ranked: RankedLine[] }> {
     const q = (queue ?? '').toLowerCase();
-    const rows = [...((await this.rows?.get(puuid))?.values() ?? [])];
-    return rows.filter((r) => !q || String(r.queueId ?? '').toLowerCase() === q).sort((a, b) => b.startTime - a.startTime).slice(0, count);
+    const newest = <T extends { startTime: number }>(l: T[]) => l.sort((a, b) => b.startTime - a.startTime).slice(0, count);
+    const rows = [...((await this.rows?.get(puuid))?.values() ?? [])].filter((r) => !q || String(r.queueId ?? '').toLowerCase() === q);
+    return { rows: newest(rows), ranked: newest([...((await this.rows?.ranked(puuid))?.values() ?? [])]) };
   }
 
   /** "Clear cache": match lines kept in memory go with their files. */
-  forgetRows(): void {
-    this.rows?.forget();
+  async forgetRows(): Promise<void> {
+    this.rrPages.clear();
+    await this.rows?.forget();
   }
 
   /**
@@ -413,7 +531,7 @@ export class ProfileService {
    * back over matches costs nothing. A page whose details Riot didn't answer throws, so the caller backs off and asks
    * for the same page again instead of silently skipping matches.
    */
-  async more(query: string, opts: { startIndex: number; queue?: string; count?: number }): Promise<ProfilePage> {
+  async more(query: string, opts: { startIndex: number; queue?: string; count?: number; /** Rows as they arrive, before the page is complete. */ onPart?: (rows: CareerRow[]) => void }): Promise<ProfilePage> {
     const generation = this.api.session.generation;
     const puuid = await this.resolve(query);
     const changed = () => !this.api.session.isCurrent(generation);
@@ -424,7 +542,7 @@ export class ProfileService {
     const end = this.riotEnd.get(key);
     // Past Riot's end: the kept matches older than the oldest one Riot still returns. No history call.
     if (this.archive && end && start >= end.index) return this.archivedPage(puuid, start, size, end, opts.queue, generation);
-    const res = await this.api.history(puuid, start + size, start, opts.queue || undefined);
+    const res = await this.api.history(puuid, start + size, start, opts.queue || undefined, PRIORITY.page);
     if (changed()) throw new Error('Account changed. Open the profile again.');
     const page = historyPage(res.json, start, size);
     if (this.archive) {
@@ -437,11 +555,36 @@ export class ProfileService {
       // Riot had nothing at this index: answer with the kept matches now, not with an empty page.
       if (!page.ids.length && !page.done) return this.archivedPage(puuid, page.nextIndex, size, this.riotEnd.get(key)!, opts.queue, generation);
     }
-    const lines = await this.lines(page.ids, puuid, generation);
-    const rrBy = await this.rrFor(puuid, lines.filter(isCompetitive).map((r) => r.matchId), generation);
+    const queueOf = new Map<string, unknown>((Array.isArray(res.json?.History) ? res.json.History : []).map((h: any) => [h?.MatchID, h?.QueueID]));
+    const rankedIds = page.ids.filter((id) => isCompetitive({ queueId: opts.queue || (queueOf.get(id) as string) }));
+    const got = new Map<string, SavedRow>();
+    let rrBy: ReadonlyMap<string, RankedLine> = this.rrPages.get(puuid)?.by ?? new Map();
+    const list = () =>
+      page.ids
+        .flatMap((id): CareerRow[] => {
+          const row = got.get(id);
+          const rr = rrBy.get(id);
+          return row ? [this.toRow(row, rr?.rr ?? row.rr)] : rr && rr.startTime > 0 ? [this.toPending(rr)] : [];
+        })
+        .sort((a, b) => b.startTime - a.startTime);
+    const part = () => {
+      if (opts.onPart && !changed()) opts.onPart(list());
+    };
+    part();
+    // The RR list and the details don't wait for each other: whichever is first shows first.
+    const rr = this.rrFor(puuid, rankedIds, generation).then((by) => {
+      rrBy = by;
+      part();
+    });
+    const lines = await this.lines(page.ids, puuid, generation, (row) => {
+      got.set(row.matchId, row);
+      part();
+    });
+    await rr;
+    // Riot's list didn't say which were ranked: their details do.
+    if (!rankedIds.length) rrBy = await this.rrFor(puuid, lines.filter(isCompetitive).map((l) => l.matchId), generation);
     if (changed()) throw new Error('Account changed. Open the profile again.');
-    this.keepRR(puuid, page.ids, new Map(lines.map((r) => [r.matchId, r])), rrBy);
-    return { puuid, matches: lines.map((r) => this.toRow(r, rrBy.get(r.matchId))), nextIndex: page.nextIndex, done: page.done };
+    return { puuid, matches: list(), nextIndex: page.nextIndex, done: page.done };
   }
 
   /** Riot's history ended at `index`: whether older matches were kept, and from where the archive continues. */
@@ -463,7 +606,7 @@ export class ProfileService {
     const lines = await this.lines(page.ids, puuid, generation);
     // RR read for newer pages often reaches this far back; nothing is requested for it.
     const rrBy = this.rrPages.get(puuid)?.by;
-    return { puuid, matches: lines.map((r) => this.toRow(r, rrBy?.get(r.matchId))), nextIndex: start + page.ids.length, done: page.done };
+    return { puuid, matches: lines.map((r) => this.toRow(r, rrBy?.get(r.matchId)?.rr ?? r.rr)), nextIndex: start + page.ids.length, done: page.done };
   }
 
   /**
@@ -471,11 +614,14 @@ export class ProfileService {
    * to answer for is not: the page is asked for again, or that match would silently be missing from the list. What
    * did arrive is kept, so asking again costs only the rest.
    */
-  private async lines(ids: string[], puuid: string, generation: number): Promise<SavedRow[]> {
+  private async lines(ids: string[], puuid: string, generation: number, onRow?: (r: SavedRow) => void): Promise<SavedRow[]> {
     let failed = 0;
     const got = await Promise.all(
       ids.map((id, i) =>
-        this.row(id, puuid, { priority: PRIORITY.page - i / 10_000 }).catch((e) => {
+        this.row(id, puuid, { priority: PRIORITY.page - i / 10_000 }).then((r) => {
+          if (r) onRow?.(r);
+          return r;
+        }).catch((e) => {
           failed++;
           log.warn(`profile page: match ${id.slice(0, 8)} didn't load`, (e as Error).message);
           return null;
@@ -488,22 +634,19 @@ export class ProfileService {
   }
 
   /** Competitive updates read so far per player, for the RR column of older pages. */
-  private rrPages = new Map<string, { by: Map<string, { delta: number; tier: number }>; next: number; done: boolean }>();
+  private rrPages = new Map<string, { by: Map<string, RankedLine>; next: number; done: boolean }>();
 
   /**
    * RR change for these competitive matches. Competitive updates are their own paged list; read further (one page at
    * a time, at most three per call) only while a match on screen still has none.
    */
-  private async rrFor(puuid: string, ids: string[], generation: number): Promise<Map<string, { delta: number; tier: number }>> {
+  private async rrFor(puuid: string, ids: string[], generation: number): Promise<ReadonlyMap<string, RankedLine>> {
     let s = this.rrPages.get(puuid);
     if (!s) this.rrPages.set(puuid, (s = { by: new Map(), next: 0, done: false }));
     for (let reads = 0; reads < 3 && !s.done && ids.some((id) => !s!.by.has(id)); reads++) {
-      const res = await this.api.competitiveUpdates(puuid, s.next + 20, 'competitive', s.next).catch((e) => (log.warn('competitive updates page failed', e), null));
+      const res = await this.api.competitiveUpdates(puuid, s.next + UPDATES_PAGE, 'competitive', s.next, PRIORITY.page).catch((e) => (log.warn('competitive updates page failed', e), null));
       if (!res || !this.api.session.isCurrent(generation)) break;
-      const list: any[] = Array.isArray(res.json?.Matches) ? res.json.Matches : [];
-      for (const u of list) if (typeof u?.MatchID === 'string') s.by.set(u.MatchID, { delta: Number(u.RankedRatingEarned) || 0, tier: Number(u.TierAfterUpdate) || 0 });
-      s.next += list.length;
-      if (list.length < 20) s.done = true;
+      this.rankedLines(puuid, res.json?.Matches, s.next);
     }
     return s.by;
   }
@@ -542,6 +685,11 @@ export class ProfileService {
         avgSpent: p.avgSpent ?? null,
       };
     });
+    // Opening one of these players shows this match at once, before Riot has listed anything.
+    for (const p of d.players) {
+      const line = savedRow(d, p.subject);
+      if (line) void this.rows?.put(p.subject, line).catch(() => undefined);
+    }
     rows.sort((a, b) => a.teamId.localeCompare(b.teamId) || b.acs - a.acs);
     return {
       matchId,

@@ -1,6 +1,6 @@
 import type { MmrState } from '../../shared/types';
 import { actLabel, currentAndPeak } from '../../shared/stats';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import type { CatalogService } from './catalog';
 import { log } from '../io';
@@ -62,14 +62,15 @@ export class MmrService {
     return this.catalog.browse.seasons.find((s: any) => s.type === 'Act' && Date.parse(s.start) <= now && now < Date.parse(s.end))?.id;
   }
 
-  ensure(puuid: string, force = false): void {
+  /** `live`: a player in your game, ahead of any profile (not so when `false`). */
+  ensure(puuid: string, force = false, live = true): void {
     if (!puuid || this.inflight.has(puuid)) return;
     const e = this.entries.get(puuid) ?? this.seed(puuid);
     if (!force && e && e.status === 'done' && Date.now() - e.at < TTL) return;
     if (e && e.status === 'error' && Date.now() - e.at < ERROR_RETRY) return;
     this.inflight.add(puuid);
     if (!e) this.entries.set(puuid, { status: 'loading', at: Date.now(), currentTier: 0, rr: 0, peakTier: 0 });
-    void this.load(puuid).finally(() => this.inflight.delete(puuid));
+    void this.load(puuid, live ? PRIORITY.liveRank : PRIORITY.rank).finally(() => this.inflight.delete(puuid));
   }
 
   /** Current + peak for one player, waiting for the lookup (cached like ensure). */
@@ -88,10 +89,15 @@ export class MmrService {
     return this.get(puuid);
   }
 
-  private async load(puuid: string): Promise<void> {
+  /** "Clear cache" (Players): the file is rewritten from memory, so that goes too. */
+  forgetSaved(): Promise<void> {
+    return this.disk.forget();
+  }
+
+  private async load(puuid: string, priority: number = PRIORITY.rank): Promise<void> {
     try {
       const gen = this.api.session?.generation;
-      const res = await this.api.mmr(puuid);
+      const res = await this.api.mmr(puuid, priority);
       if (gen !== this.api.session?.generation) return;
       if (!res.json || !Object.keys(res.json).length) throw new Error('Empty rank response');
       const r = currentAndPeak(res.json, this.currentActId());

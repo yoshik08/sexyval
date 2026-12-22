@@ -94,7 +94,8 @@ function OfflineCache() {
       if (clear === 'all' || clear === 'Players' || clear === 'Matches') forgetPages();
       if (clear) {
         const kept = next.kept?.files ?? 0;
-        setMessage(kept ? { text: `${clear === 'all' ? 'Cache' : clear} partly cleared. ${kept} file${kept === 1 ? ' is' : 's are'} in use (${fmtBytes(next.kept!.bytes)}). Close the skin or video that's open and clear again.`, tone: 'bad' } : { text: 'Cache cleared. Open screens may still show loaded data.', tone: 'ok' });
+        const inUse = kept ? `${kept} file${kept === 1 ? ' is' : 's are'} in use` : 'Some files are in use';
+        setMessage(next.kept?.bytes ? { text: `${clear === 'all' ? 'Cache' : clear} partly cleared. ${inUse} (${fmtBytes(next.kept.bytes)}). Close the skin or video that's open and clear again.`, tone: 'bad' } : { text: 'Cache cleared. Open screens may still show loaded data.', tone: 'ok' });
       }
     } catch {
       setMessage({ text: sync ? 'Could not refresh. Check your connection.' : 'Could not read cache storage.', tone: 'bad' });
@@ -412,11 +413,11 @@ function General({ state }: { state: AppState | null }) {
         <Row title="Live poll rate" hint="How often the menus and running matches are checked. Queue and agent select are checked every second.">
           <Select value={String(s.pollMs)} onChange={(v) => set({ pollMs: Number(v) })} options={[3000, 5000, 8000, 12000].map((v) => ({ value: String(v), label: `Every ${v / 1000} seconds` }))} align="right" width={190} />
         </Row>
-        <Row title="History queue" hint={onPhone ? "Which queue match history shows by default." : "What other players’ history opens on. Your own Career opens on Competitive."}>
+        <Row title="History queue" hint="What Career and other players’ match history open on.">
           <Select
-            value={s.historyQueue}
+            value={s.historyQueue || 'competitive'}
             onChange={(v) => set({ historyQueue: v })}
-            options={[['', 'All queues'], ['competitive', 'Competitive'], ['unrated', 'Unrated'], ['swiftplay', 'Swiftplay'], ['deathmatch', 'Deathmatch'], ['premier', 'Premier']].map(([value, label]) => ({ value, label }))}
+            options={[['competitive', 'Competitive'], ['all', 'All queues'], ['unrated', 'Unrated'], ['swiftplay', 'Swiftplay'], ['deathmatch', 'Deathmatch'], ['premier', 'Premier']].map(([value, label]) => ({ value, label }))}
             align="right"
             width={190}
           />

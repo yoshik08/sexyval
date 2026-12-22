@@ -5,7 +5,7 @@
 import { catalogSkinArt } from '../shared/skinArt';
 import { RiotChat, type ChatConnect } from './services/riotChat';
 import type { AppState, MmrState, Settings, ShopView, Toast } from '../shared/types';
-import type { ProfileView, AccountsOverview, NetworkStatus } from '../shared/features';
+import type { CareerRow, ProfileView, AccountsOverview, NetworkStatus } from '../shared/features';
 import type { RouteStatus as NetRouteStatus } from '../shared/netRoute';
 import type { UiReport, UiResumeState } from '../shared/update';
 import type { ActRef, AgentMeta } from '../shared/mastery';
@@ -32,6 +32,8 @@ import { ProgressionService } from './services/progression';
 import { PartyService } from './services/party';
 import { LoadoutService } from './services/loadout';
 import { MatchArchiveStore } from './services/matchArchive';
+import { HISTORY_FIRST_PAGE } from '../shared/last5';
+import { careerQueue } from '../shared/career';
 import { MatchRowStore } from './services/matchRows';
 import { ProfileService } from './services/profiles';
 import { HubService } from './services/hub';
@@ -94,6 +96,31 @@ export interface NotifyOptions {
   skin?: string;
 }
 
+/** At most one `send` per `ms`: the first at once, then the newest of what came meanwhile. */
+function batched<T>(ms: number, send: (v: T) => void): { push(v: T): void; cancel(): void } {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let next: { v: T } | null = null;
+  const run = () => {
+    timer = null;
+    if (!next) return;
+    const { v } = next;
+    next = null;
+    timer = setTimeout(run, ms);
+    send(v);
+  };
+  return {
+    push: (v) => {
+      next = { v };
+      if (!timer) run();
+    },
+    cancel: () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      next = null;
+    },
+  };
+}
+
 export interface AppShell {
   /** Phone: a TLS socket to Riot's chat service (friends without a Riot Client). */
   chatConnect?: ChatConnect;
@@ -121,8 +148,12 @@ export interface AppShell {
   notify(title: string, body: string, o?: NotifyOptions): void;
   /** Android: profile:get returns what Riot answered by then (ProfileService.profile deadlineMs). Desktop: none. */
   profileDeadlineMs?: number;
-  /** Desktop: emit 'profile-part' ({ queue, view }) while profile:get is still loading. */
+  /** Emit 'profile-part' while profile:get is still loading, 'profile-late' for what comes after its deadline, and 'profile-page' for older pages. */
   profileParts?: boolean;
+  /** How often those are sent at most (ms). */
+  batchMs?: number;
+  /** Phone: your own Career stays open under another player's, so opening one doesn't drop what yours still loads. */
+  keepOwnProfile?: boolean;
   /** Lightweight mode (desktop, while Valorant runs): heavy background work waits. */
   quiet(): boolean;
   deferWhileLite(name: string, fn: () => void): void;
@@ -331,7 +362,22 @@ export async function createApp(shell: AppShell) {
   const profiles = new ProfileService(api, assets, catalog, history, names, matchArchive, matchRows);
   shell.beforeQuit.push(() => Promise.all([matchArchive.flush(), matchRows.flush(), history.flush()]).then(() => undefined));
   /** Profiles being read, and the one on screen (desktop says so, `profile:viewing`; without that every read counts). */
-  const profileJobs = new Map<string, { ac: AbortController; ids: string[]; foreground: boolean }>();
+  interface ProfileJob {
+    query: string;
+    ac: AbortController;
+    ids: string[];
+    foreground: boolean;
+    own: boolean;
+    /** Answered; what is still on its way goes out as 'profile-late'. */
+    done: boolean;
+    /** Sends what is known so far (it was read behind the scenes until now). */
+    show(): void;
+  }
+  const profileJobs = new Map<string, ProfileJob>();
+  /** Players about to be made ready in advance (SavedApp.warm): behind every other read. */
+  const idleProfiles = new Set<string>();
+  /** The queue a profile call names, or the one Career opens on. */
+  const queueArg = (q: unknown) => (typeof q === 'string' ? q : careerQueue(getSettings().historyQueue));
   let viewing: string | null = null;
   const jobKey = (q: string, queue: string) => `${q.toLowerCase()}|${queue}`;
   const mmr = new MmrService(api, assets, catalog, () => emitLater(), dataDir('rank-cache.json'));
@@ -459,6 +505,8 @@ export async function createApp(shell: AppShell) {
     eventsState: () => shell.eventsState?.() ?? 'off',
     onAccount: (puuid) => {
       for (const job of profileJobs.values()) job.ac.abort();
+      profileJobs.clear();
+      viewing = null;
       profiles.reset();
       mmrEstimate.reset();
       squad.reset();
@@ -743,49 +791,63 @@ export async function createApp(shell: AppShell) {
     // Career shows another player or queue: matches the last one still waits for are dropped, and one already being
     // read behind the scenes moves to the front.
     'profile:viewing': (q: unknown, queue: unknown) => {
-      viewing = jobKey(str(q, 64), typeof queue === 'string' ? queue : getSettings().historyQueue);
+      viewing = jobKey(str(q, 64), queueArg(queue));
       for (const [key, job] of profileJobs) {
         if (key === viewing) {
+          if (job.foreground) continue;
           job.foreground = true;
+          api.raiseReads(job.query);
           job.ids.forEach((id, i) => api.raiseDetails(id, i < 5 ? PRIORITY.first - i / 1000 : PRIORITY.row - i / 1000));
-        } else if (job.foreground) job.ac.abort();
+          job.show();
+        } else if (job.foreground && !job.own) {
+          job.ac.abort();
+          if (job.done) profileJobs.delete(key);
+        }
       }
     },
     'profile:get': (q: unknown, queue: unknown) => {
-      const qu = typeof queue === 'string' ? queue : getSettings().historyQueue;
-      const key = jobKey(str(q, 64), qu);
-      const job = { ac: new AbortController(), ids: [] as string[], foreground: !viewing || viewing === key };
+      const query = str(q, 64);
+      const qu = queueArg(queue);
+      const key = jobKey(query, qu);
+      const idle = idleProfiles.delete(key);
+      const owner = session.puuid;
+      const generation = session.generation;
+      const own = !!shell.keepOwnProfile && query === owner;
+      const before = profileJobs.get(key);
+      // The new read covers what the last answer still waited for.
+      if (before?.done) before.ac.abort();
+      // Career fills in while Riot answers. The first of a burst goes at once, the rest follow together.
+      const ac = new AbortController();
+      const batch = batched<{ event: string; view: ProfileView }>(shell.batchMs ?? 80, ({ event, view }) => {
+        if (job.foreground && !ac.signal.aborted && session.isCurrent(generation)) shell.emit(event, { query, owner, queue: qu, view });
+      });
+      let latest: { event: string; view: ProfileView } | null = null;
+      const job: ProfileJob = {
+        query, ac, own, ids: [], done: false,
+        foreground: own || (viewing ? viewing === key : !idle),
+        show: () => latest && batch.push(latest),
+      };
       profileJobs.set(key, job);
-      // Desktop's Career fills in while Riot answers. The first of a burst goes at once, the rest follow together.
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      let latest: ProfileView | null = null;
-      const send = () => {
-        timer = null;
-        if (!latest) return;
-        shell.emit('profile-part', { query: str(q, 64), queue: qu, view: latest });
-        latest = null;
-        timer = setTimeout(send, 80);
-      };
-      const done = () => {
-        if (timer) clearTimeout(timer);
-        timer = null;
-        latest = null;
-        if (profileJobs.get(key) === job) profileJobs.delete(key);
-      };
+      const push = (event: string) => (view: ProfileView) => batch.push((latest = { event, view }));
       return profiles
-        .profile(str(q, 64), {
-          count: 15,
+        .profile(query, {
+          count: HISTORY_FIRST_PAGE,
           queue: qu,
           deadlineMs: shell.profileDeadlineMs,
-          signal: job.ac.signal,
-          background: !job.foreground,
+          signal: ac.signal,
+          background: () => (job.foreground ? undefined : idle ? PRIORITY.idle : PRIORITY.detail),
           onMatches: (ids) => (job.ids = ids),
-          onPart: shell.profileParts ? (v) => {
-            latest = v;
-            if (!timer) send();
-          } : undefined,
+          onPart: shell.profileParts ? push('profile-part') : undefined,
+          onLate: shell.profileParts ? push('profile-late') : undefined,
         })
-        .finally(done);
+        .finally(() => {
+          batch.cancel();
+          latest = null;
+          job.done = true;
+          job.ids = [];
+          // Kept while it is on screen: what Riot still sends goes there, until another player is opened.
+          if (!job.foreground && profileJobs.get(key) === job) profileJobs.delete(key);
+        });
     },
     'profile:known': (q: unknown, ids: unknown) => {
       if (!Array.isArray(ids) || ids.length > 400) throw new Error('bad argument');
@@ -795,9 +857,16 @@ export async function createApp(shell: AppShell) {
     'profile:more': (q: unknown, startIndex: unknown, queue: unknown, count: unknown) => {
       if (typeof startIndex !== 'number' || !Number.isInteger(startIndex) || startIndex < 0 || startIndex > 100_000) throw new Error('bad argument');
       if (count != null && (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 20)) throw new Error('bad argument');
-      const qu = queue == null ? getSettings().historyQueue : str(queue, 32);
+      const qu = queueArg(queue == null ? undefined : str(queue, 32));
       if (!/^[a-z0-9_]*$/i.test(qu)) throw new Error('bad argument');
-      return profiles.more(str(q, 64), { startIndex, queue: qu, count: typeof count === 'number' ? count : undefined });
+      const query = str(q, 64);
+      const generation = session.generation;
+      const batch = batched<CareerRow[]>(shell.batchMs ?? 80, (matches) => {
+        if (session.isCurrent(generation)) shell.emit('profile-page', { puuid: query, queue: qu, start: startIndex, matches });
+      });
+      return profiles
+        .more(query, { startIndex, queue: qu, count: typeof count === 'number' ? count : undefined, onPart: shell.profileParts ? batch.push : undefined })
+        .finally(batch.cancel);
     },
     'profile:match': (id: unknown) => profiles.matchDetail(str(id, 64)),
     // Scoreboard peak ranks: one mmr lookup per player (pd limiter, 10 min cache, shared with Live).
@@ -818,7 +887,7 @@ export async function createApp(shell: AppShell) {
     'perf:match': (id: unknown) => performance.match(str(id, 64)),
     'perf:form': (q: unknown, force: unknown) => performance.form(str(q, 64), force === true),
     'lifetime:get': (p: unknown, count: unknown) => lifetime.get(str(p, 64), Number(count) || 20),
-    'hub:friends': () => hub.friends(),
+    'hub:friends': (force: unknown) => hub.friends(force === true),
     'hub:friendRequest': (nt: unknown) => hub.sendFriendRequest(str(nt, 64)),
     'hub:cancelRequest': (p: unknown) => hub.cancelFriendRequest(str(p, 64)),
     'hub:leaderboard': (season: unknown, start: unknown, q: unknown) => hub.leaderboard(typeof season === 'string' ? season : undefined, Number(start) || 0, typeof q === 'string' ? q.slice(0, 32).trim() : undefined),
@@ -959,9 +1028,16 @@ export async function createApp(shell: AppShell) {
     /** Your current party's RR penalty, for a saved team estimate (core/savedApp.ts). */
     partyPenalty: () => loop?.partyPenalty(),
     /** One part of the offline cache is being cleared: what services keep of it in memory goes too. */
-    forgetCached(category: string) {
-      if (category === 'all' || category === 'Matches') profiles.forgetRows();
+    async forgetCached(category: string) {
+      const has = (c: string) => category === 'all' || category === c;
+      await Promise.all([has('Matches') && profiles.forgetRows(), has('Players') && history.forgetSaved(), has('Players') && mmr.forgetSaved()]);
     },
+    /** A saved profile or page, with the match details that arrived after it was saved. */
+    completeRows: <T extends { puuid: string; matches: CareerRow[] }>(v: T) => profiles.complete(v),
+    /** The next `profile:get` for this player and queue is only getting ready. */
+    idleProfile: (puuid: string, queue: string) => void idleProfiles.add(jobKey(puuid, queue)),
+    /** Android may end the app once it is in the background: what waits to be saved is saved now. */
+    flushSaved: () => Promise.all([matchArchive.flush(), matchRows.flush(), history.flush()]).then(() => undefined),
     assets,
     shop,
     catalog,

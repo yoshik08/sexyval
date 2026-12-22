@@ -1,18 +1,18 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Encounter, MatchRow, ProfileView } from '../../../shared/features';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CareerRow, Encounter, ProfileView } from '../../../shared/features';
 import { analyzeMatches } from '../../../shared/stats';
 import { queueName } from '../../../shared/queues';
-import { HISTORY_FIRST_PAGE, isCompetitive, mergeMatchPages, pageRetryDelay, shouldLoadMore, type ProfilePage } from '../../../shared/last5';
+import { CAREER_QUEUES, careerQueue, careerRows } from '../../../shared/career';
+import { fullRows } from '../../../shared/last5';
 import { tierName } from '../../../shared/mmr';
 import { cx, useNow } from '../lib/format';
-import { api } from '../lib/api';
 import { img } from '../lib/media';
 import { ArrowClockwise, CaretLeft, MagnifyingGlass, ShareNetwork, UsersThree, X } from '../lib/icons';
-import { mergeProfile } from '../../../shared/savedViews';
-import { act, ErrorNote, peek, SavedNote } from '../components/kit';
+import { useCareer, useOlderPages } from '../lib/useCareer';
+import { act, ErrorNote, SavedNote } from '../components/kit';
 import { Img, Skeleton } from '../components/ui';
 import { DeltaBars, HBars, LineChart } from '../components/charts';
-import { LifetimeSection } from '../components/lifetime';
+import { LifetimeSection, rrTitle } from '../components/lifetime';
 import { FormPanel } from '../components/RoundBreakdown';
 import { PullToRefresh } from '../components/mobile/PullToRefresh';
 import { useSwipeTabs } from '../components/mobile/useSwipeTabs';
@@ -26,17 +26,6 @@ import { addLookup, recentLookups } from '../lib/recentLookups';
 import { MatchSheet } from './MatchSheet';
 
 type Tab = 'matches' | 'analysis' | 'rounds' | 'lifetime' | 'people';
-/** Older-page state for the endless Matches list. `next` is Riot's index after what profile:get already asked for. */
-interface Paging {
-  next: number;
-  done: boolean;
-  inFlight: boolean;
-  failures: number;
-  retryAt: number | null;
-}
-const FIRST_PAGING: Paging = { next: HISTORY_FIRST_PAGE, done: false, inFlight: false, failures: 0, retryAt: null };
-/** Failed pages in a row before Career stops retrying by itself and offers a button. */
-const MAX_PAGE_FAILURES = 4;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
@@ -82,74 +71,39 @@ export function CareerScreen({
 }) {
   const [query, setQuery] = useState<string | null>(null);
   const [selection, setTarget] = useState(initialQuery);
-  const target = selection ?? myPuuid;
-  const [profile, setProfile] = useState<ProfileView | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const target = selection ?? myPuuid ?? '';
   const [tab, setTab] = useState<Tab>('matches');
-  const [queue, setQueue] = useState('all');
+  // The queue picked with the chips; without one, Career opens where the desktop's does (shared/career.ts).
+  const [picked, setPicked] = useState<string | null>(null);
+  const queue = picked ?? careerQueue(historyQueue);
   const [openMatch, setOpenMatch] = useState<string | null>(null);
-  const [older, setOlder] = useState<MatchRow[]>([]);
-  const [paging, setPaging] = useState<Paging>(FIRST_PAGING);
-  const pageGen = useRef(0);
   const [recent, setRecent] = useState<string[]>(() => recentLookups(myPuuid));
   const now = useNow(30_000);
+  // The tab stays open under a pushed player, so only a pushed screen says who is being looked at.
+  const { seen, header: profile, err, loading, load, update, willRetry } = useCareer(myPuuid, target, queue, connected, !!onOpenPlayer);
+  const list = seen?.profile;
   const chip = useMmrChip(profile?.puuid, true);
-  const request = useRef(0);
-  // Once signed in, a brief "not connected" (Riot's 429 backoff, a token refresh) must not restart the history load:
-  // each restart threw the slow request away, so on a busy account Matches never finished loading (2.2.1).
+  // Once signed in, a brief "not connected" (Riot's 429 backoff, a token refresh) keeps the screen (2.2.1).
   const wasConnected = useRef(false);
   if (connected) wasConnected.current = true;
   const live = connected || wasConnected.current || !!myPuuid;
-  useLayoutEffect(() => {
-    pageGen.current++;
-    setOlder([]);
-    setProfile(null);
-    setPaging(FIRST_PAGING);
-    setOpenMatch(null);
-    const cancel = () => { pageGen.current++; };
-    return cancel;
-  }, [myPuuid, target, historyQueue]);
-  useLayoutEffect(() => () => { request.current++; }, [myPuuid, target]);
-
   useEffect(() => {
     if (initialQuery) setTarget(initialQuery);
   }, [initialQuery]);
-
-  const load = async (q: string, force = false) => {
-    const id = ++request.current;
-    setLoading(true);
-    setErr(null);
-    const hit = await peek<ProfileView>('profile:get', q, historyQueue);
-    if (id !== request.current) return;
-    if (hit) setProfile(prev => prev?.matches.length ? prev : hit);
-    if (!hit) void act<ProfileView>('profile:header', q).then((r) => {
-      if (request.current === id && r.ok) setProfile(prev => prev?.matches.length ? prev : r.data);
-    });
-    const r = force ? await act<ProfileView>('cache:refresh', 'profile:get', q, historyQueue) : await act<ProfileView>('profile:get', q, historyQueue);
-    if (request.current !== id) return;
-    request.current++;
-    setLoading(false);
-    if (r.ok) {
-      // A late answer (Riot was slow, matchesLoading) may lack the rank the quick header already showed: keep it.
-      setProfile(prev => mergeProfile(prev, r.data));
-      // Competitive first (2.3): that's what moves your rank. All stays one chip away.
-      setQueue(r.data.matches.some(isCompetitive) ? 'competitive' : 'all');
-      if (!r.data.isMe && r.data.name) {
-        const label = `${r.data.name}#${r.data.tag}`;
-        setRecent(addLookup(myPuuid, label));
-      }
-    } else setErr(r.error);
-  };
+  // Another player or account starts on the default queue, with no match open.
+  useLayoutEffect(() => {
+    setPicked(null);
+    setOpenMatch(null);
+  }, [myPuuid, target]);
+  // Going back: matches this player still waits for are dropped; yours never were.
   useEffect(() => {
-    if (live && target && (connected || !wasConnected.current)) void load(target);
-    const online = () => { if (target && document.visibilityState === 'visible') void load(target); };
-    window.addEventListener('online', online);
-    const off = api.on('cache:expired', online);
-    const cancel = () => { off(); window.removeEventListener('online', online); request.current++; };
-    return cancel;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, target, myPuuid, historyQueue, connected]);
+    if (onOpenPlayer || !myPuuid) return;
+    return () => void act('profile:viewing', myPuuid, '');
+  }, [onOpenPlayer, myPuuid]);
+  const label = profile && !profile.isMe && profile.name ? `${profile.name}#${profile.tag ?? ''}` : undefined;
+  useEffect(() => {
+    if (label) setRecent(addLookup(myPuuid, label));
+  }, [label, myPuuid]);
 
   const open = (q: string) => {
     const v = q.trim();
@@ -159,7 +113,7 @@ export function CareerScreen({
     if (how === 'none') return;
     setTab('matches');
     setTarget(v);
-    if (v === target) void load(v);
+    if (v === target) void load();
   };
   const lookup = (q: string) => {
     if (!q.trim()) return;
@@ -167,57 +121,41 @@ export function CareerScreen({
     open(q);
   };
 
-  const matches = useMemo(() => (older.length ? mergeMatchPages(profile?.matches ?? [], older) : (profile?.matches ?? [])), [profile, older]);
-
-  // Endless list (2.3): near the bottom of Matches, ask for the next older page. One page in flight at a time; a
-  // failed page (Riot's 429s) waits 4, 8, 16 s before asking again, then waits for a tap.
+  // Endless list (2.3): near the bottom of Matches, the next older page is asked for (lib/useCareer.ts).
   const scroller = useContext(ScrollContext);
   const sentinel = useRef<HTMLDivElement>(null);
   const [nearEnd, setNearEnd] = useState(false);
-  const [tick, setTick] = useState(0);
-  const waitingForFirstPage = !profile || loading || profile.matchesLoading;
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el || typeof IntersectionObserver === 'undefined') return setNearEnd(false);
     const io = new IntersectionObserver(([e]) => setNearEnd(!!e?.isIntersecting), { root: scroller?.current ?? null, rootMargin: '0px 0px 900px 0px' });
     io.observe(el);
     return () => io.disconnect();
   }, [scroller, tab, profile?.puuid]);
-  const loadMore = useCallback(async () => {
-    if (!profile) return;
-    const gen = pageGen.current;
-    const puuid = profile.puuid;
-    const start = paging.next;
-    setPaging((p) => ({ ...p, inFlight: true }));
-    const r = await act<ProfilePage>('profile:more', puuid, start, historyQueue);
-    if (pageGen.current !== gen) return;
-    if (r.ok && r.data.puuid === puuid) {
-      setOlder((o) => mergeMatchPages(o, r.data.matches));
-      setPaging({ next: Math.max(start, r.data.nextIndex), done: r.data.done, inFlight: false, failures: 0, retryAt: null });
-    } else {
-      setPaging((p) => ({ ...p, inFlight: false, failures: p.failures + 1, retryAt: Date.now() + pageRetryDelay(p.failures + 1) }));
-    }
-  }, [profile, paging.next, historyQueue]);
-  useEffect(() => {
-    if (!paging.retryAt) return;
-    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, paging.retryAt - Date.now()) + 50);
-    return () => clearTimeout(t);
-  }, [paging.retryAt]);
-  const gaveUp = paging.failures >= MAX_PAGE_FAILURES;
-  useEffect(() => {
-    if (tab === 'matches' && !gaveUp && shouldLoadMore({ nearEnd, inFlight: paging.inFlight, done: paging.done, waitingForFirstPage, retryAt: paging.retryAt })) void loadMore();
-  }, [tab, nearEnd, paging, waitingForFirstPage, gaveUp, loadMore, tick]);
-  const queues = useMemo(() => [...new Set(matches.map((m) => m.queueId).filter(Boolean))], [matches]);
-  const rows = useMemo(() => (queue === 'all' ? matches : matches.filter((m) => m.queueId === queue)), [matches, queue]);
+  const older = useOlderPages({ seen, queue, update, nearEnd, enabled: tab === 'matches' && connected && !(err && !list?.matches.length) });
+  const rows = useMemo(() => careerRows(seen, older.rows), [seen, older.rows]);
+  // Rows still on their way keep their place, so nothing moves when they land.
+  const listed = loading ? list?.listed : undefined;
+  const lines = useMemo<(CareerRow | string)[]>(() => {
+    if (!listed) return rows;
+    const by = new Map(rows.map((m) => [m.matchId, m]));
+    return [...listed.map((id) => by.get(id) ?? id), ...rows.filter((m) => !listed.includes(m.matchId))];
+  }, [listed, rows]);
+  const waiting = loading && (!list || list.matchesLoading);
+  const cursor = seen?.cursor;
+  const incomplete = !!list && !loading && (list.matchesLoading || !!list.missing);
+  const queues = useMemo(() => ['', ...new Set([...CAREER_QUEUES, queue].filter(Boolean))], [queue]);
+  const openRow = useCallback((id: string) => setOpenMatch(id), []);
   const stats = useMemo(() => analyzeMatches(rows), [rows]);
   const isMe = profile?.isMe ?? true;
   const screen = useRef<HTMLDivElement>(null);
   // Your rank as a picture for the share sheet (your own card only).
   const shareRank = async (p: ProfileView) => {
     const ranked = (p.rank?.tier ?? 0) >= 3;
-    const wins = rows.filter((m) => m.result === 'W').length;
-    const deaths = rows.reduce((a, m) => a + m.deaths, 0);
-    const kd = rows.length ? rows.reduce((a, m) => a + m.kills, 0) / Math.max(1, deaths) : null;
+    const full = fullRows(rows);
+    const wins = full.filter((m) => m.result === 'W').length;
+    const deaths = full.reduce((a, m) => a + m.deaths, 0);
+    const kd = full.length ? full.reduce((a, m) => a + m.kills, 0) / Math.max(1, deaths) : null;
     try {
       await shareStatCard(
         {
@@ -229,8 +167,8 @@ export function CareerScreen({
           icon: p.rank?.icon ? img(p.rank.icon) : undefined,
           accent: p.rank?.color,
           facts: [
-            { k: 'Matches', v: String(rows.length) },
-            { k: 'Win rate', v: rows.length ? `${Math.round((wins / rows.length) * 100)}%` : '—' },
+            { k: 'Matches', v: String(full.length) },
+            { k: 'Win rate', v: full.length ? `${Math.round((wins / full.length) * 100)}%` : '—' },
             { k: 'K/D', v: kd != null ? kd.toFixed(2) : '—' },
           ],
           foot: 'Recent matches on this account',
@@ -280,15 +218,15 @@ export function CareerScreen({
             >
               {query == null ? <MagnifyingGlass size={17} weight="bold" /> : <X size={16} weight="bold" />}
             </IconBtn>
-            <IconBtn label="Refresh" onClick={() => target && void load(target, true)} disabled={loading}>
+            <IconBtn label="Refresh" onClick={() => void load(true)} disabled={loading}>
               <ArrowClockwise size={16} weight="bold" className={cx(loading && 'animate-[spin_0.8s_linear_infinite]')} />
             </IconBtn>
           </>
         }
       />
-      <PullToRefresh onRefresh={() => target && void load(target, true)} busy={loading} />
+      <PullToRefresh onRefresh={() => void load(true)} busy={loading} />
 
-      <SavedNote data={profile} />
+      <SavedNote data={list} />
       {query != null && (
         <div className="mb-3">
           <form
@@ -323,7 +261,7 @@ export function CareerScreen({
       )}
       {!profile && loading && <Skeleton className="h-[196px] rounded-[22px]" />}
       {profile && (
-        <div className={cx('transition-opacity duration-180', loading && 'opacity-60')}>
+        <div className={cx('transition-opacity duration-180', loading && !!list && !list.matchesLoading && 'opacity-60')}>
           <RankCard p={profile} chip={chip.data} loading={false} now={now} onOpen={() => setTab('analysis')} onMmr={onMmr} />
           {!isMe && (
             <div className="mt-2 flex">
@@ -336,7 +274,7 @@ export function CareerScreen({
             value={tab}
             onChange={setTab}
             options={[
-              ['matches', `Matches ${matches.length}`],
+              ['matches', `Matches ${rows.length}`],
               ['analysis', 'Analysis'],
               ['rounds', 'Rounds'],
               ['lifetime', 'Lifetime'],
@@ -347,29 +285,28 @@ export function CareerScreen({
 
           {tab === 'matches' && (
             <>
-              {queues.length > 1 && <ChipRail className="mt-3" value={queue} onChange={setQueue} options={[['all', 'All'], ...queues.map((q) => [q, queueName(q)] as [string, string])]} />}
+              <ChipRail className="mt-3" value={queue} onChange={setPicked} options={queues.map((q) => [q, q ? queueName(q) : 'All'] as [string, string])} />
               <div className="mt-3 overflow-hidden rounded-[22px] bg-[#0c0c0e] ring-1 ring-inset ring-white/[0.07]">
-                {rows.map((m, i) => (
-                  <MatchItem key={m.matchId} m={m} first={i === 0} onOpen={() => setOpenMatch(m.matchId)} />
-                ))}
-                {!rows.length && <p className="px-4 py-6 text-[14px] text-muted">{profile.matchesLoading && loading ? 'Loading matches…' : profile.matchesLoading ? 'Riot is answering slowly.' : 'No matches in this queue.'}</p>}
-                {!waitingForFirstPage && rows.length > 0 && (paging.inFlight || (!paging.done && !gaveUp)) && <p className="border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">Loading older matches…</p>}
-                {!waitingForFirstPage && paging.done && matches.length > 0 && (
+                {lines.map((m, i) => (typeof m === 'string' ? <ItemSkeleton key={m} first={i === 0} /> : <MatchItem key={m.matchId} m={m} first={i === 0} onOpen={openRow} />))}
+                {waiting && !listed && Array.from({ length: rows.length ? Math.max(0, Math.min(3, 15 - rows.length)) : 6 }, (_, i) => <ItemSkeleton key={i} first={!rows.length && i === 0} />)}
+                {!lines.length && !waiting && (cursor && !cursor.done && !err && !incomplete && !older.gaveUp && !older.asks ? <p className="px-4 py-6 text-[14px] text-muted">Looking for older matches…</p> : <p className="px-4 py-6 text-[14px] text-muted">{err || incomplete ? 'Riot is answering slowly.' : loading ? 'Loading matches…' : queue ? `No ${queueName(queue)} matches in ${isMe ? 'your' : 'this player’s'} recent history.` : 'No recent matches.'}</p>)}
+                {!waiting && rows.length > 0 && cursor && !cursor.done && !older.gaveUp && !older.asks && <p className="border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">{connected ? 'Loading older matches…' : 'Older matches load once you’re connected again.'}</p>}
+                {!waiting && cursor?.done && rows.length > 0 && !incomplete && (
                   <p className="border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">That’s every match Riot has. Riot only keeps a player’s recent history, so older matches can’t be shown.</p>
                 )}
-                {!waitingForFirstPage && gaveUp && !paging.inFlight && (
+                {!waiting && (older.gaveUp || older.asks) && !older.paging && (
                   <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
-                    <span>Riot is busy, so older matches didn’t load.</span>
-                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => setPaging((p) => ({ ...p, failures: 0, retryAt: null }))}>
-                      Try again
+                    <span>{older.gaveUp ? 'Riot is busy, so older matches didn’t load.' : 'No matches in the last few pages.'}</span>
+                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={older.gaveUp ? older.retry : older.lookFurther}>
+                      {older.gaveUp ? 'Try again' : 'Look further back'}
                     </button>
                   </div>
                 )}
-                {(profile.matchesLoading || !!profile.missing) && !loading && (
+                {(incomplete || (!!err && !loading)) && (
                   <div className="flex items-center justify-between gap-3 border-t border-white/[0.05] px-4 py-3 text-[13px] text-muted">
-                    <span>Some matches are still loading.</span>
-                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => target && void load(target, true)}>
-                      Load the rest
+                    <span>{rows.length ? 'Some matches are still loading.' : 'Matches didn’t load.'}{willRetry ? ' Trying again shortly.' : ''}</span>
+                    <button type="button" className="press tap shrink-0 rounded-full bg-white/[0.1] px-3 py-1.5 font-medium text-ink" onClick={() => void load(true)}>
+                      {rows.length ? 'Load the rest' : 'Try again'}
                     </button>
                   </div>
                 )}
@@ -446,29 +383,44 @@ export function CareerScreen({
   );
 }
 
-function MatchItem({ m, first, onOpen }: { m: MatchRow; first: boolean; onOpen: () => void }) {
-  const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
-  const kd = m.deaths ? (m.kills / m.deaths).toFixed(2) : String(m.kills);
+/** A match Riot listed whose row is on its way: as high as the row. */
+function ItemSkeleton({ first }: { first: boolean }) {
   return (
-    <button type="button" onClick={onOpen} className={cx('cv-row [contain-intrinsic-size:auto_68px] press flex w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
+    <div aria-hidden className={cx('flex h-[68px] items-center gap-3 px-3.5', !first && 'border-t border-white/[0.05]')}>
+      <Skeleton className="h-11 w-11 rounded-[14px]" />
+      <div className="flex-1">
+        <Skeleton className="h-4 w-28 rounded-md" />
+        <Skeleton className="mt-1.5 h-3 w-40 rounded-md" />
+      </div>
+      <Skeleton className="h-4 w-14 rounded-md" />
+    </div>
+  );
+}
+
+/** Memo: rows land one by one, and only the one that changed is drawn again. */
+const MatchItem = memo(function MatchItem({ m, first, onOpen }: { m: CareerRow; first: boolean; onOpen: (id: string) => void }) {
+  const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
+  const kd = m.pending ? null : m.deaths ? (m.kills / m.deaths).toFixed(2) : String(m.kills);
+  return (
+    <button type="button" onClick={() => onOpen(m.matchId)} className={cx('cv-row [contain-intrinsic-size:auto_68px] press flex h-[68px] w-full items-center gap-3 px-3.5 py-3 text-left', !first && 'border-t border-white/[0.05]')}>
       <span className={cx('relative h-11 w-11 shrink-0 overflow-hidden rounded-[14px] ring-2 ring-inset', m.result === 'W' ? 'ring-win/80' : m.result === 'L' ? 'ring-loss/80' : 'ring-white/20')}>
         {m.agentIcon ? <Img src={img(m.agentIcon)} alt={m.agentName ?? ''} className="h-full w-full object-cover" /> : <span className="block h-full w-full bg-white/[0.06]" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5">
           <span className="truncate text-[15px] font-semibold text-ink">{m.mapName ?? 'Unknown map'}</span>
-          <span className={cx('num shrink-0 text-[13px] font-semibold', tone)}>{m.score}</span>
+          <span className={cx('num shrink-0 text-[13px] font-semibold', tone)}>{m.score ?? '–'}</span>
         </span>
         <span className="num block truncate text-[12px] text-muted">
           {m.queueTag} · {matchWhen(m.startTime)}
         </span>
       </span>
       <span className="shrink-0 text-right">
-        <span className="num block text-[14px] font-semibold text-ink">
-          {m.kills}/{m.deaths}/{m.assists}
+        <span className={cx('num block text-[14px] font-semibold', m.pending ? 'text-faint' : 'text-ink')}>
+          {m.pending ? '–' : `${m.kills}/${m.deaths}/${m.assists}`}
         </span>
-        <span className="num block text-[11px] text-muted" title={`${kd} K/D`}>
-          {m.acs} ACS
+        <span className="num block text-[11px] text-muted" title={kd ? `${kd} K/D` : rrTitle(m)}>
+          {m.pending ? ((m.tierAfter ?? 0) >= 3 ? `${tierName(m.tierAfter!)}${m.rrAfter != null ? ` · ${m.rrAfter} RR` : ''}` : '–') : `${m.acs || '–'} ACS`}
         </span>
       </span>
       <span className={cx('num w-9 shrink-0 text-right text-[13px] font-semibold', m.rrChange == null ? 'text-faint' : m.rrChange > 0 ? 'text-win' : m.rrChange < 0 ? 'text-loss' : 'text-muted')}>
@@ -476,7 +428,7 @@ function MatchItem({ m, first, onOpen }: { m: MatchRow; first: boolean; onOpen: 
       </span>
     </button>
   );
-}
+});
 
 function People({ onOpen }: { onOpen: (puuid: string) => void }) {
   const [list, setList] = useState<Encounter[] | null>(null);

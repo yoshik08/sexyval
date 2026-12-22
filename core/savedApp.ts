@@ -5,6 +5,7 @@ import { CACHE_LIMITS } from '../shared/cacheStorage';
 import type { CacheStats } from '../shared/savedViews';
 import { ruleFor, ttlFor, withLivePenalty } from '../shared/savedViews';
 import type { AppState, ShopView } from '../shared/types';
+import { careerQueue } from '../shared/career';
 import type { App } from './app';
 import { getSettings } from './settings';
 import type { ViewCache } from './services/viewCache';
@@ -140,7 +141,9 @@ export class SavedApp {
     const limit = limitMb && CACHE_LIMITS.includes(limitMb) ? limitMb : undefined;
     // Only that category: other screens keep what they are reading and what waits to be saved.
     if (clear) {
-      this.app?.forgetCached?.(clear);
+      // Riot IDs learned from answers are part of Players; their file goes with the rest.
+      if (clear === 'all' || clear === 'Players') this.ids.clear();
+      await this.app?.forgetCached?.(clear);
       await this.cache.cleared(clear);
     }
     if (clear === 'all' || clear === 'Collection') this.offlineOwned = undefined;
@@ -173,7 +176,7 @@ export class SavedApp {
     }
     if (!this.owner && (ruleFor(method) || method === 'wishlist:get')) await this.o.settle?.('owner');
     if (method === 'profile:warm') return this.warm(args[0], args[1]);
-    if ((method === 'profile:get' || method === 'profile:viewing') && args[1] == null) args[1] = getSettings().historyQueue;
+    if ((method === 'profile:get' || method === 'profile:viewing') && args[1] == null) args[1] = careerQueue(getSettings().historyQueue);
     // "Name#TAG" and the PUUID are the same player: one saved view, one request in flight. The Riot ID is looked up
     // again when the answer turns out to carry another name (IDs can change hands).
     let typed: string | undefined;
@@ -248,8 +251,9 @@ export class SavedApp {
     return result;
   }
 
-  /** A saved team estimate carries no party penalty: yours, as it is now, goes on when it is read. */
-  private now(method: string, v: any): any {
+  /** Match rows saved before their details came are completed from this device. A saved team estimate carries no party penalty: yours, as it is now, goes on when it is read. */
+  private async now(method: string, v: any): Promise<any> {
+    if ((method === 'profile:get' || method === 'profile:more') && Array.isArray(v?.matches)) return (await this.app?.completeRows?.(v)) ?? v;
     if (method !== 'mmr:team' || !v) return v;
     const mine = v.puuid === this.owner && this.app?.session.puuid === this.owner;
     return withLivePenalty(v, mine ? this.app?.partyPenalty?.() : undefined);
@@ -261,7 +265,7 @@ export class SavedApp {
    */
   private async warm(ids: unknown, queue: unknown): Promise<number> {
     const list = (Array.isArray(ids) ? ids : []).slice(0, 5).map((x) => String(x).slice(0, 64));
-    const q = typeof queue === 'string' ? queue : getSettings().historyQueue;
+    const q = typeof queue === 'string' ? queue : careerQueue(getSettings().historyQueue);
     const who = this.owner;
     const stale: string[] = [];
     let warmed = 0;
@@ -275,6 +279,7 @@ export class SavedApp {
     void (async () => {
       for (const id of stale.slice(0, 2)) {
         if (this.owner !== who || !this.o.online() || this.o.busy?.()) return;
+        this.app?.idleProfile?.(id, q);
         await this.rpc('profile:get', id, q).catch(() => undefined);
       }
     })();

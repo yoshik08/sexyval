@@ -8,6 +8,7 @@ import { log, readJson, writeJson } from '../io';
 export class PlayerDiskCache<T extends { at: number }> {
   private data = new Map<string, T>();
   private loaded: Promise<void> | null = null;
+  private writing: Promise<void> = Promise.resolve();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -37,10 +38,19 @@ export class PlayerDiskCache<T extends { at: number }> {
     this.saveTimer = setTimeout(() => void this.save(), 2000);
   }
 
+  /** The file is being cleared: nothing kept here may write it again. Resolves once a write under way is over. */
+  async forget(): Promise<void> {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.data.clear();
+    await this.writing;
+  }
+
   private async save(): Promise<void> {
     this.saveTimer = null;
     if (!this.file) return;
     const newest = [...this.data.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, this.max);
-    await writeJson(this.file, Object.fromEntries(newest)).catch((e) => log.warn('player cache write failed', e));
+    this.writing = writeJson(this.file, Object.fromEntries(newest)).catch((e) => log.warn('player cache write failed', e));
+    await this.writing;
   }
 }

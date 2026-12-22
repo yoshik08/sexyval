@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sinceLast, type Glance } from '../../../shared/sinceLast';
 import type { FriendView, MmrChip, ProfileView, ProgressionView } from '../../../shared/features';
 import type { AppState, ShopView, View } from '../../../shared/types';
-import { sessionSummary } from '../../../shared/session';
+import { applyLate } from '../../../shared/career';
+import { knownResults, sessionSummary } from '../../../shared/session';
 import { queueName } from '../../../shared/queues';
-import { competitiveOnly } from '../../../shared/last5';
+import { competitiveOnly, fullRows } from '../../../shared/last5';
 import { catalogSkinArt } from '../../../shared/skinArt';
 import { RESET_COPY, resetState, stillOn } from '../../../shared/storeClock';
 import { api } from '../lib/api';
@@ -35,7 +36,18 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 export function HomeScreen({ state, nav }: { state: AppState; nav: HomeNav }) {
   const puuid = state.conn.puuid;
   const connected = state.conn.status === 'connected';
-  const profile = useRpc<ProfileView>('profile:get', [puuid ?? ''], connected && !!puuid);
+  // Competitive, whatever Career opens on: this card is about your rank, and the answer is shared with Career.
+  const profile = useRpc<ProfileView>('profile:get', [puuid ?? '', 'competitive'], connected && !!puuid);
+  const showPart = profile.setData;
+  useEffect(() => {
+    const fill = (p: { owner?: string; queue: string; view: ProfileView }) => {
+      if (p.owner !== puuid || p.view.puuid !== puuid || p.queue !== 'competitive') return;
+      // Fills in what isn't here yet; the finished answer replaces it.
+      showPart((old) => (old ? (applyLate({ profile: old }, p.view, true)?.profile ?? old) : p.view));
+    };
+    const offs = [api.on('profile-part', fill), api.on('profile-late', fill)];
+    return () => offs.forEach((off) => off());
+  }, [puuid, showPart]);
   const header = useRpc<ProfileView>('profile:header', [puuid ?? ''], connected && !!puuid);
   // A profile that hit Android's deadline before Riot answered has no rank and no matches. Seen on the Nord 4 after
   // the activity restarted: Home showed "Unranked" next to a header that had the rank. Keep the header's rank then.
@@ -171,7 +183,7 @@ function LiveBanner({ state, now, onOpen }: { state: AppState; now: number; onOp
 }
 
 export function RankCard({ p, chip, loading, now, onOpen, onMmr }: { p: ProfileView | null; chip: MmrChip | null; loading: boolean; now: number; onOpen: () => void; onMmr: () => void }) {
-  const s = useMemo(() => (p ? sessionSummary(p.rrHistory, p.rank?.tier ?? 0, p.rr ?? 0, now) : null), [p, Math.floor(now / 60_000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const s = useMemo(() => (p ? sessionSummary(p.rrHistory, p.rank?.tier ?? 0, p.rr ?? 0, now, knownResults(p.matches)) : null), [p, Math.floor(now / 60_000)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!p) return loading ? <Skeleton className="h-[196px] rounded-[22px]" /> : null;
   const color = p.rank?.color ?? '#a1a1a6';
   const ranked = (p.rank?.tier ?? 0) >= 3;
@@ -183,16 +195,16 @@ export function RankCard({ p, chip, loading, now, onOpen, onMmr }: { p: ProfileV
         <div className="relative flex items-center gap-4 px-4 pb-3 pt-4">
           {p.rank?.icon ? <Img src={img(p.rank.icon)} alt="" className="h-16 w-16 shrink-0 drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)]" /> : <span className="h-16 w-16 shrink-0 rounded-full bg-white/[0.06]" />}
           <div className="min-w-0 flex-1">
-            <div className="t-title truncate text-[24px] leading-7 text-ink">{ranked ? rankName(p.rank?.name) : 'Unranked'}</div>
+            <div className="t-title truncate text-[24px] leading-7 text-ink">{ranked ? rankName(p.rank?.name) : p.rank ? 'Unranked' : 'Rank unavailable'}</div>
             <div className="num mt-0.5 text-[14px] text-muted">
-              {ranked ? `${p.rr ?? 0} RR` : 'No ranked games this act'}
+              {ranked ? `${p.rr ?? '–'} RR` : p.rank ? 'No ranked games this act' : 'Riot hasn’t answered yet'}
               {p.peak && p.peak.tier > (p.rank?.tier ?? 0) ? ` · peak ${rankName(p.peak.name)}` : ''}
             </div>
             {ranked && s?.toNext != null && <Meter className="mt-2" value={100 - s.toNext} max={100} />}
           </div>
         </div>
         <div className="relative grid grid-cols-3 gap-2 px-4 pb-4">
-          <Fact k="Today" v={s?.games ? signed(s.net) : '—'} unit={s?.games ? 'RR' : undefined} tone={s && s.games ? (s.net > 0 ? 'text-win' : s.net < 0 ? 'text-loss' : undefined) : undefined} sub={s?.games ? `${s.wins}W ${s.losses}L` : 'No games'} />
+          <Fact k="Today" v={s?.games ? signed(s.net) : '—'} unit={s?.games ? 'RR' : undefined} tone={s && s.games ? (s.net > 0 ? 'text-win' : s.net < 0 ? 'text-loss' : undefined) : undefined} sub={s?.games ? (s.wins + s.losses ? `${s.wins}W ${s.losses}L` : `${s.games} game${s.games === 1 ? '' : 's'}`) : p.rrHistory.length || !p.matchesLoading ? 'No games' : ' '} />
           <Fact k="Streak" v={s?.streak ? `${Math.abs(s.streak)}${s.streak > 0 ? 'W' : 'L'}` : '—'} tone={s?.streak ? (s.streak > 0 ? 'text-win' : 'text-loss') : undefined} sub={s?.streak && Math.abs(s.streak) >= 3 ? (s.streak > 0 ? 'On fire' : 'Take a break?') : s?.winRate != null ? `${Math.round(s.winRate * 100)}% wins` : ' '} icon={s && s.streak >= 3 ? <Fire size={13} weight="fill" className="text-warn" /> : undefined} />
           <Fact k="Next rank" v={s?.winsNeeded != null ? `~${s.winsNeeded}` : (p.rank?.tier ?? 0) >= 24 ? 'Top' : '—'} unit={s?.winsNeeded != null ? (s.winsNeeded === 1 ? 'win' : 'wins') : undefined} sub={s?.toNext != null ? `${s.toNext} RR to go` : ' '} />
         </div>
@@ -271,7 +283,7 @@ function StoreCard({ shop, now, onOpen }: { shop: ShopView | null; now: number; 
 
 /** Competitive only (2.3): unrated, Swiftplay and Deathmatch don't move your rank, so they'd only blur this glance. */
 function RecentCard({ p, onOpen }: { p: ProfileView | null; onOpen: () => void }) {
-  const comp = useMemo(() => competitiveOnly(p?.matches ?? []), [p]);
+  const comp = useMemo(() => competitiveOnly(fullRows(p?.matches ?? [])), [p]);
   const list = comp.slice(0, 5);
   if (!list.length) return null;
   return (

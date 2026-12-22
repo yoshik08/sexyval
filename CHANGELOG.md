@@ -4,6 +4,14 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## Unreleased (Windows and Android)
+
+- **Ranked matches show first.** Career lists a ranked match with its map, time, rank and RR as soon as Riot's rank history answers. Agent, score and K/D fill in on the same row. The result is never guessed from the RR, and unfinished rows stay out of win rate, K/D and ACS.
+- **Career on Android fills in as it loads,** like on Windows, and pulls older matches sooner.
+- **Competitive first everywhere.** Career and other players open on Competitive unless you pick another queue in Settings → History queue. If you had picked "All queues" before, pick it once more.
+- **Late answers count.** What Riot sends after the time limit still fills the profile on screen.
+- **Android:** pull to refresh on More's screens and Friends asks Riot again, and clearing Players or Matches also clears what the app held in memory.
+
 ## What's new in 3.0.0 for Windows
 
 - **Skins play when you point at them.** No click and no wait, on every skin card: store, bundles, Night Market, past bundles, history, collection, loadout and search. It also works while Valorant runs, with SexyVal in front.

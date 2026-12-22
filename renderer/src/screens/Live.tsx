@@ -2,7 +2,7 @@ import { liveName, selectRank } from '../../../shared/pregameRoster';
 import { onPhone } from '../lib/platform';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { AppState, CoreGameView, LiveDensity, MatchResult, PlayerRow, PlayerSummary, PregameView, QueueView } from '../../../shared/types';
-import { summarizePlayer, type ProfilePage } from '../../../shared/last5';
+import { fullRows, summarizePlayer, type ProfilePage } from '../../../shared/last5';
 import { queueTag } from '../../../shared/queues';
 import { clock, cx, kd, useNow } from '../lib/format';
 import { ArrowRight, Lock } from '../lib/icons';
@@ -131,7 +131,7 @@ function usePhoneLast5(state: AppState): { lines: Last5Line[]; summary?: PlayerS
     if (had) void reload();
   }, [latest, reload]);
   if (!onPhone) return null;
-  const fromPage = comp.data && comp.data.puuid === puuid ? comp.data.matches.slice(0, 5).map((m): Last5Line => ({ matchId: m.matchId, result: m.result, agentIcon: m.agentIcon, agentName: m.agentName, map: m.mapName, queueTag: m.queueTag, kills: m.kills, deaths: m.deaths, assists: m.assists, acs: m.acs, score: m.score })) : null;
+  const fromPage = comp.data && comp.data.puuid === puuid ? fullRows(comp.data.matches).slice(0, 5).map((m): Last5Line => ({ matchId: m.matchId, result: m.result, agentIcon: m.agentIcon, agentName: m.agentName, map: m.mapName, queueTag: m.queueTag, kills: m.kills, deaths: m.deaths, assists: m.assists, acs: m.acs, score: m.score })) : null;
   // Until the competitive page answers, paint the competitive ones already in the loop's last five.
   const lines = fromPage ?? (state.me?.last5.matches ?? []).filter((m) => m.queueTag === queueTag('competitive')).map(toLine);
   return { lines, summary: lines.length ? summarizePlayer(lines) : undefined, done: !!fromPage || !!comp.error };

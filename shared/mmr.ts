@@ -59,6 +59,7 @@ export type Confidence = 'Low' | 'Medium' | 'High';
 /** One entry of mmr/v1/players/{puuid}/competitiveupdates (Matches[]). */
 export interface CompUpdate {
   matchId: string;
+  mapId?: string;
   startTime: number;
   seasonId: string;
   tierBefore: number;
@@ -322,6 +323,7 @@ export function parseUpdate(u: any): CompUpdate | null {
   const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   return {
     matchId: u.MatchID,
+    mapId: typeof u.MapID === 'string' && u.MapID.trim() ? u.MapID : undefined,
     startTime: n(u.MatchStartTime),
     seasonId: String(u.SeasonID ?? '').toLowerCase(),
     tierBefore: n(u.TierBeforeUpdate),

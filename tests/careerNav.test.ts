@@ -13,7 +13,7 @@ beforeAll(async () => {
   // @ts-expect-error TS6142: a .tsx module without --jsx in the test tsconfig.
   const m = (await import('../renderer/src/mobile/CareerScreen')) as Career;
   ({ playerOpen, canRestorePushed } = m);
-});
+}, 60_000); // compiling the whole screen is slow while other suites run
 
 const tab = { inPlace: false, mine: ['me-puuid', 'Yoshik#0808'] };
 const pushed = { inPlace: true, mine: ['me-puuid', undefined] };

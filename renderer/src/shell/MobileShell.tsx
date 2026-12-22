@@ -4,7 +4,7 @@ import type { AccountInfo } from '../../../shared/features';
 import { api } from '../lib/api';
 import { playerNavStore, startStores, useSettings, useStore } from '../lib/store';
 import { Broadcast, CaretLeft, ChartLine, DotsThree, House, Storefront } from '../lib/icons';
-import { clearRpcCache } from '../components/kit';
+import { clearRpcCache, refreshScreens } from '../components/kit';
 import { StoreScreen, type StoreTab } from '../mobile/StoreScreen';
 import { HomeScreen } from '../mobile/HomeScreen';
 import { canRestorePushed, CareerScreen } from '../mobile/CareerScreen';
@@ -439,7 +439,7 @@ export function MobileShell() {
                     busy={reloading}
                     disabled={!connected}
                     onRefresh={() => {
-                      clearRpcCache();
+                      refreshScreens();
                       setReloading(true);
                       setReloadKey((k) => k + 1);
                       setTimeout(() => setReloading(false), 900);

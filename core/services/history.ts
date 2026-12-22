@@ -2,7 +2,7 @@ import { lacksPartyData, lacksRounds, pickHistoryIds, summarizeMatch, summarizeP
 import type { Last5State, MatchSummary, SvScore } from '../../shared/types';
 import { svScore } from '../../shared/score';
 import { CancelledError } from '../../shared/rateLimit';
-import type { RiotApi } from '../riot/api';
+import { PRIORITY, type RiotApi } from '../riot/api';
 import type { AssetService } from './assets';
 import { files, HttpError, log, readJson, writeJson } from '../io';
 import { PlayerDiskCache } from './playerCache';
@@ -150,13 +150,13 @@ export class HistoryService {
     };
   }
 
-  /** Starts a load if not cached or stale. Safe to call every tick. */
-  ensure(puuid: string, force = false): void {
+  /** Starts a load if not cached or stale. Safe to call every tick. `live`: a player in your game, ahead of all else (not so when `false`). */
+  ensure(puuid: string, force = false, live = true): void {
     const e = this.entries.get(puuid);
     const fresh = e && e.status === 'done' && Date.now() - e.fetchedAt < (e.error ? 30_000 : HISTORY_TTL);
     if ((fresh && !force) || this.loadInflight.has(puuid)) return;
     if (e?.status === 'error' && Date.now() - e.fetchedAt < 30_000 && !force) return;
-    const p = this.load(puuid).finally(() => this.loadInflight.delete(puuid));
+    const p = this.load(puuid, live).finally(() => this.loadInflight.delete(puuid));
     this.loadInflight.set(puuid, p);
   }
 
@@ -165,7 +165,7 @@ export class HistoryService {
     if (e) e.fetchedAt = 0;
   }
 
-  private async load(puuid: string): Promise<void> {
+  private async load(puuid: string, live: boolean): Promise<void> {
     const gen = this.api.session?.generation;
     const prev = this.entries.get(puuid);
     const entry: Entry = { status: 'loading', fetchedAt: Date.now(), rows: prev?.rows ?? [] };
@@ -174,7 +174,7 @@ export class HistoryService {
     // Cached rows first (in parallel with the list request, which waits in the pd queue anyway).
     const cached = prev ? Promise.resolve() : this.fromDisk(puuid, entry);
     try {
-      const res = await this.api.history(puuid, 5);
+      const res = await this.api.history(puuid, 5, 0, undefined, live ? PRIORITY.liveList : PRIORITY.list);
       const ids = pickHistoryIds(res.json, 5);
       await cached;
       if (gen !== this.api.session?.generation) {
@@ -194,7 +194,7 @@ export class HistoryService {
               rows[i] = cachedRow;
               return;
             }
-            const d = await this.getDetails(id, { needRounds: true, liveIndex: i });
+            const d = await this.getDetails(id, live ? { needRounds: true, liveIndex: i, priority: PRIORITY.live - i / 5 } : { needRounds: true, priority: PRIORITY.first - i / 5 });
             rows[i] = d ? summarizeMatch(d, puuid) : null;
           } catch (err) {
             failures++;
@@ -262,6 +262,11 @@ export class HistoryService {
     const d = await this.read(id, opts);
     if (d && !opts.quick) await this.writes.get(id);
     return d;
+  }
+
+  /** "Clear cache" (Players): the last-5 files are rewritten from memory, so what they came from goes too. */
+  async forgetSaved(): Promise<void> {
+    await Promise.all([this.index.forget(), this.summaries.forget()]);
   }
 
   /** At quit: what is still being saved. */

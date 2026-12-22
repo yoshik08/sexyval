@@ -184,7 +184,7 @@ export class SquadService {
     const session = this.d.api.session?.generation;
     const run = (async (): Promise<PremadeInfo> => {
       try {
-        const src = await this.d.mmr.source(p, force);
+        const src = await this.d.mmr.source(p, force, PRIORITY.view);
         const act = this.d.mmr.currentAct();
         const sr = seasonRank(src.mmr, act?.id);
         const facts: Record<string, MatchFacts | undefined> = {};

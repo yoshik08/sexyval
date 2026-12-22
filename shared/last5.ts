@@ -1,6 +1,6 @@
 import { analyzeMatch, trimRounds, type MatchExtras, type RoundRecord } from './rounds';
 import type { MatchResult, PlayerSummary } from './types';
-import type { MatchRow } from './features';
+import type { CareerRow, MatchRow } from './features';
 import { queueTag } from './queues';
 
 /** Trimmed match-details we persist forever (no round-by-round economy etc). */
@@ -314,7 +314,7 @@ export function historyPage(history: any, startIndex: number, size = HISTORY_PAG
 /** `profile:more`'s answer: one page of rows, where the next one starts, and whether history ended. */
 export interface ProfilePage {
   puuid: string;
-  matches: MatchRow[];
+  matches: CareerRow[];
   nextIndex: number;
   done: boolean;
 }
@@ -327,19 +327,74 @@ export function competitiveOnly<T extends { queueId?: string | null }>(rows: rea
   return rows.filter(isCompetitive);
 }
 
+/** A row with its match details (a PendingRow has none yet). */
+export const isFull = (m: CareerRow): m is MatchRow => !m.pending;
+
+/** Only rows whose details are in: win rate, K/D, ACS and charts count nothing else. */
+export const fullRows = (rows: readonly CareerRow[]): MatchRow[] => rows.filter(isFull);
+
+type AnyRow = { matchId: string; startTime: number; pending?: true };
+const RANKED_FIELDS = ['rrChange', 'tierAfter', 'tierBefore', 'rrBefore', 'rrAfter', 'perfBonus', 'mapId', 'mapName'] as const;
+
 /**
- * Appends a later page to what's already listed: drops matches already shown (a match played meanwhile shifts
- * Riot's indexes by one, so a page can repeat the last row) and keeps newest first.
+ * Two rows of the same match as one. A complete row always beats a pending one, whichever is newer; otherwise `a`
+ * wins. What only the other one knows (RR, usually) is added. Returns the same object when there is nothing to add.
  */
-export function mergeMatchPages<T extends { matchId: string; startTime: number }>(shown: readonly T[], page: readonly T[]): T[] {
-  const seen = new Set(shown.map((m) => m.matchId));
+export function betterRow<T extends AnyRow>(a: T, b: T): T {
+  const [base, other] = (a.pending && !b.pending ? [b, a] : [a, b]) as [Record<string, unknown>, Record<string, unknown>];
+  const add: Record<string, unknown> = {};
+  for (const k of RANKED_FIELDS) if (base[k] == null && other[k] != null) add[k] = other[k];
+  return (Object.keys(add).length ? { ...base, ...add } : base) as T;
+}
+
+/**
+ * Appends a later page to what's already listed: a match already shown keeps its one row (a match played meanwhile
+ * shifts Riot's indexes by one, so a page can repeat the last row), completed if the page knows more. Newest first.
+ */
+export function mergeMatchPages<T extends AnyRow>(shown: readonly T[], page: readonly T[]): T[] {
+  const at = new Map(shown.map((m, i) => [m.matchId, i]));
   const out = [...shown];
   for (const m of page) {
-    if (seen.has(m.matchId)) continue;
-    seen.add(m.matchId);
+    const i = at.get(m.matchId);
+    if (i != null) {
+      out[i] = betterRow(out[i], m);
+      continue;
+    }
+    at.set(m.matchId, out.length);
     out.push(m);
   }
   return out.sort((a, b) => b.startTime - a.startTime);
+}
+
+/** The same list, each row completed with what `known` has about it. Nothing is added or dropped. */
+export function completeRows<T extends AnyRow>(rows: readonly T[], known: readonly T[]): T[] {
+  const by = new Map(known.map((m) => [m.matchId, m]));
+  return rows.map((m) => {
+    const k = by.get(m.matchId);
+    return k ? betterRow(m, k) : m;
+  });
+}
+
+/**
+ * One list from Riot's two: match history decides the order and which matches belong to the page; a ranked match it
+ * left out keeps its place by time. Ranked matches older than the page go to `ahead`: the paging cursor counts
+ * history only, so their own page still brings them. When history has nothing older (`done`) no page will, so they
+ * join the list. `page` null: history hasn't answered, the ranked matches are the list.
+ */
+export function mergeSources(page: readonly { id: string; t: number }[] | null, ranked: readonly { matchId: string; startTime: number }[], done = false): { ids: string[]; ahead: string[] } {
+  const on = new Set(page?.map((p) => p.id));
+  const extra = ranked.filter((r) => r.startTime > 0 && !on.has(r.matchId)).sort((a, b) => b.startTime - a.startTime);
+  if (!page) return { ids: extra.map((r) => r.matchId), ahead: [] };
+  const times = page.map((p) => p.t).filter((t) => t > 0);
+  const end = done ? 0 : times.length ? Math.min(...times) : Infinity;
+  const ids: string[] = [];
+  let i = 0;
+  for (const p of page) {
+    while (i < extra.length && extra[i].startTime > end && extra[i].startTime > p.t) ids.push(extra[i++].matchId);
+    ids.push(p.id);
+  }
+  while (i < extra.length && extra[i].startTime > end) ids.push(extra[i++].matchId);
+  return { ids, ahead: extra.slice(i).map((r) => r.matchId) };
 }
 
 /** Whether Career should ask for the next page now: near the end of the list, nothing in flight, and more exists. */

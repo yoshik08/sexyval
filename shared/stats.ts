@@ -1,4 +1,5 @@
-import type { MatchRow } from './features';
+import type { CareerRow, MatchRow } from './features';
+import { fullRows } from './last5';
 
 export interface GroupStat {
   key: string;
@@ -42,8 +43,9 @@ function group(rows: MatchRow[], keyOf: (r: MatchRow) => string | undefined, nam
     .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
 }
 
-/** Per-agent / per-map win rate and chronological K/D + ACS trend. */
-export function analyzeMatches(rows: MatchRow[]) {
+/** Per-agent / per-map win rate and chronological K/D + ACS trend, from the matches whose details are in. */
+export function analyzeMatches(list: CareerRow[]) {
+  const rows = fullRows(list);
   const chrono = [...rows].sort((a, b) => a.startTime - b.startTime);
   return {
     byAgent: group(rows, (r) => r.agentId, (r) => r.agentName ?? 'Unknown', (r) => r.agentIcon),
@@ -76,7 +78,8 @@ export interface HistoryFilter {
   to?: number;
 }
 
-export function filterMatches(rows: MatchRow[], f: HistoryFilter): MatchRow[] {
+/** A match still waiting for its details never passes an agent or result filter: neither is known yet. */
+export function filterMatches<T extends CareerRow>(rows: T[], f: HistoryFilter): T[] {
   return rows.filter(
     (r) =>
       (!f.queue || r.queueId === f.queue) &&

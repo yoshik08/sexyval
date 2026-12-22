@@ -1,7 +1,7 @@
 import { onPhone } from '../lib/platform';
 import { trsTone } from './RoundBreakdown';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { LifetimeGroupView, LifetimeView, MatchRow, MmrChip as Chip } from '../../../shared/features';
+import type { LifetimeGroupView, LifetimeView, CareerRow, MmrChip as Chip } from '../../../shared/features';
 import { tierName } from '../../../shared/mmr';
 import { cx, kd } from '../lib/format';
 import { Gauge } from '../lib/icons';
@@ -44,8 +44,15 @@ export function MmrChip({ puuid, className, wait }: { puuid: string; className?:
   );
 }
 
+/** Rank before and after a ranked match, and Riot's bonus for playing well. */
+export function rrTitle(m: CareerRow): string | undefined {
+  if (m.rrAfter == null) return undefined;
+  const at = (tier?: number, rr?: number) => (tier ? `${tierName(tier)} ${rr ?? '–'} RR` : 'Unranked');
+  return `${at(m.tierBefore, m.rrBefore)} → ${at(m.tierAfter, m.rrAfter)}${m.perfBonus ? ` · +${m.perfBonus} RR performance bonus` : ''}`;
+}
+
 /** One line of a match list (Profiles history and the lifetime list share it). Memo: a page of older matches adds rows without re-rendering the ones above. */
-export const MatchLine = memo(function MatchLine({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
+export const MatchLine = memo(function MatchLine({ m, onOpen }: { m: CareerRow; onOpen?: (id: string) => void }) {
   if (onPhone) return <MatchLinePhone m={m} onOpen={onOpen} />;
   return (
     <button
@@ -58,18 +65,18 @@ export const MatchLine = memo(function MatchLine({ m, onOpen }: { m: MatchRow; o
       <div className="min-w-0">
         <div className="truncate font-display text-md font-semibold uppercase tracking-wide">{m.mapName ?? 'Unknown'}</div>
         <div className="truncate text-xs text-muted">
-          {m.agentName} · {m.queueTag} · {when(m.startTime)}
-          {m.tierAfter ? ` · ${tierName(m.tierAfter)} after` : ''}
+          {m.agentName ? `${m.agentName} · ` : ''}{m.queueTag} · {when(m.startTime)}
+          {m.tierAfter ? ` · ${tierName(m.tierAfter)}${m.rrAfter != null && m.tierAfter >= 3 ? ` ${m.rrAfter} RR` : ''} after` : ''}
         </div>
       </div>
-      <span className="num text-right text-sm">
-        {m.kills}/{m.deaths}/{m.assists}
+      <span className={cx('num text-right text-sm', m.pending && 'text-faint')}>
+        {m.pending ? '–' : `${m.kills}/${m.deaths}/${m.assists}`}
       </span>
       {/* Phone: K/D/A, RR and the score fit; ACS and HS% stay in the match details. */}
       <span className="num text-right text-sm text-muted m:hidden">{m.acs ? `${m.acs} ACS` : '–'}</span>
       <span className="num text-right text-sm text-muted m:hidden">{m.hsPct != null ? `${m.hsPct}% HS` : '–'}</span>
-      <span className={cx('num text-right text-sm', m.rrChange == null ? 'text-faint' : m.rrChange >= 0 ? 'text-win' : 'text-loss')}>{m.rrChange == null ? '–' : `${m.rrChange > 0 ? '+' : ''}${m.rrChange} RR`}</span>
-      <span className={cx('num text-right font-display text-md font-semibold', m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted')}>{m.score}</span>
+      <span title={rrTitle(m)} className={cx('num text-right text-sm', m.rrChange == null ? 'text-faint' : m.rrChange >= 0 ? 'text-win' : 'text-loss')}>{m.rrChange == null ? '–' : `${m.rrChange > 0 ? '+' : ''}${m.rrChange} RR`}</span>
+      <span className={cx('num text-right font-display text-md font-semibold', m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : m.pending ? 'text-faint' : 'text-muted')}>{m.score ?? '–'}</span>
       {/* ≈ Tracker Score (estimate) from the round analysis; "–" for matches without round data. */}
       <span className={cx('num text-right text-sm', m.trs != null ? trsTone(m.trs) : 'text-faint')} title={m.trs != null ? `≈ Tracker Score ${m.trs} (estimate) · round-impact rating ${m.rating?.toFixed(2)}` : 'No round data'}>
         {m.trs != null ? `≈${m.trs}` : '–'}
@@ -244,8 +251,8 @@ export function LifetimeSection({ puuid, onOpenMatch }: { puuid: string; onOpenM
 }
 
 /** Phone: two lines, nothing truncated mid-word. Map and score, then agent · queue · when; K/D/A, RR and ≈ Tracker on the right. */
-function MatchLinePhone({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => void }) {
-  const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : 'text-muted';
+function MatchLinePhone({ m, onOpen }: { m: CareerRow; onOpen?: (id: string) => void }) {
+  const tone = m.result === 'W' ? 'text-win' : m.result === 'L' ? 'text-loss' : m.pending ? 'text-faint' : 'text-muted';
   return (
     <button onClick={() => onOpen?.(m.matchId)} className="press flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-b-0">
       <span className={cx('h-9 w-1 shrink-0 rounded-full', m.result === 'W' ? 'bg-win' : m.result === 'L' ? 'bg-loss' : 'bg-faint')} />
@@ -253,15 +260,15 @@ function MatchLinePhone({ m, onOpen }: { m: MatchRow; onOpen?: (id: string) => v
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate font-display text-[15px] font-semibold uppercase tracking-wide">{m.mapName ?? 'Unknown'}</span>
-          <span className={cx('num shrink-0 font-display text-[15px] font-semibold', tone)}>{m.score}</span>
+          <span className={cx('num shrink-0 font-display text-[15px] font-semibold', tone)}>{m.score ?? '–'}</span>
         </div>
         <div className="truncate text-xs text-muted">
-          {m.agentName} · {m.queueTag} · {when(m.startTime)}
+          {m.agentName ? `${m.agentName} · ` : ''}{m.queueTag} · {when(m.startTime)}
         </div>
       </div>
       <div className="shrink-0 text-right">
         <div className="num text-sm text-ink">
-          {m.kills}/{m.deaths}/{m.assists}
+          {m.pending ? '–' : `${m.kills}/${m.deaths}/${m.assists}`}
           {m.rrChange != null && <span className={cx('ml-1.5', m.rrChange >= 0 ? 'text-win' : 'text-loss')}>{`${m.rrChange > 0 ? '+' : ''}${m.rrChange}`}</span>}
         </div>
         <div className={cx('num text-xs', m.trs != null ? trsTone(m.trs) : 'text-faint')}>{m.trs != null ? `≈${m.trs} TRS` : `${m.acs || '–'} ACS`}</div>

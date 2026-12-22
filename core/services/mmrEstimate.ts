@@ -25,11 +25,11 @@ export interface MmrSource {
  * Competitive updates paged like lifetime.ts: 0–20, then 20–25 only if the first page was full. Never
  * assumes one call returns more than 20.
  */
-export async function pageUpdates(api: RiotApi, puuid: string, limit = WINDOW): Promise<CompUpdate[]> {
+export async function pageUpdates(api: RiotApi, puuid: string, limit = WINDOW, priority?: number): Promise<CompUpdate[]> {
   const pages: CompUpdate[][] = [];
   for (let start = 0; start < limit; start += PAGE_SIZE) {
     const end = Math.min(limit, start + PAGE_SIZE);
-    const res = await api.competitiveUpdates(puuid, end, 'competitive', start);
+    const res = await api.competitiveUpdates(puuid, end, 'competitive', start, priority);
     const raw: any[] = Array.isArray(res.json?.Matches) ? res.json.Matches : [];
     pages.push(raw.map(parseUpdate).filter((u): u is CompUpdate => !!u));
     if (isLastPage(raw, end - start)) break;
@@ -104,7 +104,7 @@ export class MmrEstimateService {
     if (hit && !force && Date.now() - hit.fetchedAt < TTL) return hit;
     const running = this.inflight.get(puuid);
     if (running) return running;
-    const p = this.load(puuid, force, background ? PRIORITY.detail : PRIORITY.view).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
+    const p = this.load(puuid, force, background ? PRIORITY.mmr : PRIORITY.view, background).finally(() => { if (this.inflight.get(puuid) === p) this.inflight.delete(puuid); });
     this.inflight.set(puuid, p);
     return p;
   }
@@ -118,7 +118,7 @@ export class MmrEstimateService {
    * Rank + the newest WINDOW competitive updates for a player, shared by the MMR tab's solo and team views
    * (5 min, one fetch in flight per player). Persisted for scripts/mmr-backtest.mjs.
    */
-  async source(puuid: string, force = false): Promise<MmrSource> {
+  async source(puuid: string, force = false, priority?: number): Promise<MmrSource> {
     const hit = this.sources.get(puuid);
     if (hit && !force && Date.now() - hit.at < TTL) return hit;
     const running = this.sourceInflight.get(puuid);
@@ -126,7 +126,7 @@ export class MmrEstimateService {
     const p = (async () => {
       // Errors carry the HTTP status (HttpError message) to the screen, like every other screen.
       const gen = this.api.session?.generation;
-      const [mmr, updates] = await Promise.all([this.api.mmr(puuid), pageUpdates(this.api, puuid)]);
+      const [mmr, updates] = await Promise.all([this.api.mmr(puuid, priority), pageUpdates(this.api, puuid, WINDOW, priority)]);
       if (gen !== this.api.session?.generation) throw new Error('Account changed.');
       void this.persist(puuid, updates);
       const s: MmrSource = { mmr: mmr.json, updates, at: Date.now() };
@@ -137,10 +137,10 @@ export class MmrEstimateService {
     return p;
   }
 
-  private async load(puuid: string, force: boolean, priority: number): Promise<MmrView> {
+  private async load(puuid: string, force: boolean, priority: number, background: boolean): Promise<MmrView> {
     const gen = this.api.session?.generation;
     const namesReady = this.names.waitFor([puuid]);
-    const src = await this.source(puuid, force);
+    const src = await this.source(puuid, force, background ? priority : undefined);
     const act = this.currentAct();
     const sr = seasonRank(src.mmr, act?.id);
     const updates = src.updates;

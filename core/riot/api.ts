@@ -19,12 +19,13 @@ export const ITEM_TYPES = {
 const enc = encodeURIComponent;
 
 /**
- * pd limiter priorities. A Live roster queues up to 6 pd calls per player; ranks and names are what
- * people look at first, so they jump the queue, then the history lists, then match details: a match you opened, the
- * five newest rows of the profile on screen, its other rows, older pages, other views. Below 0 nobody is waiting: those
- * use two slots at most, so they can't hold up what is on screen.
+ * pd limiter priorities, highest first. The live game leads: its ranks (names are one call for everyone, so they go
+ * along), history lists, then match details (`live` down to `live` - 1, newest match first). Then the profile on
+ * screen: rank, lists, a match you opened, its five newest rows, its other rows, older pages. Then other views and the
+ * Estimated MMR. Below 0 nobody is waiting: those use two slots at most, so they can't hold up what is on screen.
+ * `mmr` is the estimate beside a profile, `detail` a refresh in the background, `idle` a player made ready in advance.
  */
-export const PRIORITY = { rank: 3, list: 2, open: 1.5, first: 1.2, row: 0.15, page: 0.1, view: 0.05, detail: -1 } as const;
+export const PRIORITY = { liveRank: 6, liveList: 5, live: 4, rank: 3, list: 2, open: 1.5, first: 1.2, row: 0.15, page: 0.1, view: 0.05, mmr: -0.5, detail: -1, idle: -2 } as const;
 
 /** pd paths Riot only answers for the token's own player (anything else is 403 NONSELF_OPERATION); group 1 = puuid. */
 const SELF_ONLY = /^\/(?:store\/v[123]\/(?:storefront|wallet|entitlements)|personalization\/v[23]\/players|contracts\/v1\/contracts|daily-ticket\/v1|account-xp\/v1\/players)\/([0-9a-fA-F-]{36})(?:[/?]|$)/;
@@ -125,19 +126,23 @@ export class RiotApi {
   }
 
   /** key -> shared read (see SHARED_TTL). `end` lets a longer history page answer a shorter request. */
-  private reads = new Map<string, { at: number; p: Promise<HttpResult>; end?: number }>();
+  private reads = new Map<string, { at: number; p: Promise<HttpResult>; end?: number; path: string }>();
 
   /**
    * One request per key in flight, and its answer reused for SHARED_TTL. Keys carry the signed-in
-   * account, so a switch never serves another account's answer. Failures are not kept.
+   * account, so a switch never serves another account's answer. Failures are not kept. One that still waits in the
+   * queue moves up when someone more urgent asks for it.
    */
-  private shared(key: string, fn: () => Promise<HttpResult>, end?: number): Promise<HttpResult> {
+  private shared(key: string, path: string, priority: number, raw?: string, end?: number): Promise<HttpResult> {
     const k = `${this.session.generation}:${this.session.puuid ?? ''}|${key}`;
     const hit = this.reads.get(k);
-    if (hit && Date.now() - hit.at < SHARED_TTL && (end == null || (hit.end ?? 0) >= end)) return hit.p;
+    if (hit && Date.now() - hit.at < SHARED_TTL && (end == null || (hit.end ?? 0) >= end)) {
+      this.pdLimiter.raise(hit.path, priority);
+      return hit.p;
+    }
     if (this.reads.size > 400) for (const [x, v] of this.reads) if (Date.now() - v.at >= SHARED_TTL) this.reads.delete(x);
-    const p = fn();
-    const entry = { at: Date.now(), p, end };
+    const p = this.json('pd', 'GET', path, { raw, priority });
+    const entry = { at: Date.now(), p, end, path };
     this.reads.set(k, entry);
     p.catch(() => {
       if (this.reads.get(k) === entry) this.reads.delete(k);
@@ -148,6 +153,11 @@ export class RiotApi {
   /** Drops shared reads for one player (their match just ended), or all of them. */
   forget(puuid?: string): void {
     for (const k of [...this.reads.keys()]) if (!puuid || k.includes(puuid)) this.reads.delete(k);
+  }
+
+  /** A player read behind the scenes is on screen now: their rank and lists stop waiting. */
+  raiseReads(puuid: string): void {
+    for (const e of this.reads.values()) if (e.path.includes(puuid)) this.pdLimiter.raise(e.path, e.path.endsWith(puuid) ? PRIORITY.rank : PRIORITY.list);
   }
 
   private me(): string {
@@ -171,11 +181,13 @@ export class RiotApi {
   }
 
   // --- pvp ---
-  async history(puuid: string, endIndex = 5, startIndex = 0, queue?: string): Promise<HttpResult> {
+  async history(puuid: string, endIndex = 5, startIndex = 0, queue?: string, priority: number = PRIORITY.list): Promise<HttpResult> {
     const q = queue ? `&queue=${enc(queue)}` : '';
     const res = await this.shared(
       `history:${puuid}:${startIndex}:${queue ?? ''}`,
-      () => this.json('pd', 'GET', `/match-history/v1/history/${puuid}?startIndex=${startIndex}&endIndex=${endIndex}${q}`, { priority: PRIORITY.list }),
+      `/match-history/v1/history/${puuid}?startIndex=${startIndex}&endIndex=${endIndex}${q}`,
+      priority,
+      undefined,
       endIndex,
     );
     // A longer page answered: hand back just the slice asked for (callers detect the last page by length).
@@ -183,7 +195,7 @@ export class RiotApi {
     const want = endIndex - startIndex;
     return Array.isArray(list) && list.length > want ? { ...res, json: { ...res.json, History: list.slice(0, want), EndIndex: endIndex } } : res;
   }
-  matchDetails(id: string, liveIndex?: number, priority: number = liveIndex == null ? PRIORITY.detail : 1 - liveIndex / 5) {
+  matchDetails(id: string, liveIndex?: number, priority: number = liveIndex == null ? PRIORITY.detail : PRIORITY.live - liveIndex / 5) {
     // Prioritize the newest available match across the roster. Don't wait for
     // slow players before using spare slots. Lists and ranks still go first.
     return this.json('pd', 'GET', `/match-details/v1/matches/${id}`, { allow: [404], priority, retries: priority > 0 ? 2 : 3 });
@@ -197,18 +209,16 @@ export class RiotApi {
     return this.pdLimiter.cancel(`/match-details/v1/matches/${id}`);
   }
   names(puuids: string[]) {
-    return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.rank });
+    return this.json('pd', 'PUT', '/name-service/v2/players', { body: puuids, priority: PRIORITY.liveRank });
   }
   accountXp() {
     return this.json('pd', 'GET', `/account-xp/v1/players/${this.me()}`, { raw: 'accountXp' });
   }
-  mmr(puuid: string) {
-    return this.shared(`mmr:${puuid}`, () => this.json('pd', 'GET', `/mmr/v1/players/${puuid}`, { raw: 'mmr', priority: PRIORITY.rank }));
+  mmr(puuid: string, priority: number = PRIORITY.rank) {
+    return this.shared(`mmr:${puuid}`, `/mmr/v1/players/${puuid}`, priority, 'mmr');
   }
-  competitiveUpdates(puuid: string, endIndex = 20, queue = 'competitive', startIndex = 0) {
-    return this.shared(`updates:${puuid}:${startIndex}:${endIndex}:${queue}`, () =>
-      this.json('pd', 'GET', `/mmr/v1/players/${puuid}/competitiveupdates?startIndex=${startIndex}&endIndex=${endIndex}&queue=${enc(queue)}`, { raw: 'competitiveUpdates', priority: PRIORITY.list }),
-    );
+  competitiveUpdates(puuid: string, endIndex = 20, queue = 'competitive', startIndex = 0, priority: number = PRIORITY.list) {
+    return this.shared(`updates:${puuid}:${startIndex}:${endIndex}:${queue}`, `/mmr/v1/players/${puuid}/competitiveupdates?startIndex=${startIndex}&endIndex=${endIndex}&queue=${enc(queue)}`, priority, 'competitiveUpdates');
   }
   leaderboard(seasonId: string, startIndex = 0, size = 50, query?: string) {
     const region = this.session.region ?? 'na';

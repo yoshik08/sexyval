@@ -110,6 +110,17 @@ export function clearRpcCache(): void {
   clearMemory();
 }
 
+let askRiotUntil = 0;
+/**
+ * Pull to refresh on a screen built from useRpc: it is drawn again, and what it reads in the next moment asks Riot
+ * instead of taking the saved copy. Emptying the memory alone showed the same saved answer again.
+ */
+export function refreshScreens(ms = 1500): void {
+  clearRpcCache();
+  askRiotUntil = Date.now() + ms;
+}
+const asksRiot = (method: string) => Date.now() < askRiotUntil && !!ruleFor(method);
+
 export { savedAt };
 
 /** Nothing saved and nobody signed in: what this screen needs. With a saved copy the screen shows that instead. */
@@ -188,7 +199,7 @@ export function useRpc<T>(method: string, args: unknown[] = [], enabled = true) 
     setLoading(true);
     setError(null);
     try {
-      const v = await (saved && manual ? api.rpc<T>('cache:refresh', method, ...params) : api.rpc<T>(method, ...params));
+      const v = await (saved && (manual || asksRiot(method)) ? api.rpc<T>('cache:refresh', method, ...params) : api.rpc<T>(method, ...params));
       if (!current()) return;
       if ((v as { refreshFailed?: boolean })?.refreshFailed) setError('Could not refresh. Showing saved data.');
       // Services that answer `{ status: 'error' }` instead of throwing (Loadout offline on the Nord 4) used to replace
@@ -233,7 +244,7 @@ export async function act<T>(method: string, ...args: unknown[]): Promise<{ ok: 
   // Writes run only on a button press (rule 5); on the phone they confirm or reject by touch. Reads stay silent.
   const write = HAPTIC_WRITES.has(method);
   try {
-    const data = await api.rpc<T>(method, ...args);
+    const data = await (asksRiot(method) ? api.rpc<T>('cache:refresh', method, ...args) : api.rpc<T>(method, ...args));
     if (write) haptic('confirm');
     return { ok: true, data };
   } catch (e) {

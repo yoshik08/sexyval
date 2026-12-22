@@ -112,7 +112,9 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
         limitMb = limit;
       }
       const [stats, media] = await Promise.all([manageFiles(clear, limitMb / 4), SvSystem.mediaCache({ limitMb, clear })]);
-      return { ...stats, limitMb, groups: { ...stats.groups, ...media } };
+      // What is still there after a clear is open right now (a video playing); Android only says how much, not how many.
+      const left = (['Images', 'Videos'] as const).reduce((n, g) => n + (clear === 'all' || clear === g ? media[g] : 0), 0);
+      return { ...stats, limitMb, groups: { ...stats.groups, ...media }, ...(left ? { kept: { files: 0, bytes: left } } : {}) };
     },
     ids: {
       load: () => platform().files.readJson<Record<string, string>>('views/Players/ids.json', {}),
@@ -242,6 +244,10 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
       quiet: () => false,
       // Career never waits on Riot forever: after 25 s it shows what arrived and offers the rest (2.2.1).
       profileDeadlineMs: 25_000,
+      // Rows show as Riot answers, a few at a time: each message crosses from the worker to the screen.
+      profileParts: true,
+      batchMs: 120,
+      keepOwnProfile: true,
       deferWhileLite: (_name, fn) => fn(),
       openExternal: (url) => SvSystem.open({ url }),
       clipboard: (text) => host.clipboard(text),
@@ -370,6 +376,7 @@ export function createAndroidBridge(o: AndroidOptions, host: Host = domHost): Se
     host.onVisibility((visible) => {
       if (!visible) {
         hiddenAt = Date.now();
+        void core.flushSaved().catch(() => undefined);
         // With Live watch on, the native service takes over the match probe, so the app's loop always rests.
         if (getSettings().liveWatch || !pollWhileHidden(core.loop.state.phase)) core.loop.stop();
         return;

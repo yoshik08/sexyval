@@ -1,5 +1,5 @@
 import type { ProfileView } from './features';
-import { mergeMatchPages } from './last5';
+import { completeRows, isFull, mergeMatchPages } from './last5';
 import { withPartyPenalty } from './mmr';
 
 /** A header, deadline or missing history must not erase rows from the same player and queue. */
@@ -16,8 +16,9 @@ export function mergeProfile(old: ProfileView | null, next: ProfileView): Profil
     cardWide: next.cardWide ?? old.cardWide,
     level: next.level ?? old.level,
     rrHistory: next.rrHistory.length ? next.rrHistory : old.rrHistory,
-    // A match Riot didn't answer for this time may be one that already shows.
-    matches: partial || next.missing ? mergeMatchPages(next.matches, old.matches) : next.matches,
+    // A match Riot didn't answer for this time may be one that already shows, and a row that was complete stays so.
+    matches: partial || next.missing ? mergeMatchPages(next.matches, old.matches) : completeRows(next.matches, old.matches),
+    ahead: next.ahead ?? (partial ? old.ahead : undefined),
     matchesLoading: partial,
   };
 }
@@ -37,7 +38,7 @@ export function mergeFirstPage(old: SeenProfile | null, next: ProfileView): Seen
   const merged = mergeProfile(old.profile, next);
   if (next.matchesLoading || !next.matches.length) return { profile: merged, cursor: old.cursor ?? next.historyCursor };
   const shown = new Set(old.profile.matches.map((m) => m.matchId));
-  if (!next.matches.some((m) => shown.has(m.matchId))) return { profile: merged, cursor: next.historyCursor };
+  if (!next.matches.some((m) => shown.has(m.matchId))) return { profile: { ...merged, matches: completeRows(next.matches, old.profile.matches) }, cursor: next.historyCursor };
   const further = (old.cursor?.nextIndex ?? 0) >= (next.historyCursor?.nextIndex ?? 0);
   return { profile: { ...merged, matches: mergeMatchPages(next.matches, old.profile.matches) }, cursor: further ? old.cursor : next.historyCursor };
 }
@@ -61,7 +62,7 @@ type Rule = { group: string; ttl: number; otherTtl?: number; valid: (v: any) => 
 /** Estimated MMR: 2 = the label is measured from the estimate on screen (3.0.0, AND-026). */
 const MMR_MODEL = 2;
 export const viewRules: Record<string, Rule> = {
-  'profile:get': { group: 'Players', ttl: minute, otherTtl: 15 * minute, valid: v => profile(v) && !v.matchesLoading && rows(v.matches) && v.matches.every((m: any) => !!m.matchId) },
+  'profile:get': { group: 'Players', ttl: minute, otherTtl: 15 * minute, valid: v => profile(v) && !v.matchesLoading && rows(v.matches) && v.matches.every((m: any) => !!m.matchId) && v.matches.some(isFull) },
   'profile:header': { group: 'Players', ttl: minute, otherTtl: 15 * minute, valid: v => profile(v) && !!v.rank },
   'profile:more': { group: 'Matches', ttl: 5 * minute, otherTtl: 15 * minute, valid: v => !!v.puuid && rows(v.matches) && Number.isInteger(v.nextIndex) },
   'profile:match': { group: 'Matches', ttl: 30 * day, valid: v => !!v.matchId && rows(v.rows) && Array.isArray(v.teams) && Array.isArray(v.rounds) },
@@ -75,7 +76,7 @@ export const viewRules: Record<string, Rule> = {
   'loadout:get': { group: 'Collection', ttl: minute, valid: v => rows(v.guns) && v.guns.every((g: any) => g.weaponId && g.skinId) && Array.isArray(v.sprays) },
   'owned:get': { group: 'Collection', ttl: 10 * minute, valid: v => ['levels', 'chromas', 'buddies', 'sprays', 'cards', 'titles', 'agents'].every(k => Array.isArray(v[k])) && v.levels.length > 0 },
   'progress:get': { group: 'Missions', ttl: 2 * minute, valid: v => Array.isArray(v.weeklies) && Array.isArray(v.dailies) && Array.isArray(v.queuedWeeklies) && (rows(v.agentContracts) || rows(v.weeklies) || rows(v.dailies) || !!v.dailyTicket) },
-  'hub:friends': { group: 'Social', ttl: 0, valid: v => Array.isArray(v.friends) && Array.isArray(v.requests) && v.friends.every((f: any) => !!f?.puuid) }, // an empty list is an answer too
+  'hub:friends': { group: 'Social', ttl: 0, force: 0, valid: v => Array.isArray(v.friends) && Array.isArray(v.requests) && v.friends.every((f: any) => !!f?.puuid) }, // an empty list is an answer too
   'hub:leaderboard': { group: 'Social', regional: true, ttl: 5 * minute, valid: v => rows(v.players) && v.players.every((p: any) => Number.isFinite(p.rank)) },
   'warehouse:get': { group: 'Players', ttl: 5 * minute, valid: v => !!v.puuid && v.total > 0 && Array.isArray(v.agents) && Array.isArray(v.maps) },
   'lineups:library': { group: 'Lineups', ttl: day, force: 2, valid: v => !!v.agent && !!v.map && rows(v.lineups) },
@@ -122,6 +123,6 @@ export interface CacheStats {
   groups: Record<string, number>;
   limitMb: number;
   synced: number;
-  /** After a clear: files that couldn't go (open, or locked by another program). */
+  /** After a clear: files that couldn't go (open, or locked by another program). 0 files with bytes: how many isn't known. */
   kept?: { files: number; bytes: number };
 }
