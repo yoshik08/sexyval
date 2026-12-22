@@ -37,8 +37,24 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.0 and Windows 3.0.0</a> · <a href="#whats-new-in-300-for-windows">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.1 and Windows 3.0.1</a> · <a href="#whats-new-in-301-for-windows">What's new</a></td></tr>
 </table>
+
+## What's new in 3.0.1 for Windows
+
+- **Ranked matches show first.** Career lists a ranked match with its map, time, rank and RR as soon as Riot's rank history answers. Agent, score and K/D fill in on the same row. The result is never guessed from the RR, and unfinished rows stay out of win rate, K/D and ACS.
+- **Competitive first everywhere.** Career and other players open on Competitive unless you pick another queue in Settings → General → History queue. If you had picked "All queues" before, pick it once more.
+- **Slow answers aren't lost.** What Riot sends after the time limit still fills the profile on screen, and older matches load without waiting for a refresh to finish.
+- **Live goes first.** While you're in a match, its ranks and history load ahead of any profile you open.
+- **Scoreboards open doors.** Open a match, then one of its players, and that match shows on their profile at once.
+
+## What's new in SexyVal for Android 3.0.1
+
+- **Career fills in as it loads.** Ranked matches show with map, time, rank and RR first, then agent, score and K/D on the same row. The result is never guessed from the RR.
+- **Queues.** Career opens on Competitive unless you pick another queue in Settings → General → History queue (pick "All queues" once more if you had it). The chips above the list ask Riot for that queue.
+- **Pull to refresh really refreshes.** Friends, Party, Missions, Mastery, Collection and MMR ask Riot again instead of showing the saved copy.
+- **Offline cache.** Clearing Players or Matches also clears what the app held in memory, and it says so when files in use had to stay.
+- **Fixes.** A rank Riot hasn't sent reads "Rank unavailable", not "Unranked". Slow answers still reach the profile on screen.
 
 ## What's new in 3.0.0 for Windows
 
