@@ -151,7 +151,8 @@ export class DiskCache {
         }
       };
       for (const r of ROOTS) await visit(r);
-      for (const n of await fs.readdir(this.root).catch(() => [] as string[])) if (cacheArea(n)) await this.look(n, seen, started);
+      // Files only: the folders "assets" and "catalog" matched too, and "Clear all" then said two files were in use.
+      for (const n of await fs.readdir(this.root, { withFileTypes: true }).catch(() => [])) if (n.isFile() && cacheArea(n.name)) await this.look(n.name, seen, started);
       for (const [rel, e] of this.entries) if (!seen.has(rel) && e.at < started) this.put(rel, null);
       for (const area of ['videos', 'images', 'data'] as const) await this.trim(area);
     })();

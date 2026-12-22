@@ -78,6 +78,12 @@ describe('DiskCache budgets', () => {
     done();
   });
 
+  it('folders are not files in use: clearing everything leaves nothing behind to report', async () => {
+    await put('assets/agents.json', 10);
+    await put('catalog/skins.json', 10);
+    expect(await new DiskCache(h.dir, () => 512).info('all')).toMatchObject({ groups: {}, kept: { files: 0, bytes: 0 } });
+  });
+
   it('clears one category, keeps everything that is yours, and reports what is left', async () => {
     await put('videos/a.mp4', 100);
     await put('views/Players/o/profile-get/1.json', 50);

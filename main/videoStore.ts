@@ -1,4 +1,6 @@
-// Skin videos on disk. They are 1080p H.264, 3-147 MB (median ~22 MB) with the moov atom first, so they stream well.
+// Skin videos on disk. They are 1080p H.264, 3-147 MB (median ~22 MB), and many keep their index
+// (moov) at the end, so a first play makes a few requests. Fetching that end first, or cancelling and resuming the
+// stream around it, was measured on the real CDN (2026-12-22): no faster, and it stalled at times.
 //
 // Before 3.0 a clip was saved only when the player happened to read one response from the first byte to the last: a
 // hover preview was never saved, and closing the detail view early threw the file away. Now one download per clip fills
