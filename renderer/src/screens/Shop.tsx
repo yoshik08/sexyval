@@ -104,7 +104,7 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
     if (active === 'night' && night?.items.length) {
       const saved = night.items.reduce((a, i) => a + Math.max(0, (i.baseCost || 0) - (i.cost || 0)), 0);
       const total = night.items.reduce((a, i) => a + (i.cost || 0), 0);
-      return `${fmtNum(total)} VP for all · saves ${fmtNum(saved)} VP vs full price`;
+      return `${fmtNum(total)} VP for all · ${fmtNum(saved)} VP off`;
     }
     return null;
   })();
@@ -129,7 +129,9 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
     };
   };
   const open = (i: ShopItem, source: string) => (art: HTMLElement | null) => i.skinId && openSkin(i.skinId, { price: i.cost || undefined, basePrice: i.baseCost, discountPercent: i.discountPercent, source }, art);
-  const cell = (i: ShopItem, source: string, sale?: boolean, h = 'h-[318px]') => (
+  // Two rows fill the window, so the whole offer is on screen at once and the art gets the room.
+  const FIT = 'h-[clamp(196px,calc((100vh_-_252px)/2),400px)]';
+  const cell = (i: ShopItem, source: string, sale?: boolean, h = 'h-[260px] 2xl:h-[318px]') => (
     <div key={i.offerId} data-row className={h}>
       <SkinTile t={tile(i, source, sale)} onOpen={open(i, source)} previews={previews} />
     </div>
@@ -312,14 +314,14 @@ export function ShopScreen({ initialTab, connected, myPuuid }: { initialTab: Tab
                     </div>
                   ) : null}
                 </div>
-                <div className="grid grid-cols-4 gap-x-4 gap-y-8 xl:gap-x-6 xl:gap-y-9">{b.items.map((i) => cell(i, `Bundle: ${b.name}`, true))}</div>
+                <div className="grid grid-cols-3 gap-x-4 gap-y-7 xl:gap-x-5 2xl:grid-cols-4">{b.items.map((i) => cell(i, `Bundle: ${b.name}`, true))}</div>
               </section>
             ))}
           </div>
         ) : (
-          <div ref={grid} className={cx('grid gap-x-4 gap-y-8 xl:gap-x-6 xl:gap-y-9', active === 'night' ? 'grid-cols-3' : 'grid-cols-4')}>
-            {(active === 'night' ? (night?.items ?? []) : (shop?.daily ?? [])).map((i) => cell(i, active === 'night' ? 'Night Market' : 'Daily Store', active === 'night', active === 'night' ? 'h-[360px]' : 'h-[318px]'))}
-            {loading && !shop?.daily.length && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[318px] rounded-[22px]" />)}
+          <div ref={grid} className={cx('grid gap-x-4 gap-y-6 xl:gap-x-5', active === 'night' ? 'grid-cols-3' : 'grid-cols-2')}>
+            {(active === 'night' ? (night?.items ?? []) : (shop?.daily ?? [])).map((i) => cell(i, active === 'night' ? 'Night Market' : 'Daily Store', active === 'night', FIT))}
+            {loading && !shop?.daily.length && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={cx(FIT, 'rounded-[22px]')} />)}
           </div>
         )}
       </div>

@@ -68,8 +68,8 @@ export function WarpRow() {
   if (!s) right = null;
   else if (phase === 'not-installed' || installing || s.install.stage === 'error')
     right = (
-      <Btn size="sm" tone="primary" className="!h-7 !px-2.5 !text-xs" disabled={installing} onClick={() => call('warp:install')}>
-        {s.install.stage === 'downloading' ? `${pct(s) ?? '…'}${pct(s) != null ? '%' : ''}` : s.install.stage === 'installing' ? 'Installing' : 'Install WARP'}
+      <Btn size="sm" tone="primary" className="!h-7 !px-2.5 !text-xs" disabled={installing} title="Install Cloudflare WARP" onClick={() => call('warp:install')}>
+        {s.install.stage === 'downloading' ? `${pct(s) ?? '…'}${pct(s) != null ? '%' : ''}` : s.install.stage === 'installing' ? 'Installing' : 'Install'}
       </Btn>
     );
   else if (phase === 'service-down')

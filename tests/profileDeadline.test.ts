@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProfileService } from '../core/services/profiles';
 import { installPlatform } from '../core/io';
+import { mergeProfile } from '../shared/savedViews';
 import { memoryPlatform } from './platform/memory';
 
 installPlatform(memoryPlatform() as never);
@@ -96,5 +97,31 @@ describe('ProfileService sends what it knows as it learns it (desktop)', () => {
     late(row('late', 1));
     await new Promise((r) => setTimeout(r, 10));
     expect(v.matches).toHaveLength(1);
+  });
+});
+
+// Career said "Unranked" for a ranked player whenever the rank call answered 503 (MOCK_STRESS=nommr), and that replaced the saved rank.
+describe('ProfileService when only the rank call failed', () => {
+  const ACT = 'act-1';
+  const run = (Matches: unknown[]) => {
+    const s = service({ mmr: async () => { throw new Error('HTTP 503'); }, competitiveUpdates: async () => ({ json: { Matches } }), history: async () => ({ json: { History: [{ MatchID: 'fast', GameStartTime: 2 }] } }) });
+    (s as any).currentActId = () => ACT;
+    (s as any).assets.rank = (tier?: number) => ({ tier: tier ?? 0, name: `T${tier ?? 0}` });
+    return s.profile(ME, { count: 15 });
+  };
+  it('uses the rank the last ranked game of this act ended on', async () => {
+    const v = await run([
+      { MatchID: 'b', SeasonID: ACT, MatchStartTime: 1, TierAfterUpdate: 20, RankedRatingAfterUpdate: 90 },
+      { MatchID: 'a', SeasonID: ACT, MatchStartTime: 2, TierAfterUpdate: 21, RankedRatingAfterUpdate: 12 },
+    ]);
+    expect(v.rank?.tier).toBe(21);
+    expect(v.rr).toBe(12);
+    expect(v.peak).toBeUndefined();
+  });
+  it('leaves the rank unknown, not Unranked, when nothing says what it is, so a saved one is kept', async () => {
+    const v = await run([{ MatchID: 'a', SeasonID: 'old-act', MatchStartTime: 2, TierAfterUpdate: 21, RankedRatingAfterUpdate: 12 }]);
+    expect(v.rank).toBeUndefined();
+    const saved = { ...v, rank: { tier: 12, name: 'Gold 1' }, rr: 40 } as typeof v;
+    expect(mergeProfile(saved, v).rank?.tier).toBe(12);
   });
 });

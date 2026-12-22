@@ -203,7 +203,6 @@ function RecentPlayers({ onOpen }: { onOpen: (puuid: string) => void }) {
 }
 
 type Tab = 'history' | 'stats' | 'rounds' | 'lifetime' | 'people';
-type Cursor = NonNullable<ProfileView['historyCursor']>;
 /** One player and queue as last seen this run: rows, how far back they go, and the filters set on them. */
 type Seen = SeenProfile;
 interface Look {

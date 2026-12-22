@@ -12,6 +12,7 @@ import { countTo } from '../lib/motion';
 import { ownedSets, useCatalog, useOwned, usePreviews, usePrices } from '../lib/store';
 import { Img, OwnedMark, PriceTag, Segmented, Select, Skeleton } from '../components/ui';
 import { Btn, SavedNote } from '../components/kit';
+import { keep, recall } from '../lib/screenMemory';
 import { SkinTile, type TileData } from '../components/SkinTile';
 import { VirtualGrid } from '../components/VirtualGrid';
 import { openSkin } from '../components/SkinDetail';
@@ -199,8 +200,12 @@ export function CollectionScreen() {
   const catalog = useCatalog();
   const owned = useOwned();
   const prices = usePrices();
-  const [tab, setTab] = useState<Tab>('skins');
-  const [f, setF] = useState<SkinFilter>({ owned: 'all', sort: 'owned', excludeBp: true });
+  // As you left it: tab, filters and (in VirtualGrid) the scroll position.
+  const [left] = useState(() => (onPhone ? undefined : recall<{ tab: Tab; f: SkinFilter }>('collection')));
+  const [tab, setTab] = useState<Tab>(left?.tab ?? 'skins');
+  const [f, setF] = useState<SkinFilter>(left?.f ?? { owned: 'all', sort: 'owned', excludeBp: true });
+  useEffect(() => keep('collection', { tab, f }), [tab, f]);
+  const listKey = `${tab}|${JSON.stringify(f)}`;
   const sets = owned.status === 'ready' ? ownedSets(owned) : null;
   const tierBy = useMemo(() => new Map(catalog.tiers.map((t) => [t.id, t])), [catalog.tiers]);
   const weaponBy = useMemo(() => new Map(catalog.weapons.map((w) => [w.id, w])), [catalog.weapons]);
@@ -368,11 +373,13 @@ export function CollectionScreen() {
           </div>
         ) : tab === 'skins' ? (
           <VirtualGrid
+            resetKey={listKey}
+            memory="collection:top"
             className="h-full px-6 xl:px-10 pb-10 m:px-4"
             items={skins}
             // Phone: three columns of the Store's small cards, so a screen shows a dozen skins instead of four.
-            minColWidth={onPhone ? 100 : 206}
-            rowHeight={onPhone ? 150 : 290}
+            minColWidth={onPhone ? 100 : 236}
+            rowHeight={onPhone ? 150 : 284}
             gap={onPhone ? 8 : 22}
             keyOf={(s) => s.id}
             render={(s) => {
@@ -391,6 +398,8 @@ export function CollectionScreen() {
           />
         ) : (
           <VirtualGrid
+            resetKey={listKey}
+            memory="collection:top"
             className="h-full px-6 xl:px-10 pb-10 m:px-4"
             items={extras}
             minColWidth={onPhone ? (tab === 'card' ? 100 : tab === 'title' ? 300 : 100) : tab === 'card' ? 170 : tab === 'title' ? 260 : 190}

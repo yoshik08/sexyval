@@ -197,8 +197,18 @@ export class ProfileService {
     // Same when the deadline passed before either answered: an empty "ready" view would read as Unranked, 0 matches.
     if (late && !mmr && !hist) throw new Error('Riot is answering slowly. Try again in a minute.');
     if (!this.api.session.isCurrent(generation)) throw new Error('Account changed. Open the profile again.');
-    ranked(mmr?.json);
     const updates: any[] = Array.isArray(comp?.json?.Matches) ? comp.json.Matches : [];
+    // No answer from the rank endpoint is not "Unranked": that replaced a known rank. The last ranked game of this act
+    // says the rank it ended on; without one the rank stays unknown and the screen keeps what it has.
+    if (mmr) ranked(mmr.json);
+    else {
+      const act = this.currentActId();
+      const last = [...updates].sort((a, b) => (Number(b.MatchStartTime) || 0) - (Number(a.MatchStartTime) || 0))[0];
+      if (act && last?.SeasonID === act && Number(last.TierAfterUpdate) > 2) {
+        view.rank = this.assets.rank(Number(last.TierAfterUpdate));
+        view.rr = Number(last.RankedRatingAfterUpdate) || 0;
+      }
+    }
     const rrBy = new Map(updates.map((u) => [u.MatchID, { delta: Number(u.RankedRatingEarned) || 0, tier: Number(u.TierAfterUpdate) || 0 }]));
     view.rrHistory = updates
       .map((u) => ({ t: Number(u.MatchStartTime) || 0, tier: Number(u.TierAfterUpdate) || 0, rr: Number(u.RankedRatingAfterUpdate) || 0, delta: Number(u.RankedRatingEarned) || 0, matchId: u.MatchID }))

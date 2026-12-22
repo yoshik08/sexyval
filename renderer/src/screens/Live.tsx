@@ -1,6 +1,6 @@
 import { liveName, selectRank } from '../../../shared/pregameRoster';
 import { onPhone } from '../lib/platform';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { AppState, CoreGameView, LiveDensity, MatchResult, PlayerRow, PlayerSummary, PregameView, QueueView } from '../../../shared/types';
 import { summarizePlayer, type ProfilePage } from '../../../shared/last5';
 import { queueTag } from '../../../shared/queues';
@@ -20,7 +20,7 @@ export function LiveScreen({ state, onLoadout }: { state: AppState | null; onLoa
   if (conn.status === 'waiting' || conn.status === 'connecting') return <Waiting message={conn.message} />;
   // Only Live needs the game process; every other tab works from tokens alone.
   // Phone: the game runs on the PC, so Live keeps your recent form on screen until a match starts there.
-  if (!conn.valorant) return onPhone ? <Idle state={state} closed /> : <Waiting message="Valorant is closed. Store, Collection, Loadout, Missions, Profiles and Hub still work." />;
+  if (!conn.valorant) return onPhone ? <Idle state={state} closed /> : <Waiting message="Valorant is closed. Store, Collection, Loadout, Missions, Career and Hub still work." />;
   if (phase === 'pregame' && state.pregame) return <AgentSelect v={state.pregame} onLoadout={onLoadout} />;
   if (phase === 'ingame' && state.coregame) return <InGame v={state.coregame} />;
   return <Idle state={state} />;
@@ -324,23 +324,62 @@ function EnemyRanks({ v }: { v: PregameView }) {
   );
 }
 
+/** Below this the five portrait cards are too narrow to read and push the enemy team off the screen: rows instead. */
+const CARDS_WIDE = '(min-width: 1360px) and (min-height: 760px)';
+function useCards(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      const q = window.matchMedia(CARDS_WIDE);
+      q.addEventListener('change', fn);
+      return () => q.removeEventListener('change', fn);
+    },
+    () => !onPhone && window.matchMedia(CARDS_WIDE).matches,
+  );
+}
+
+function EnemyLocks({ v, className }: { v: PregameView; className?: string }) {
+  return (
+    <div className={cx('flex flex-wrap items-center justify-between gap-4 rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5', className)}>
+      <div>
+        <div className="t-head text-md">Enemy team</div>
+        <div className="mt-1 text-sm text-muted">Riot hasn’t shared opponent IDs yet. Ranks will appear when the roster arrives.</div>
+      </div>
+      <div className="flex items-center gap-6 m:w-full m:justify-between m:gap-3">
+        <div className="flex gap-2 m:gap-1.5">
+          {Array.from({ length: Math.max(v.enemySize, 1) }, (_, i) => (
+            <div key={i} className={cx('flex h-11 w-9 items-center justify-center rounded-xl transition-colors duration-[320ms] ease-out', i < v.enemyLocked ? 'bg-atk/20 text-atk' : 'bg-white/[0.05] text-transparent')}>
+              <Lock size={15} weight="fill" />
+            </div>
+          ))}
+        </div>
+        <div className="t-num w-[96px] text-right text-[26px]">
+          {v.enemyLocked}/{v.enemySize}
+          <span className="ml-1.5 text-xs font-normal text-muted">locked</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }) {
   const grid = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const s = useSettings();
   const density = useDensity(s?.liveDensity ?? 'auto', root, v.allies.length, false);
   const x = useExpansion(density);
+  const cards = useCards();
+  const locked = v.allies.filter((p) => p.selectionState === 'locked').length;
   useLayoutEffect(() => staggerIn(grid.current), [v.matchId]);
   return (
     <div ref={root} className="flex min-h-full flex-col">
-      <div className="relative h-[232px] shrink-0 overflow-hidden m:h-auto">
+      <div className="relative h-[clamp(150px,22vh,232px)] shrink-0 overflow-hidden m:h-auto">
         <Img src={v.map?.splash} alt={v.map?.name ?? ''} className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/80 to-black/20" />
         <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black to-transparent" />
         <div className="relative flex h-full items-end justify-between px-6 xl:px-10 pb-7 m:flex-col m:items-stretch m:gap-5 m:px-4 m:pb-5 m:pt-[calc(var(--sat)+20px)]">
           <div className="min-w-0">
             <h1 className="t-display text-hero m:text-[46px]">{v.map?.name ?? 'Unknown map'}</h1>
-            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Chip strong>Agent select</Chip>
               <Chip>{v.modeName}</Chip>
               <Chip>{v.queueTag}</Chip>
@@ -353,7 +392,7 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
               <div className="mt-1.5 text-xs text-muted">seconds left</div>
             </div>
             <div className="flex flex-col items-end gap-2.5">
-              <SideBadge side={v.side} large />
+              <SideBadge side={v.side} large={onPhone || cards} />
               <Btn size="sm" tone="ghost" onClick={onLoadout}>
                 Loadout and skins <ArrowRight size={13} weight="bold" />
               </Btn>
@@ -363,12 +402,20 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
       </div>
 
       <div className="px-6 xl:px-10 pb-10 pt-7 m:px-4 m:pt-5">
-        <EnemyRanks v={v} />
-        {onPhone ? (
+        {(onPhone || cards) && <EnemyRanks v={v} />}
+        {!onPhone && !cards ? (
+          <>
+            <SectionTitle right={<DensityToggle />}>Agent select</SectionTitle>
+            <div ref={grid} className="grid grid-cols-2 items-start gap-4">
+              <TeamColumn title={`Your team · ${locked}/${v.allies.length} locked`} rows={v.allies} tone="ally" density={density} />
+              {v.enemies?.length ? <TeamColumn title={`Enemy team · ${v.enemyLocked}/${v.enemySize} locked`} rows={v.enemies} tone="enemy" density={density} /> : <EnemyLocks v={v} />}
+            </div>
+          </>
+        ) : onPhone ? (
           // Phone: the in-game rows (agent, name, ranks, SV Score, last five, tap for more), so the whole team fits
           // one screen with the side and the timer above it.
           <div ref={grid}>
-            <TeamColumn title={`Your team · ${v.allies.filter((p) => p.selectionState === 'locked').length}/${v.allies.length} locked`} rows={v.allies} tone="ally" density="compact" />
+            <TeamColumn title={`Your team · ${locked}/${v.allies.length} locked`} rows={v.allies} tone="ally" density="compact" />
           </div>
         ) : (
           <>
@@ -381,30 +428,12 @@ function AgentSelect({ v, onLoadout }: { v: PregameView; onLoadout: () => void }
           </>
         )}
 
-        {v.enemies?.length ? (
+        {!onPhone && !cards ? null : v.enemies?.length ? (
           <div className="mt-7">
             <TeamColumn title={`Enemy team · ${v.enemyLocked}/${v.enemySize} locked`} rows={v.enemies} tone="enemy" density={onPhone ? 'compact' : density} />
           </div>
         ) : (
-        <div className="mt-7 flex items-center justify-between rounded-[26px] bg-surface px-6 py-5 ring-1 ring-inset ring-white/[0.07] m:flex-col m:items-start m:gap-4 m:px-5">
-          <div>
-            <div className="t-head text-md">Enemy team</div>
-            <div className="mt-1 text-sm text-muted">Riot hasn’t shared opponent IDs yet. Ranks will appear when the roster arrives.</div>
-          </div>
-          <div className="flex items-center gap-6 m:w-full m:justify-between m:gap-3">
-            <div className="flex gap-2 m:gap-1.5">
-              {Array.from({ length: Math.max(v.enemySize, 1) }, (_, i) => (
-                <div key={i} className={cx('flex h-11 w-9 items-center justify-center rounded-xl transition-colors duration-[320ms] ease-out', i < v.enemyLocked ? 'bg-atk/20 text-atk' : 'bg-white/[0.05] text-transparent')}>
-                  <Lock size={15} weight="fill" />
-                </div>
-              ))}
-            </div>
-            <div className="t-num w-[96px] text-right text-[26px]">
-              {v.enemyLocked}/{v.enemySize}
-              <span className="ml-1.5 text-xs font-normal text-muted">locked</span>
-            </div>
-          </div>
-        </div>
+          <EnemyLocks v={v} className="mt-7" />
         )}
       </div>
     </div>
@@ -443,8 +472,9 @@ function PlayerLine({ p, open, x, enemy }: { p: PlayerRow; open: boolean; x: Ret
             </div>
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
               <span className="truncate">
+                {p.selectionState === 'locked' ? <span className="font-semibold text-def">Locked · </span> : p.selectionState ? <span className="text-faint">{p.selectionState === 'selected' ? 'Picking · ' : 'Choosing · '}</span> : null}
                 {missingLiveName(p) && !p.recentName && p.agent?.name ? liveName(p, false) : p.agent?.name ?? '—'}
-                {!!p.accountLevel && <span className="text-faint"> · Lv {p.accountLevel}</span>}
+                {!!p.accountLevel && <span className="ig-lvl text-faint"> · Lv {p.accountLevel}</span>}
               </span>
               <Mains p={p} compact />
             </div>

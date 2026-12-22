@@ -224,6 +224,10 @@ th {
     gap: 9px;
     grid-template-columns: minmax(0, 1fr) 56px 36px 66px;
   }
+  /* Too narrow for agent, level and mains: the level goes, it is in the expanded row. */
+  .ig-lvl {
+    display: none;
+  }
 }
 
 /* Settings: two columns that fill up independently, so a short card leaves no hole beside a tall one. */

@@ -466,7 +466,7 @@ export function Mains({ p, compact }: { p: PlayerRow; compact?: boolean }) {
     );
   }
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <span className="shrink-0 text-faint">Recent mains</span>
       {p.mains.map((m) => (
         <span key={m.agent.id} className="flex min-w-0 items-center gap-1 text-ink/90">

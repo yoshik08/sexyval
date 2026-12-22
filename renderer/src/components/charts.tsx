@@ -158,16 +158,17 @@ export function LineChart({ points, height = 160, title, format = (v: number) =>
   const [hover, setHover] = useState<number | null>(null);
   const [box, W] = useWidth<HTMLDivElement>(560);
   const H = height;
-  const pad = { l: 44, r: 12, t: 10, b: 18 };
   if (points.length < 2) return <div className="flex h-[120px] items-center justify-center text-sm text-muted">Not enough data for {title.toLowerCase()}.</div>;
   const ys = points.map((p) => p.y);
   const min = Math.min(...ys, baseline ?? Infinity);
   const max = Math.max(...ys, baseline ?? -Infinity);
   const span = max - min || 1;
+  const ticks = [min, min + span / 2, max];
+  // Room for the longest label ("Diamond 3"), or its first letters are cut off.
+  const pad = { l: Math.max(44, 12 + 6.4 * Math.max(...ticks.map((v) => format(Math.round(v * 100) / 100).length))), r: 12, t: 10, b: 18 };
   const x = (i: number) => pad.l + (i / (points.length - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - min) / span) * (H - pad.t - pad.b);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(' ');
-  const ticks = [min, min + span / 2, max];
   const h = hover != null ? points[hover] : null;
   return (
     <div ref={box} className="relative">

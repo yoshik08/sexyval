@@ -109,6 +109,12 @@ const STEPS: Step[] = [
   { name: '30d-settings-stretch-off', nav: 'settings:stretch', wait: 2500, js: `setTimeout(() => document.querySelector('[data-stretch] [role=switch]')?.click(), 600);` },
 ];
 
+async function shot(wc: WebContents): Promise<Buffer> {
+  if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+  const r = (await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png' })) as { data: string };
+  return Buffer.from(r.data, 'base64');
+}
+
 /** Drives the mock scenario through every screen and saves PNGs. Dev only. */
 export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollNow: () => void, dir: string, overlay?: () => WebContents | null, roster?: { webContents: () => WebContents | null; tab: (held: boolean) => void }): Promise<void> {
   await fs.mkdir(dir, { recursive: true });
@@ -151,9 +157,10 @@ export async function runScreenshots(win: BrowserWindow, mock: MockHandle, pollN
       continue;
     }
     if (s.overlay) log.info(`step ${s.name}: overlay pill = ${JSON.stringify(await target.executeJavaScript('measure()').catch((e) => String(e)))}`);
-    const img = await target.capturePage();
-    const file = path.join(dir, `${s.name}.png`);
-    await fs.writeFile(file, img.toPNG());
+    // A window behind an overlay stops drawing on Linux and capturePage() then repeats its last frame, so the main
+    // window is captured through DevTools, which draws a new one.
+    const png = target === win.webContents ? await shot(win.webContents) : (await target.capturePage()).toPNG();
+    await fs.writeFile(path.join(dir, `${s.name}.png`), png);
     log.info(`screenshot ${s.name}`);
   }
 }

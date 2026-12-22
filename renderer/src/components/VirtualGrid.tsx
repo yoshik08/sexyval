@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { keep, recall } from '../lib/screenMemory';
 import { ScrollContext } from '../shell/scroll';
 
 /**
@@ -16,6 +17,8 @@ export function VirtualGrid<T>({
   render,
   className,
   keyOf,
+  resetKey,
+  memory,
 }: {
   items: T[];
   minColWidth: number;
@@ -24,6 +27,10 @@ export function VirtualGrid<T>({
   render: (item: T, index: number) => ReactNode;
   className?: string;
   keyOf: (item: T) => string;
+  /** Another list (a filter, a tab): starts at the top. The same list with newer prices keeps its place. */
+  resetKey: string;
+  /** Desktop: remembers the scroll position under this key (lib/screenMemory.ts). */
+  memory?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shell = useContext(ScrollContext);
@@ -52,6 +59,7 @@ export function VirtualGrid<T>({
       raf = requestAnimationFrame(() => {
         raf = 0;
         measure();
+        if (memory && !page && shownKey.current !== undefined) keep(memory, { key: shownKey.current, top: el.scrollTop });
       });
     };
     target.addEventListener('scroll', onScroll, { passive: true });
@@ -60,12 +68,17 @@ export function VirtualGrid<T>({
       target.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [shell]);
+  }, [shell, memory]);
 
-  // Reset scroll when the list changes (new filter). On a phone the page keeps its place.
+  // Reset scroll when the list changes (new filter), but not when you come back to it. On a phone the page keeps its place.
+  const shownKey = useRef<string>();
+  const filled = items.length > 0;
   useLayoutEffect(() => {
-    if (ref.current && !shell) ref.current.scrollTop = 0;
-  }, [items, shell]);
+    if (!ref.current || shell || !filled || shownKey.current === resetKey) return;
+    const saved = shownKey.current === undefined && memory ? recall<{ key: string; top: number }>(memory) : undefined;
+    shownKey.current = resetKey;
+    ref.current.scrollTop = saved?.key === resetKey ? saved.top : 0;
+  }, [resetKey, shell, filled, memory]);
 
   const cols = Math.max(1, Math.floor((box.width + gap) / (minColWidth + gap)));
   const colWidth = (box.width - gap * (cols - 1)) / cols;

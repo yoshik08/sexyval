@@ -36,7 +36,7 @@ export function MmrChip({ puuid, className, wait }: { puuid: string; className?:
         openPlayer('mmr', puuid);
       }}
       title={`Our own estimate from RR changes and lobby ranks${chip?.usable ? `, ${chip.confidence.toLowerCase()} confidence from ${chip.usable} matches` : ''}. Riot doesn’t show real MMR.`}
-      className={cx('press inline-flex h-7 items-center gap-1.5 rounded-full bg-white/[0.08] pl-1.5 pr-2.5 text-xs font-medium text-ink hover:bg-white/[0.14]', className)}
+      className={cx('press inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-2xl bg-white/[0.08] py-1 pl-1.5 pr-2.5 text-left text-xs font-medium text-ink hover:bg-white/[0.14]', className)}
     >
       {chip?.est?.icon ? <Img src={chip.est.icon} alt="" className="h-5 w-5" /> : <Gauge size={14} className="ml-1 text-muted" />}
       {chip ? (chip.usable ? `Estimated MMR · ${chip.est?.name ?? '–'}` : 'Estimated MMR · –') : <Skeleton className="h-3 w-24" />}

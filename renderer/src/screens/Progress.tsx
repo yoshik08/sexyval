@@ -1,4 +1,5 @@
 import { onPhone } from '../lib/platform';
+import { Gift } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { ContractView, MissionView, ProgressionView } from '../../../shared/features';
 import { cx } from '../lib/format';
@@ -51,7 +52,7 @@ function ContractCard({ c, title, onActivate }: { c?: ContractView; title: strin
       </div>
       {c.nextReward && (
         <div className="mt-4 flex items-center gap-3 rounded-sm border border-line bg-black/20 p-2.5">
-          {c.nextReward.icon ? <Img src={img(c.nextReward.icon)} alt="" className="h-10 w-10 object-contain" /> : <div className="h-10 w-10 rounded-sm bg-white/5" />}
+          {c.nextReward.icon ? <Img src={img(c.nextReward.icon)} alt="" className="h-10 w-10 object-contain" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-white/5 text-muted"><Gift size={20} weight="duotone" /></span>}
           <div className="min-w-0">
             <div className="label">Next reward</div>
             <div className="truncate text-sm">{c.nextReward.name}</div>

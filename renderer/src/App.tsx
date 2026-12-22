@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import type { AppState, Connection, View } from '../../shared/types';
 import type { UiResumeState } from '../../shared/update';
 import { api } from './lib/api';
@@ -150,6 +150,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
   const [accounts] = useAccounts(conn?.puuid);
   const shown = conn?.puuid ? [accounts?.client, ...(accounts?.saved ?? [])].find((a) => a?.puuid === conn.puuid && a?.name) : undefined;
   const accountName = shown?.name ? `${shown.name}${shown.tag ? `#${shown.tag}` : ''}` : undefined;
+  const warn = health && health.overall !== 'healthy' && conn?.status === 'connected' ? health.summary : undefined;
   const measure = useCallback((skipSlide: boolean) => {
     const el = wrap.current?.querySelector<HTMLElement>(`[data-nav="${viewRef.current}"]`);
     const next = el ? { y: el.offsetTop, h: el.offsetHeight } : null;
@@ -187,24 +188,25 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
         data-nav={id}
         onClick={() => go(id)}
         aria-current={on ? 'page' : undefined}
-        className={cx('press relative z-10 flex h-[clamp(28px,calc((100vh_-_286px)/14.8),38px)] w-full shrink-0 items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
+        className={cx('press relative z-10 flex h-[clamp(26px,calc((100vh_-_var(--nav-rest))/14.8),38px)] w-full shrink-0 items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium', on ? 'text-ink' : 'text-muted hover:text-ink')}
       >
         <Icon size={20} weight={on ? 'fill' : 'regular'} />
         {label}
       </button>
     );
   };
+  // --nav-rest: everything in the sidebar that isn't a nav item, so all of them fit from 680 px of height up.
   return (
-    <nav className="no-drag relative flex w-[var(--sidebar-w)] shrink-0 flex-col bg-[#060607] px-3 pb-3 pt-[60px]" aria-label="Main">
+    <nav style={{ '--nav-rest': `${warn ? 318 : 296}px` } as CSSProperties} className="no-drag relative flex w-[var(--sidebar-w)] shrink-0 flex-col bg-[#060607] px-3 pb-3 pt-[52px]" aria-label="Main">
       <div className="drag absolute inset-x-0 top-0 flex h-10 items-center px-5">
         <Wordmark />
       </div>
-      <button type="button" onClick={onSearch} className="press mb-4 flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/[0.05] px-3 text-left text-sm text-muted hover:bg-white/[0.09] hover:text-ink" title="Jump to anything (Ctrl+K)">
+      <button type="button" onClick={onSearch} className="press mb-3 flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/[0.05] px-3 text-left text-sm text-muted hover:bg-white/[0.09] hover:text-ink" title="Jump to anything (Ctrl+K)">
         <MagnifyingGlass size={15} weight="bold" />
         <span className="flex-1">Search</span>
         <kbd className="rounded-md bg-white/[0.08] px-1.5 py-px text-2xs text-faint">Ctrl K</kbd>
       </button>
-      <div ref={wrap} className="relative flex flex-1 flex-col gap-3 overflow-y-auto">
+      <div ref={wrap} className="relative flex flex-1 flex-col gap-2.5 overflow-y-auto">
         <span
           ref={highlight}
           aria-hidden
@@ -212,7 +214,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
           style={hl ? { transform: `translateY(${hl.y}px)`, height: hl.h } : undefined}
         />
         {GROUPS.map((g, i) => (
-          <div key={i} className="flex flex-col gap-0.5">
+          <div key={i} className="flex flex-col gap-px">
             {g.map(item)}
           </div>
         ))}
@@ -230,7 +232,7 @@ const Sidebar = memo(function Sidebar({ view, go, conn, onSearch }: { view: View
           accountsOpen={accountsOpen}
           onClick={() => (setAccountsOpen(false), setHealthOpen((o) => !o))}
           onAccounts={() => (setHealthOpen(false), setAccountsOpen((o) => !o))}
-          warn={health && health.overall !== 'healthy' && conn?.status === 'connected' ? health.summary : undefined}
+          warn={warn}
         />
       </div>
     </nav>

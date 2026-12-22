@@ -115,12 +115,12 @@ export function PartyScreen({ connected, valorant }: { connected: boolean; valor
 
             <Panel>
               <div className="border-b border-line px-5 py-3 label">Servers (ping per region)</div>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-px bg-line">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] ">
                 {[...new Set(p.members.flatMap((m) => m.pings.map((x) => x.pod)))].map((pod) => {
                   const mine = me?.pings.find((x) => x.pod === pod)?.ping;
                   const preferred = p.preferredPods.includes(pod);
                   return (
-                    <div key={pod} className="bg-surface px-4 py-3">
+                    <div key={pod} className="border-b border-line px-4 py-3">
                       <div className="truncate text-sm">{pod.split('.').pop()?.replace(/-gp-/, ' · ')}</div>
                       <div className="num text-xs text-muted">
                         {mine != null ? `${mine} ms` : '–'} {preferred && <span className="ml-1 text-win">· preferred</span>}
