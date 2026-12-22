@@ -129,7 +129,7 @@ An optional overlay shows the **map and your starting side** at the top of the s
 
 ### Ranks, MMR and match history
 
-Look up yourself or anyone you've played with: rank, peak rank, an RR graph, match history with full scoreboards (K/D/A, ACS, ADR, HS%, first bloods), per-agent and per-map win rates, and lifetime stats across every act. **Estimated MMR** is SexyVal's own estimate from your RR gains and losses and your lobbies' ranks. Riot doesn't publish MMR, and the screen says so. **Team view** corrects the estimate for who you queued with and shows how you do solo, in a duo, trio or 5-stack.
+Look up yourself or anyone you've played with: rank, peak rank, an RR graph, match history with full scoreboards (K/D/A, ACS, ADR, HS%, first bloods), per-agent and per-map win rates, and lifetime stats across every act. Ranked matches appear first with map, rank and RR, then agent, score and K/D fill in. It opens on Competitive; choose another queue in Settings → General → History queue. **Estimated MMR** is SexyVal's own estimate from your RR gains and losses and your lobbies' ranks. Riot doesn't publish MMR, and the screen says so. **Team view** corrects the estimate for who you queued with and shows how you do solo, in a duo, trio or 5-stack.
 
 <p align="center">
   <img src="docs/screenshots/profiles.webp" alt="Profile with rank, RR graph and RR per match" width="49%">
@@ -163,7 +163,7 @@ A phone app, not a port: Home (your day at a glance), a store that fits one scre
 
 - **Offline:** everything you've opened is kept on your phone, so the app opens and works without a connection and refreshes when you're back online. Settings → General → Offline cache shows and clears it.
 - **Skin videos:** hold any skin for a muted preview of its best level, or open it for every level with sound. Videos you've watched are kept, so they start instantly next time.
-- **Career:** your match list keeps growing on your phone, past what Riot's own history returns.
+- **Career:** ranked matches show first with map, rank and RR, then agent, score and K/D fill in. Your match list keeps growing on your phone, past what Riot's own history returns.
 - **Store widget:** add **Store** from your home screen's widgets: today's four skins, refreshed by itself after the daily reset even with the app closed.
 - **Updates:** the app downloads new versions by itself and installs them when you tap **Update now** in Settings › General › Updates. Android asks you to confirm, and asks once to let SexyVal install apps.
 - **Notifications:** watchlist skins in your store, new bundles, friends you watch, and updates. Android 13 and newer ask for permission once after you sign in.
