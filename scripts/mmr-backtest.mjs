@@ -6,6 +6,8 @@
 //   node scripts/mmr-backtest.mjs              # your data: %APPDATA%\SexyVal\mmr-updates + matches
 //   node scripts/mmr-backtest.mjs --mock       # the mock profile (%APPDATA%\SexyVal-mock)
 //   node scripts/mmr-backtest.mjs --synthetic  # mock careers generated in memory (no app run needed)
+//   node scripts/mmr-backtest.mjs --baseline <checkout> [--team] [--synthetic]
+//       another built checkout's model against this one, on the same matches (see `compare`)
 //   node scripts/mmr-backtest.mjs --team [--synthetic]  # 1.4 team blend vs the 1.3 blend (see the end of this file)
 //
 // SexyVal stores competitive updates per player (mmr-updates/<puuid>.json) whenever the MMR tab or a chip
@@ -27,6 +29,8 @@ const teamMod = require(dist('shared/team.js'));
 const { trimDetails } = require(dist('shared/last5.js'));
 
 const args = new Set(process.argv.slice(2));
+const baselineDir = args.has('--baseline') ? process.argv[process.argv.indexOf('--baseline') + 1] : null;
+const baselineMmr = baselineDir ? require(path.join(path.resolve(baselineDir), 'dist-electron/shared/mmr.js')) : null;
 const HORIZON = 5;
 const MIN_PREFIX = 6;
 const ACTUAL_DEADBAND_RR = 2.5;
@@ -99,7 +103,90 @@ function backtest(players, params, team = false) {
   return { hits, total, rate: total ? hits / total : 0 };
 }
 
+/**
+ * Two builds of the model, walked forward through each history: estimate from the matches up to i (the newest 25, as in
+ * the app), compared with the RR of the next HORIZON. Nothing after i is seen. Only moments both can score count, so
+ * the two columns are the same matches. "Holdout" is the last 30 % of every history.
+ */
+function compare(players, base, cand, team) {
+  const label = team ? 'team' : 'solo';
+  const segs = { all: () => true, 'holdout (last 30 %)': (x) => x.late, 'first 5 games of an act': (x) => x.early, 'missing ranks/details': (x) => x.thin };
+  const rows = { base: [], cand: [] };
+  for (const p of players) {
+    const ups = [...p.updates].sort((a, b) => a.startTime - b.startTime);
+    const prev = {};
+    for (let i = 0; i + 1 < ups.length; i++) {
+      const prefix = ups.slice(Math.max(0, i - 24), i + 1);
+      const last = prefix.at(-1);
+      if (last.tierAfter < 3) continue;
+      const input = { updates: prefix, facts: p.facts, myTier: last.tierAfter, myRR: last.rrAfter, actId: last.seasonId, ...(team ? { team: p.team, puuid: p.puuid } : {}) };
+      const est = { base: base.estimateMmr(input), cand: cand.estimateMmr(input) };
+      if (!est.base.usable || !est.cand.usable) continue;
+      const next = ups.slice(i + 1, i + 1 + HORIZON).filter((u) => !cand.excludeReason(u, p.facts[u.matchId]) && u.rrEarned !== 0);
+      const w = next.filter((u) => u.rrEarned > 0).map((u) => u.rrEarned);
+      const l = next.filter((u) => u.rrEarned < 0).map((u) => -u.rrEarned);
+      const asym = w.length && l.length && next.length === HORIZON ? w.reduce((a, b) => a + b, 0) / w.length - l.reduce((a, b) => a + b, 0) / l.length : null;
+      for (const k of ['base', 'cand']) {
+        const e = est[k];
+        const gap = e.estTierDecimal - e.myTier;
+        const shown = Math.sign(e.estTier - e.myTier);
+        const said = !e.label || /^at/.test(e.label) ? 0 : /above/.test(e.label) ? 1 : -1;
+        rows[k].push({ gap, asym, hit: asym == null ? null : sign(gap, 0.5) === sign(asym, ACTUAL_DEADBAND_RR), jump: prev[k] ? Math.abs(e.estTierDecimal - prev[k].estTierDecimal) : null, flip: prev[k] ? e.estTier !== prev[k].estTier : null, contradicts: shown !== said, late: i >= ups.length * 0.7, early: est.cand.usable < 5, thin: prefix.some((u) => !p.facts[u.matchId] || p.facts[u.matchId].otherTiers.filter((t) => t >= 3).length < 3) });
+        prev[k] = e;
+      }
+    }
+  }
+  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+  const corr = (xs) => {
+    const mx = avg(xs.map((x) => x.gap));
+    const my = avg(xs.map((x) => x.asym));
+    const sxy = xs.reduce((a, x) => a + (x.gap - mx) * (x.asym - my), 0);
+    return sxy / Math.sqrt(xs.reduce((a, x) => a + (x.gap - mx) ** 2, 0) * xs.reduce((a, x) => a + (x.asym - my) ** 2, 0));
+  };
+  const pct = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–').padStart(7);
+  const num = (x) => (Number.isFinite(x) ? x.toFixed(3) : '–').padStart(7);
+  console.log(`\n${label}: baseline vs candidate, same matches, ${players.length} histories`);
+  for (const [name, keep] of Object.entries(segs)) {
+    const b = rows.base.filter(keep);
+    const c = rows.cand.filter(keep);
+    if (!b.length) continue;
+    const sb = b.filter((x) => x.hit != null);
+    const sc = c.filter((x) => x.hit != null);
+    const val = (xs, k) => xs.filter((x) => x[k] != null).map((x) => Number(x[k]));
+    console.log(`  ${name}: ${b.length} estimates, ${sb.length} with a scorable next ${HORIZON} (${pct(sb.length / b.length).trim()} coverage)`);
+    console.log(`                                   baseline  candidate`);
+    console.log(`    direction right                ${pct(avg(val(sb, 'hit')))}    ${pct(avg(val(sc, 'hit')))}`);
+    console.log(`    correlation with next RR gap   ${num(corr(sb))}    ${num(corr(sc))}`);
+    console.log(`    change per match (divisions)   ${num(avg(val(b, 'jump')))}    ${num(avg(val(c, 'jump')))}`);
+    console.log(`    shown tier changes per match   ${pct(avg(val(b, 'flip')))}    ${pct(avg(val(c, 'flip')))}`);
+    console.log(`    label contradicts the tier     ${pct(avg(val(b, 'contradicts')))}    ${pct(avg(val(c, 'contradicts')))}`);
+  }
+}
+
+/** The same histories with holes: every 6th match without details, and every 5th lobby almost unranked. */
+const withHoles = (players) =>
+  players.map((p) => {
+    const facts = { ...p.facts };
+    p.updates.forEach((u, i) => {
+      if (i % 6 === 0) facts[u.matchId] = undefined;
+      else if (i % 5 === 0 && facts[u.matchId]) facts[u.matchId] = { ...facts[u.matchId], otherTiers: facts[u.matchId].otherTiers.map((t, k) => (k ? 0 : t)) };
+    });
+    return { ...p, facts };
+  });
+
 const dataDir = path.join(process.env.APPDATA ?? '', args.has('--mock') ? 'SexyVal-mock' : 'SexyVal');
+if (baselineMmr) {
+  const team = args.has('--team');
+  const synthetic = args.has('--synthetic');
+  const histories = team ? (synthetic ? await loadSyntheticTeam() : withTeam(loadStored(dataDir), dataDir)) : synthetic ? loadSynthetic() : loadStored(dataDir);
+  console.log(synthetic ? 'SYNTHETIC careers: regression coverage only. This says nothing about accuracy for real players.' : `Stored histories in ${dataDir}`);
+  compare(histories, baselineMmr, mmr, team);
+  if (synthetic) {
+    console.log('\nSame careers with missing details and unranked lobbies:');
+    compare(withHoles(histories), baselineMmr, mmr, team);
+  }
+  process.exit(0);
+}
 if (args.has('--team')) {
   await runTeam();
   process.exit(0);

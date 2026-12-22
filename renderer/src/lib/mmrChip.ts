@@ -1,20 +1,8 @@
-// The Estimated MMR chip (Home and Career rank cards). `mmr:chip` answers the solo estimate until the team estimate
-// for that player is ready, then the team one (core/app.ts). The screens asked once, so whichever loaded first kept
-// the solo number while the other showed the team number (AND-014): they now ask again when the team estimate lands.
-import { useEffect, useRef } from 'react';
-import type { MmrChip, MmrTeamView } from '../../../shared/features';
-import { api } from './api';
+// The Estimated MMR chip (Home and Career rank cards): the solo estimate on every screen. It used to switch to the
+// team estimate once that slower lookup finished, so the same player read Silver 2, then Silver 1 (AND-014, AND-026).
+import type { MmrChip } from '../../../shared/features';
 import { useRpc } from '../components/kit';
 
 export function useMmrChip(puuid: string | undefined | null, enabled: boolean) {
-  const chip = useRpc<MmrChip>('mmr:chip', [puuid ?? ''], enabled && !!puuid);
-  const reload = useRef(chip.reload);
-  reload.current = chip.reload;
-  useEffect(() => {
-    if (!puuid) return;
-    return api.on<MmrTeamView>('mmr-team', (v) => {
-      if (v?.puuid === puuid) void reload.current();
-    });
-  }, [puuid]);
-  return chip;
+  return useRpc<MmrChip>('mmr:chip', [puuid ?? ''], enabled && !!puuid);
 }

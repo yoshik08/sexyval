@@ -24,14 +24,16 @@ function RankIcon({ rank, size = 40 }: { rank?: RankInfo; size?: number }) {
   return <Img src={rank.icon} alt={rank.name} style={box} className="shrink-0" fallback={<span style={box} className="inline-block shrink-0" />} />;
 }
 
-function GapBadge({ gap, label }: { gap: number; label: string }) {
-  const up = gap >= 0.5;
-  const down = gap <= -0.5;
-  const n = Math.round(Math.abs(gap));
-  const text = up || down ? `about ${n || 1} division${n === 1 || n === 0 ? '' : 's'} ${up ? 'above' : 'below'}` : 'at your rank';
+/** The estimate against the rank, in the whole divisions the two icons show. */
+function GapBadge({ est, mine, isMe }: { est: number; mine: number; isMe: boolean }) {
+  if (mine < 3) return null;
+  const up = est > mine;
+  const down = est < mine;
+  const n = Math.abs(est - mine);
+  const text = up || down ? `${n} division${n === 1 ? '' : 's'} ${up ? 'above' : 'below'} ${isMe ? 'your' : 'their'} rank` : `at ${isMe ? 'your' : 'their'} rank`;
   const Icon = up ? ArrowUp : down ? ArrowDown : Minus;
   return (
-    <span title={label} className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold', up ? 'bg-win/[0.14] text-win' : down ? 'bg-loss/[0.14] text-loss' : 'bg-white/[0.08] text-muted')}>
+    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold', up ? 'bg-win/[0.14] text-win' : down ? 'bg-loss/[0.14] text-loss' : 'bg-white/[0.08] text-muted')}>
       <Icon size={13} weight="bold" />
       {text}
     </span>
@@ -81,6 +83,11 @@ function Signals({ v }: { v: MmrView }) {
         <div className="mt-4">
           <SplitBars v={v} />
         </div>
+        {e.Gw > 0 && e.Gl > 0 && (
+          <p className="mt-3 text-xs text-muted">
+            On its own this points {Math.abs(e.gapDivisions) < 0.5 ? 'at the current rank' : `about ${Math.abs(e.gapDivisions)} divisions ${e.gapDivisions > 0 ? 'above' : 'below'} it`}. The estimate also weighs lobbies.
+          </p>
+        )}
       </Panel>
       <Panel className="p-5">
         <div className="text-xs text-faint">Lobby average</div>
@@ -307,7 +314,7 @@ function Headline({ v, badge, children }: { v: MmrView; badge?: string; children
       </div>
       {e.usable > 0 && (
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
-          <GapBadge gap={e.gapDivisions} label={e.label} />
+          <GapBadge est={e.estTier} mine={e.myTier} isMe={v.isMe} />
           <ConfidenceChip c={e.confidence} n={e.usable} />
         </div>
       )}
@@ -330,8 +337,7 @@ function PerformanceNote({ p }: { p: NonNullable<MmrView['estimate']['performanc
         <div className="text-sm font-medium text-ink">Round-by-round performance</div>
         <p className="text-pretty mt-1 text-sm text-muted">{p.note}</p>
         <p className="mt-1 text-2xs text-faint">
-          Before it: {tierName(Math.round(p.baseTierDecimal))} ({p.baseGapDivisions > 0 ? '+' : ''}
-          {p.baseGapDivisions} vs rank). Every kill, death, plant and defuse priced by how much it moved the round. See Profiles › Rounds.
+          Before it: {tierName(Math.round(p.baseTierDecimal))} {p.baseRankGap != null ? ` (${p.baseRankGap > 0 ? '+' : ''}${p.baseRankGap} vs rank)` : ''}. Every kill, death, plant and defuse priced by how much it moved the round. See Career › Rounds.
         </p>
       </div>
       <div className="grid grid-cols-3 gap-4 text-right m:text-left">
@@ -428,7 +434,7 @@ function TeamBody({ tv, loading, part = 'all' }: { tv: MmrTeamView; loading: boo
   return (
     <div data-mmr data-mmr-team className={fade}>
       {show('overview') && (
-      <Headline v={view} badge={`Team-adjusted: lobbies corrected for who ${me ? 'you' : 'they'} queued with`}>
+      <Headline v={view} badge={`Team estimate: lobbies corrected for who ${me ? 'you' : 'they'} queued with.${tv.solo.estimate.usable ? ` Solo estimate: ${tierName(tv.solo.estimate.estTier)}.` : ''}`}>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
           <span className="num" title={`How much each signal counts in the estimate: the RR split against ${me ? 'your' : 'their'} rank, and the team-adjusted lobby signal (inverse-variance weights, scaled in by how many games were stacked).`}>
             Split {Math.round(t.wSplitUsed * 100)}% · Team lobbies {Math.round(t.wTeamUsed * 100)}%

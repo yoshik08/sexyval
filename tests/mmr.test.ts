@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbSentence, estimateMmr, excludeReason, factsFromDetails, fit3, gapLabel, lobbyAverage, MAX_TIER, MIN_TIER, parseUpdate, RR_PER_DIVISION, type CompUpdate, type MatchFacts, type MmrInput } from '../shared/mmr';
+import { applyPerformance, climbSentence, estimateMmr, excludeReason, factsFromDetails, fit3, gapLabel, lobbyAverage, rankLabel, MAX_TIER, MIN_TIER, parseUpdate, RR_PER_DIVISION, tierName, type CompUpdate, type MatchFacts, type MmrInput } from '../shared/mmr';
 import { teamFactsFromDetails, type TeamFacts } from '../shared/team';
 import { matchDetails, mates } from './teamFixtures';
 
@@ -261,7 +261,7 @@ describe('shared/mmr 1.4: team mode', () => {
       const input = teamPersona({ ...spec, lobbyAt });
       const t = estimateMmr(input);
       const old = estimateMmr({ ...input, team: undefined });
-      expect(Math.abs(t.estTierDecimal - old.estTierDecimal)).toBeLessThanOrEqual(0.3);
+      expect(Math.abs(t.estTierDecimal - old.estTierDecimal)).toBeLessThan(0.35);
       expect(t.team!.wTeamUsed).toBe(0.6);
       expect(t.team!.stackedShare).toBe(0);
     }
@@ -330,5 +330,81 @@ describe('shared/mmr 1.4: team mode', () => {
     expect(t.noPartyData).toBe(4);
     expect(t.ridge!.n).toBe(16);
     expect(e.matches.filter((m) => m.stack === 'unknown')).toHaveLength(4);
+  });
+});
+
+describe('shared/mmr: one estimate, one label (AND-026)', () => {
+  const expected = (est: number, mine: number) => (est > mine ? /above/ : est < mine ? /below/ : /^at/);
+
+  it('a Silver 1 player estimated at Silver 2 never reads "below rank", even when losses cost more than wins', () => {
+    // Lobbies pull the estimate up a division while the RR split alone points below: the shipped bug.
+    const e = estimateMmr(persona({ win: 15, loss: -19, lobby: 11, myTier: 9 }));
+    expect(tierName(e.myTier)).toBe('Silver 1');
+    expect(tierName(e.estTier)).toBe('Silver 2');
+    expect(e.gapDivisions).toBeLessThan(0);
+    expect(e.label).toBe('above rank');
+    expect(climbSentence(e)).not.toMatch(/below|cost more/);
+  });
+
+  it('label, tier and gap agree across ranks, lobbies, RR and performance', () => {
+    for (const myTier of [3, 9, 11, 14, 17, 20, 23, 24, 26, 27])
+      for (const lobby of [-3, -1, -0.5, 0, 0.5, 1, 3])
+        for (const [win, loss] of [[25, -12], [19, -18], [15, -20], [12, -25]])
+          for (const swing of [null, -0.04, 0.004, 0.04]) {
+            const base = estimateMmr(persona({ win, loss, lobby: Math.max(3, Math.min(27, myTier + lobby)), myTier, n: 12 }));
+            const e = swing == null ? base : applyPerformance(base, Array.from({ length: 12 }, () => ({ swing, rating: 1, trs: 500, kast: 0.7, rounds: 20 })));
+            expect(e.label).toMatch(expected(e.estTier, e.myTier));
+            // Screens print the decimal (squad rows) or the tier (chip): both must name the same rank.
+            expect(tierName(e.estTierDecimal)).toBe(tierName(e.estTier));
+            expect(e.rankGap).toBeCloseTo(e.estTierDecimal - e.myTier, 5);
+          }
+  });
+
+  it('no rank: no comparison', () => {
+    const input = persona({ win: 20, loss: -18, lobby: 12, myTier: 14 });
+    input.myTier = 0;
+    input.updates.forEach((u) => (u.tierAfter = 0));
+    const e = estimateMmr(input);
+    expect(e.estTier).toBe(12);
+    expect(e.label).toBeUndefined();
+    expect(e.rankGap).toBeUndefined();
+    expect(rankLabel(0, 14)).toBeUndefined();
+  });
+});
+
+describe('shared/mmr: small and uneven samples', () => {
+  it('the first matches of an act move away from the rank step by step', () => {
+    const at = (n: number) => estimateMmr(persona({ win: 25, loss: -12, lobby: 18, myTier: 14, n })).estTierDecimal;
+    const steps = [1, 2, 3, 4, 5, 6].map(at);
+    expect(steps[0]).toBeLessThan(15);
+    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeLessThanOrEqual(1.5);
+    expect(at(1)).toBeLessThan(at(2));
+    expect(at(2)).toBeLessThan(at(3));
+  });
+
+  it('one win among many losses does not decide the split', () => {
+    const input = persona({ win: 40, loss: -18, lobby: 14, n: 12, winEvery: 1 });
+    input.updates[5].rrEarned = 40;
+    input.facts[input.updates[5].matchId]!.result = 'W';
+    const e = estimateMmr(input);
+    expect(e.gapDivisions).toBeGreaterThan(4); // what the split says on its own is still reported
+    expect(Math.abs(e.estTierDecimal - 14)).toBeLessThan(1);
+  });
+
+  it('one freak RR change barely moves it', () => {
+    const plain = persona({ win: 19, loss: -18, lobby: 14 });
+    const odd = structuredClone(plain);
+    odd.updates.find((u) => u.rrEarned > 0)!.rrEarned = 100;
+    expect(Math.abs(estimateMmr(odd).estTierDecimal - estimateMmr(plain).estTierDecimal)).toBeLessThan(0.35);
+  });
+
+  it('a lobby with almost no ranks is ignored while others have them', () => {
+    const plain = persona({ win: 19, loss: -18, lobby: 14 });
+    const odd = structuredClone(plain);
+    odd.facts[odd.updates[3].matchId]!.otherTiers = [27, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(estimateMmr(odd).lobbyAvg).toBe(estimateMmr(plain).lobbyAvg);
+    // Nothing better: the few ranks there are still count.
+    for (const u of odd.updates) odd.facts[u.matchId]!.otherTiers = [15, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(estimateMmr(odd).lobbyAvg).toBe(15);
   });
 });

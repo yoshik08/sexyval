@@ -1,6 +1,6 @@
 import type { MmrTeamView, SquadRowView } from '../../shared/features';
 import { analyzeMatch } from '../../shared/rounds';
-import { applyPerformance, estimateMmr, factsFromDetails, gapLabel, type MatchFacts, type MmrInput } from '../../shared/mmr';
+import { applyPerformance, estimateMmr, factsFromDetails, rankLabel, type MatchFacts, type MmrInput } from '../../shared/mmr';
 import { enemyStacks } from '../../shared/party';
 import { teamFactsFromDetails, type PremadeInfo, type TeamFacts } from '../../shared/team';
 import { seasonRank } from '../../shared/stats';
@@ -201,7 +201,7 @@ export class SquadService {
           tier: sr.tier >= 3 ? sr.tier : undefined,
           estMmr: e.usable ? e.estTierDecimal : undefined,
           // Estimate vs their rank, so the label always agrees with the two numbers shown next to it.
-          gapLabel: e.usable && sr.tier >= 3 ? gapLabel(e.estTierDecimal - sr.tier) : undefined,
+          gapLabel: e.usable ? rankLabel(e.estTierDecimal, sr.tier) : undefined,
           rrByMatch: Object.fromEntries(src.updates.map((u) => [u.matchId, u.rrEarned])),
         };
         if (session === this.d.api.session?.generation) this.premades.set(p, { at: Date.now(), info });

@@ -42,6 +42,13 @@ export const SPREAD_HIGH = 1.5;
 /** An act this young (ms) gives Low confidence: RR right after placements is noisy. */
 export const START_OF_ACT_MS = 3 * 24 * 3600 * 1000;
 
+/** Wins and losses each from which the RR split counts in full. */
+export const FULL_SIDE = 3;
+/** Matches from which the estimate no longer leans on the current rank. */
+export const FULL_SAMPLE = 3;
+/** Ranked players (of 9) a lobby needs for its average to count. */
+export const MIN_RANKED_LOBBY = 3;
+
 export const MIN_TIER = 3; // Iron 1
 export const MAX_TIER = 27; // Radiant
 
@@ -163,8 +170,15 @@ export interface MmrEstimate {
   estTierDecimal: number;
   myTier: number;
   myRR: number;
+  /**
+   * How far the RR split alone leans from your rank, in divisions (wins giving more than losses take = above). It
+   * explains the estimate; it is not the estimate. The tier also weighs your lobbies, so the two can disagree.
+   */
   gapDivisions: number;
-  label: GapLabel;
+  /** The estimate minus your rank, in divisions. Undefined without a rank or an estimate. */
+  rankGap?: number;
+  /** `estTier` against `myTier`, so it always agrees with the two ranks on screen (AND-026). */
+  label?: GapLabel;
   confidence: Confidence;
   /** Std dev of per-match gap estimates, in divisions. */
   spread: number;
@@ -200,8 +214,8 @@ export interface PerformanceAdjust {
   /** divisions added to (or taken from) the estimate */
   offset: number;
   baseTierDecimal: number;
-  baseGapDivisions: number;
-  baseLabel: GapLabel;
+  baseRankGap?: number;
+  baseLabel?: GapLabel;
   /** why, in one line */
   note: string;
 }
@@ -226,19 +240,14 @@ export function applyPerformance(e: MmrEstimate, lines: { swing: number; rating:
   const confidence = Math.min(1, lines.length / PERF_FULL_AT);
   const tierWeight = e.myTier >= PERF_HIGH_TIER ? 0.35 : 1;
   const offset = round1(Math.max(-PERF_MAX_DIV, Math.min(PERF_MAX_DIV, swing * PERF_DIV_PER_SWING)) * confidence * tierWeight);
-  const est = clampTier(e.estTierDecimal + offset);
-  const gap = round1(e.gapDivisions + offset);
   const note =
     Math.abs(offset) < 0.1
       ? 'Your round impact matches your lobbies: no change.'
       : `${offset > 0 ? 'You win more rounds than your seat would' : 'You win fewer rounds than your seat would'} (${swing > 0 ? '+' : ''}${(swing * 100).toFixed(1)}% per round over ${lines.length} matches): ${offset > 0 ? '+' : ''}${offset} division${Math.abs(offset) === 1 ? '' : 's'}${tierWeight < 1 ? ' (counts less at Immortal and up)' : ''}.`;
   return {
     ...e,
-    estTierDecimal: round1(est),
-    estTier: Math.round(est),
-    gapDivisions: gap,
-    label: gapLabel(gap),
-    performance: { matches: lines.length, swing, rating: w((l) => l.rating), trs: Math.round(lines.reduce((a, l) => a + l.trs, 0) / lines.length), kast: w((l) => l.kast), offset, baseTierDecimal: e.estTierDecimal, baseGapDivisions: e.gapDivisions, baseLabel: e.label, note },
+    ...final(e.estTierDecimal + offset, e.myTier),
+    performance: { matches: lines.length, swing, rating: w((l) => l.rating), trs: Math.round(lines.reduce((a, l) => a + l.trs, 0) / lines.length), kast: w((l) => l.kast), offset, baseTierDecimal: e.estTierDecimal, baseRankGap: e.rankGap, baseLabel: e.label, note },
   };
 }
 
@@ -264,6 +273,22 @@ export function gapLabel(gap: number): GapLabel {
   if (gap > -0.5) return 'at rank';
   if (gap > -1.5) return 'below rank';
   return 'well below rank';
+}
+
+/** The estimated tier against the current one, both as shown (whole divisions). No rank: nothing to compare with. */
+export function rankLabel(est: number, myTier: number): GapLabel | undefined {
+  return est >= MIN_TIER && myTier >= MIN_TIER ? gapLabel(Math.round(est) - myTier) : undefined;
+}
+
+/** Every number derived from the final estimate, rounded once, so a chip, a screen and a label can't disagree. */
+function final(est: number, myTier: number): Pick<MmrEstimate, 'estTier' | 'estTierDecimal' | 'rankGap' | 'label'> {
+  const estTierDecimal = est ? round1(clampTier(est)) : 0;
+  return {
+    estTierDecimal,
+    estTier: Math.round(estTierDecimal),
+    rankGap: estTierDecimal && myTier >= MIN_TIER ? round1(estTierDecimal - myTier) : undefined,
+    label: rankLabel(estTierDecimal, myTier),
+  };
 }
 
 /** Raw Riot JSON (Matches[] entry) -> CompUpdate. Missing numbers become 0. */
@@ -342,8 +367,23 @@ interface SideModel {
   n: number;
 }
 
-function side(rows: { u: CompUpdate; f?: MatchFacts }[]): SideModel {
-  const raw = mean(rows.map((r) => Math.abs(r.u.rrEarned)));
+/**
+ * One odd match (a rank shield, a double-RR event, a refund) shouldn't set the average. RR further than OUTLIER_MADS
+ * robust deviations from the side's median counts as that far. Ordinary spread from margins stays well inside it.
+ */
+const OUTLIER_MADS = 4;
+const OUTLIER_MIN_RR = 10;
+function tamed(rows: { u: CompUpdate; f?: MatchFacts }[]): { u: CompUpdate; f?: MatchFacts }[] {
+  if (rows.length < 4) return rows;
+  const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+  const m = mid(rows.map((r) => r.u.rrEarned));
+  const reach = Math.max(OUTLIER_MIN_RR, OUTLIER_MADS * 1.4826 * mid(rows.map((r) => Math.abs(r.u.rrEarned - m))));
+  return rows.map((r) => (Math.abs(r.u.rrEarned - m) <= reach ? r : { ...r, u: { ...r.u, rrEarned: m + Math.sign(r.u.rrEarned - m) * reach } }));
+}
+
+function side(all: { u: CompUpdate; f?: MatchFacts }[]): SideModel {
+  const raw = mean(all.map((r) => Math.abs(r.u.rrEarned)));
+  const rows = tamed(all);
   const withFacts = rows.filter((r) => r.f);
   if (withFacts.length >= MIN_REGRESSION) {
     const coef = fit3(withFacts.map((r) => ({ y: r.u.rrEarned, x1: r.f!.roundDiff, x2: (r.f!.acs - 200) / 100 })));
@@ -440,7 +480,10 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
   const splitKnown = wins.length > 0 && losses.length > 0;
   const gap = splitKnown ? (w.G - l.G) / p.rrPerDivision : 0;
 
-  const lobbies = usable.map((r) => (r.f ? lobbyAverage(r.f.otherTiers) : undefined)).filter((x): x is number => x != null);
+  // A lobby where hardly anyone has a rank says little about its level: those count only when there is nothing better.
+  const allLobbies = usable.flatMap((r) => (r.f ? [{ avg: lobbyAverage(r.f.otherTiers), ranked: r.f.otherTiers.filter((t) => t >= MIN_TIER).length }] : [])).filter((x): x is { avg: number; ranked: number } => x.avg != null);
+  const known = allLobbies.filter((x) => x.ranked >= MIN_RANKED_LOBBY);
+  const lobbies = (known.length ? known : allLobbies).map((x) => x.avg);
   const lobbyAvg = lobbies.length ? mean(lobbies) : undefined;
   const myTier = input.myTier >= MIN_TIER ? input.myTier : (inAct.at(-1)?.tierAfter ?? 0);
 
@@ -464,7 +507,8 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
   const stackedShare = signal.length ? signal.filter((x) => typeof x.tf?.stack === 'number' && x.tf.stack >= 2).length / signal.length : 0;
 
   // Without a rank there is no split term; without lobby data there is no lobby term.
-  const splitPart = myTier >= MIN_TIER ? myTier + gap : undefined;
+  // A split seen from one win and twenty losses is mostly that one win: it counts in full from FULL_SIDE of each.
+  const splitPart = myTier >= MIN_TIER ? myTier + gap * Math.min(1, Math.min(wins.length, losses.length) / FULL_SIDE) : undefined;
   let est = 0;
   let wTeamUsed: number;
   if (teamSig && splitPart != null) {
@@ -482,7 +526,11 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
     wTeamUsed = lobbyAvg != null ? (splitPart != null ? p.wLobby : 1) : 0;
   }
   if (!usable.length) est = 0;
-  const estTierDecimal = est ? clampTier(est) : 0;
+  // The first games of an act: start from the rank Riot just gave and move away from it as games come in, instead of
+  // jumping between divisions after every match. From FULL_SAMPLE games on this changes nothing.
+  else if (myTier >= MIN_TIER) est = myTier + (est - myTier) * Math.min(1, usable.length / FULL_SAMPLE);
+  const result = final(est, myTier);
+  const estTierDecimal = result.estTierDecimal;
 
   const excludedShare = inAct.length ? rows.filter((r) => r.ex && r.ex !== 'other act').length / inAct.length : 0;
   const now = input.now ?? Date.now();
@@ -501,7 +549,7 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
     winsToNext: winRR > 0 && myTier >= MIN_TIER && myTier < MAX_TIER ? Math.max(1, Math.ceil((100 - Math.min(99, input.myRR)) / winRR)) : undefined,
     nextTier: myTier >= MIN_TIER && myTier < MAX_TIER ? myTier + 1 : undefined,
     lossCost: lossRR > 0 ? Math.round(lossRR) : undefined,
-    skipPossible: gap >= 2,
+    skipPossible: gap >= 2 && result.estTier > myTier,
     ...(rrFactor != null ? { rrFactor: Math.round(rrFactor * 100) / 100 } : {}),
   };
 
@@ -587,12 +635,10 @@ function core(input: MmrInput, p: MmrParams, withRunning: boolean): MmrEstimate 
   }
 
   return {
-    estTier: estTierDecimal ? Math.round(estTierDecimal) : 0,
-    estTierDecimal: round1(estTierDecimal),
+    ...result,
     myTier,
     myRR: input.myRR,
     gapDivisions: round1(gap),
-    label: gapLabel(gap),
     confidence,
     spread: round1(spread),
     Gw: round1(w.G),
@@ -623,20 +669,28 @@ export function estimateMmr(input: MmrInput, params: MmrParams = DEFAULT_PARAMS)
   return core(input, params, true);
 }
 
-/** A plain sentence about what the gap means for climbing. */
-export function climbSentence(e: Pick<MmrEstimate, 'label' | 'usable'>): string {
+/** A plain sentence about what the estimate means for climbing. The RR split is named only for what it shows itself. */
+export function climbSentence(e: Pick<MmrEstimate, 'label' | 'usable'> & { gapDivisions?: number }): string {
   if (!e.usable) return 'Play a few competitive matches this act to get an estimate.';
+  const rr = e.gapDivisions;
+  const pays = rr == null ? 0 : rr >= 0.5 ? 1 : rr <= -0.5 ? -1 : 0;
   switch (e.label) {
     case 'well above rank':
-      return 'You gain a lot more than you lose, so you should climb fast, and may skip a division, until your rank catches up.';
+      return rr == null || pays > 0 ? 'You gain a lot more than you lose, so you should climb fast, and may skip a division, until your rank catches up.' : 'Your lobbies are well above your rank, though your RR doesn’t show it yet. Wins should start to give more.';
     case 'above rank':
-      return 'You gain more than you lose, so you’ll keep climbing faster than usual until your rank catches up.';
+      return rr == null || pays > 0 ? 'You gain more than you lose, so you’ll keep climbing faster than usual until your rank catches up.' : 'Your lobbies are above your rank, though your RR doesn’t show it yet. Climbing still takes more wins than losses.';
     case 'at rank':
-      return 'Wins and losses are about even: your rank is where your MMR is, so climbing needs a win rate above 50%.';
+      return pays > 0
+        ? 'Your estimate matches your rank, and wins give a little more than losses take, so an even record still climbs slowly.'
+        : pays < 0
+          ? 'Your estimate matches your rank, but losses take a little more than wins give, so climbing needs clearly more wins than losses.'
+          : 'Wins and losses are about even: your rank is where your MMR is, so climbing needs a win rate above 50%.';
     case 'below rank':
-      return 'Losses cost more than wins give, so your rank drifts down towards your MMR unless you win more than you lose.';
+      return rr == null || pays < 0 ? 'Losses cost more than wins give, so your rank drifts down towards your MMR unless you win more than you lose.' : 'Your lobbies are below your rank, though your RR doesn’t show it yet. Losses may start to cost more.';
+    case 'well below rank':
+      return rr == null || pays < 0 ? 'Losses cost a lot more than wins give: your rank is ahead of your MMR and will keep sliding until they meet.' : 'Your lobbies are well below your rank, though your RR doesn’t show it yet. Losses may start to cost more.';
     default:
-      return 'Losses cost a lot more than wins give: your rank is ahead of your MMR and will keep sliding until they meet.';
+      return 'Finish your placements to see how this compares with your rank.';
   }
 }
 

@@ -110,7 +110,7 @@ export class MmrEstimateService {
 
   async chip(puuid: string): Promise<MmrChip> {
     const v = await this.get(puuid);
-    return { puuid, est: v.est, label: v.estimate.label, gapDivisions: v.estimate.gapDivisions, confidence: v.estimate.confidence, usable: v.estimate.usable };
+    return { puuid, est: v.est, label: v.estimate.label, rankGap: v.estimate.rankGap, confidence: v.estimate.confidence, usable: v.estimate.usable };
   }
 
   /**
@@ -144,17 +144,20 @@ export class MmrEstimateService {
     const sr = seasonRank(src.mmr, act?.id);
     const updates = src.updates;
     const facts: Record<string, MatchFacts | undefined> = {};
-    const lines: { swing: number; rating: number; trs: number; kast: number; rounds: number }[] = [];
+    const lines: { matchId: string; swing: number; rating: number; trs: number; kast: number; rounds: number }[] = [];
     await Promise.all(
       updates.map(async (u: CompUpdate) => {
         const d = await this.history.getDetails(u.matchId, { needRounds: true }).catch(() => null);
         facts[u.matchId] = d ? factsFromDetails(d, puuid) : undefined;
         // Round-by-round impact in the same match (2.5): feeds the performance adjustment below.
         const line = d?.rounds?.length ? analyzeMatch({ rounds: d.rounds, extras: d.extras, players: d.players, teams: d.teams }).players.find((x) => x.p === puuid) : undefined;
-        if (line && line.rounds >= 8) lines.push(line);
+        if (line && line.rounds >= 8) lines.push({ ...line, matchId: u.matchId });
       }),
     );
-    const e = applyPerformance(estimateMmr({ updates, facts, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start }), lines);
+    const est = estimateMmr({ updates, facts, myTier: sr.tier, myRR: sr.rr, actId: act?.id, actStart: act?.start });
+    // Performance from the matches the estimate is made of: not last act's, placements or games someone left.
+    const left = new Set(est.matches.filter((m) => m.excluded && m.excluded !== 'draw' && m.excluded !== '5-stack').map((m) => m.matchId));
+    const e = applyPerformance(est, lines.filter((l) => !left.has(l.matchId)));
     await namesReady;
     if (gen !== this.api.session?.generation) throw new Error('Account changed.');
     const view = this.view(puuid, e);
