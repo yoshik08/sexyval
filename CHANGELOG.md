@@ -36,12 +36,13 @@ See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md
 
 ## What's new in SexyVal for Android 3.0.0
 
-- **Best level first.** Holding a skin and opening it start on its highest upgrade (Ora's level 5, Kuronami's Phantom level 4, its melee level 2). The equipped level still opens from Loadout.
-- **Videos you've watched load instantly.** The phone now keeps each clip you open or hold, so the next play starts in about 0.2 s instead of streaming again. Data saver still turns this off.
-- **Offline and saved views.** Profiles, matches, missions, loadout, collection, leaderboard, lineups and replays paint from the phone first and refresh behind it. Other players' profiles are reused for 15 minutes, so opening the same player again doesn't ask Riot. Settings → General → Offline cache shows and clears what's kept.
-- **Matches kept past Riot's history.** Career keeps scrolling after Riot's history ends, using matches you've already seen on this phone.
-- **Store history.** "Most repeated" counts the daily store only. A Night Market skin counts once per Night Market, not once per day.
-- **Fixes.** More shows who's online again. A profile with a match you weren't in no longer stays "loading". Offline errors are in plain words and keep what was on screen. Live names from an earlier match are marked Recent until Riot confirms them.
+- **Best level first.** Hold a skin or open it and you see its highest upgrade straight away: Ora's level 5, Kuronami's Phantom level 4, its melee level 2. From Loadout a skin still opens on the level you have equipped.
+- **Videos you've watched start instantly.** Every clip you open or hold is kept on your phone, so the next time it starts in about 0.2 s instead of loading again. Data saver turns this off.
+- **Works offline.** Home, Store, Career, profiles, matches, missions, loadout, collection, friends, leaderboard, lineups and replays open from what's saved on your phone, then refresh by themselves. Offline you see what was saved and when; friends' online status is never shown from an old copy.
+- **Fewer requests to Riot.** A profile you opened in the last 15 minutes opens from your phone, and screens you come back to show their last answer at once.
+- **Your matches, kept.** Career keeps scrolling past the end of Riot's match history with matches you've already seen on this phone.
+- **Offline cache settings.** Settings → General → Offline cache shows what's kept per category, lets you set the size (64 MB to 4 GB) and clear one category or everything. Your accounts, settings, store history, presets and lineups are never cleared.
+- **Fixes.** Store history's "most repeated" counts the daily store only (a Night Market skin counts once per Night Market). More shows who's online again. A profile no longer stays "loading", and offline errors are in plain words and keep what was on screen. Live names from an earlier match are marked Recent until Riot confirms them.
 
 ## What's new in 2.9.13 for Windows
 

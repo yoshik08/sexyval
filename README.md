@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.webp" alt="SexyVal, a free Valorant companion app for Windows" width="100%">
+  <a href="https://github.com/yoshik08/sexyval/releases/latest"><img src="docs/readme/hero.svg" width="100%" alt="SexyVal: your Valorant store with the game closed, the Night Market with every discount, and every skin with its levels and variants"></a>
 </p>
 
 <p align="center">
@@ -23,13 +23,9 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**SexyVal is a free Valorant companion app for Windows and Android.** It shows your daily store, Night Market and bundles with skin videos, every skin you own, your loadout, missions, ranks and match history. While you play, it shows a live view of the match: the starting side (attack or defense) and every visible player's rank. It also puts your daily store on your phone, as a web page and an Android or iPhone home-screen widget, so you can check it before the game is even open.
+**SexyVal is a free Valorant companion app for Windows and Android.** Your daily store, Night Market and bundles with skin videos. Every skin you own, your loadout, missions, ranks and match history. While you play, a live view of the match with your starting side and every visible player's rank. And your store on your phone, as an app, a web page or a home-screen widget, before the game is even open.
 
 You don't need to open Valorant to see your store. SexyVal works with the Riot Client running, or on its own after you sign in with Riot.
-
-<p align="center">
-  <img src="docs/screenshots/skin-sheet.webp" alt="SexyVal's skin page: the Reaver Vandal's in-game video playing, with its price, levels and variants" width="100%">
-</p>
 
 <table>
   <tr><td><b>Platform</b></td><td>Windows 10 and 11 (64-bit), the SexyVal Android app (Android 8+), plus a phone web page, an Android widget (Android 8+) and an iPhone widget</td></tr>
@@ -37,10 +33,12 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.1 and Windows 3.0.1</a> · <a href="#whats-new-in-301-for-windows">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.1 and Windows 3.0.1</a> · <a href="#whats-new-in-301">What's new</a></td></tr>
 </table>
 
-## What's new in 3.0.1 for Windows
+## What's new in 3.0.1
+
+**Windows**
 
 - **Ranked matches show first.** Career lists a ranked match with its map, time, rank and RR as soon as Riot's rank history answers. Agent, score and K/D fill in on the same row. The result is never guessed from the RR, and unfinished rows stay out of win rate, K/D and ACS.
 - **Competitive first everywhere.** Career and other players open on Competitive unless you pick another queue in Settings → General → History queue. If you had picked "All queues" before, pick it once more.
@@ -48,7 +46,8 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 - **Live goes first.** While you're in a match, its ranks and history load ahead of any profile you open.
 - **Scoreboards open doors.** Open a match, then one of its players, and that match shows on their profile at once.
 
-## What's new in SexyVal for Android 3.0.1
+<details>
+<summary><b>Android 3.0.1</b></summary>
 
 - **Career fills in as it loads.** Ranked matches show with map, time, rank and RR first, then agent, score and K/D on the same row. The result is never guessed from the RR.
 - **Queues.** Career opens on Competitive unless you pick another queue in Settings → General → History queue (pick "All queues" once more if you had it). The chips above the list ask Riot for that queue.
@@ -56,100 +55,76 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 - **Offline cache.** Clearing Players or Matches also clears what the app held in memory, and it says so when files in use had to stay.
 - **Fixes.** A rank Riot hasn't sent reads "Rank unavailable", not "Unranked". Slow answers still reach the profile on screen.
 
-## What's new in 3.0.0 for Windows
+</details>
 
-- **Career opens at once.** Your saved profile and matches show immediately and refresh behind the page. A player you haven't opened shows rank first, then matches, then analysis. Scroll, filters and loaded pages are where you left them when you come back from a match.
-- **Career keeps going.** After Riot's history ends, matches already seen on this PC follow, up to 5,000 per player. Slow or failed answers keep what's on screen, say why and try again by themselves. A failed rank lookup no longer reads as "Unranked".
-- **Works offline.** Career, missions, mastery, loadout, collection, store, friends, leaderboard, MMR and replays open from this PC first. Another player's profile is reused for 15 minutes. Who's online is never shown from an old copy.
-- **Offline cache.** Settings → General shows what's kept by category, with a size limit (64 MB to 4 GB), Clear and Refresh now. An existing video limit stays as it was.
-- **Skin videos.** Hovering and opening a skin start on its highest upgrade with a video (Ora level 5, Kuronami Phantom level 4, its melee level 2). A clip you've watched is kept whole and plays offline. If one is missing, the next one plays, then the picture. Loadout still opens the level and variant you have equipped.
-- **Store history.** "Most repeated" counts daily stores only, per account. A Night Market counts once per event.
-- **Estimated MMR.** The label always matches the tier shown: a Silver 1 player estimated at Silver 2 never reads "below rank" again. The solo estimate is the default everywhere and the team estimate is labelled as such.
-- **New layout.** Larger store art with the whole offer on one screen, agent select as two readable teams on smaller windows, overlay settings in their own tab, and a sidebar that fits at the smallest window size.
+3.0.0 and everything before it are in the [changelog](CHANGELOG.md).
 
-## What's new in SexyVal for Android 3.0.0
+## Live match: starting side, ranks and an overlay
 
-- **Best level first.** Hold a skin or open it and you see its highest upgrade straight away: Ora's level 5, Kuronami's Phantom level 4, its melee level 2. From Loadout a skin still opens on the level you have equipped.
-- **Videos you've watched start instantly.** Every clip you open or hold is kept on your phone, so the next time it starts in about 0.2 s instead of loading again. Data saver turns this off.
-- **Works offline.** Home, Store, Career, profiles, matches, missions, loadout, collection, friends, leaderboard, lineups and replays open from what's saved on your phone, then refresh by themselves. Offline you see what was saved and when; friends' online status is never shown from an old copy.
-- **Fewer requests to Riot.** A profile you opened in the last 15 minutes opens from your phone, and screens you come back to show their last answer at once.
-- **Your matches, kept.** Career keeps scrolling past the end of Riot's match history with matches you've already seen on this phone.
-- **Offline cache settings.** Settings → General → Offline cache shows what's kept per category, lets you set the size (64 MB to 4 GB) and clear one category or everything. Your accounts, settings, store history, presets and lineups are never cleared.
-- **Fixes.** Store history's "most repeated" counts the daily store only (a Night Market skin counts once per Night Market). More shows who's online again. A profile no longer stays "loading", and offline errors are in plain words and keep what was on screen.
+<p align="center">
+  <img src="docs/readme/live.svg" width="100%" alt="Agent select in SexyVal with five team mates, their ranks and last five games, and the overlay that says Pearl, Attack first. Then both teams in game with one player opened">
+</p>
 
-Older versions are in the [changelog](CHANGELOG.md).
+SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player Riot sends: **current and peak rank** with RR, SV Score (SexyVal's own 0–1000 rating from their last five matches), their last five results and their recent mains. Ranks load first, from Match Found on, and players you've seen before show their last known rank straight away. Open a row for lifetime stats and an estimated MMR. Opponent cards show the full Riot ID and peak when supplied.
 
-## Features
+The optional overlay puts the **map and your starting side** at the top of the screen during agent select. It needs Valorant in Windowed Fullscreen or Windowed, and it lets every click through.
 
-> Screenshots use SexyVal's built-in demo data, so the names and stats are made up. The skins, videos and prices are real.
+## Store, Night Market and bundles
 
-### Store, Night Market and bundles
+<p align="center">
+  <img src="docs/readme/watch.svg" width="100%" alt="Store history: a calendar fills up with every daily store, then a Windows notification says that a wishlist skin is in the store">
+</p>
 
 Your daily four with prices and the time left until the reset. Featured bundles show what's in them and the discount, and the Night Market shows each skin's discount and the total you save. Your wallet (VP, Radianite, Kingdom Credits) sits at the top. SexyVal keeps every store it sees, so **Store → History** is a calendar of your past daily stores (search a skin to see how often and when it showed up), and **Past bundles** lists every bundle with exact prices. Put a skin on your **watchlist** and Windows tells you the day it shows up in your store, on any of your accounts.
 
 <p align="center">
-  <img src="docs/screenshots/store.webp" alt="Daily store with four skins, prices and the wallet" width="49%">
   <img src="docs/screenshots/night-market.webp" alt="Night Market with discounts and the total saved" width="49%">
-</p>
-<p align="center">
   <img src="docs/screenshots/bundles.webp" alt="Featured bundle with every item and its discount" width="49%">
-  <img src="docs/screenshots/history.webp" alt="Store history calendar with every past daily store" width="49%">
 </p>
 
-### Every skin, with videos, levels and variants
+## Every skin, with videos, levels and variants
 
 Every weapon skin in the game, marked owned or not, with filters by weapon, edition and collection, plus counters for how much you own. Open any skin for its large render, its price, every **level** with its in-game video (VFX, animation, finisher, kill banner), **Play all**, and every **variant** to preview. Buddies, sprays, player cards and titles have their own tabs.
 
+<p align="center">
+  <img src="docs/screenshots/skin-sheet.webp" alt="SexyVal's skin page: the Reaver Vandal's in-game video playing, with its price, levels and variants" width="100%">
+</p>
 <p align="center">
   <img src="docs/screenshots/collection.webp" alt="Collection of every weapon skin with owned markers and filters" width="49%">
   <img src="docs/screenshots/collection-variant.webp" alt="Skin page previewing a variant with the level video playing" width="49%">
 </p>
 
-### Loadout
-
-Pick the skin, level and variant for every gun, plus buddies, your player card, title and spray wheel, then apply it all at once, without opening the game's collection screen. Save loadouts as presets and switch between them.
+**Loadout.** Pick the skin, level and variant for every gun, plus buddies, your player card, title and spray wheel, then apply it all at once, without opening the game's collection screen. Save loadouts as presets and switch between them.
 
 <p align="center">
-  <img src="docs/screenshots/loadout.webp" alt="Loadout editor with the weapon panel open" width="80%">
+  <img src="docs/screenshots/loadout.webp" alt="Loadout editor with the weapon panel open" width="100%">
 </p>
 
-### Live match: starting side, ranks and an overlay
+## Ranks, MMR and match history
 
-SexyVal follows you from the queue (with a timer) through agent select into the match. It shows whether your team **starts on attack or defense**, and for every player Riot sends: **current and peak rank** with RR, SV Score (SexyVal's own 0–1000 rating from their last five matches), their last five results and their recent mains. Ranks load first, from Match Found on, and players you've seen before show their last known rank straight away. Open a row for lifetime stats and an estimated MMR. Opponent cards show the full Riot ID and peak when supplied. Select a card to open the profile.
+Look up yourself or anyone you've played with: rank, peak rank, an RR graph, match history with full scoreboards (K/D/A, ACS, ADR, HS%, first bloods), per-agent and per-map win rates, and lifetime stats across every act. Ranked matches appear first with map, rank and RR, then agent, score and K/D fill in. It opens on Competitive; choose another queue in Settings → General → History queue.
 
-An optional overlay shows the **map and your starting side** at the top of the screen during agent select. It needs Valorant in Windowed Fullscreen or Windowed, and it lets every click through.
+**Estimated MMR** is SexyVal's own estimate from your RR gains and losses and your lobbies' ranks. Riot doesn't publish MMR, and the screen says so. **Team view** corrects the estimate for who you queued with and shows how you do solo, in a duo, trio or 5-stack.
 
 <p align="center">
-  <img src="docs/screenshots/agent-select.webp" alt="Agent select with the map, starting side, timer and every teammate's rank" width="49%">
-  <img src="docs/screenshots/in-game-expanded.webp" alt="In-game view with both teams' ranks, SV Score and one player's stats opened" width="49%">
-</p>
-<p align="center">
-  <img src="docs/screenshots/overlay.webp" alt="Agent select overlay showing the map Pearl and Attack first" width="46%">
+  <img src="docs/screenshots/profiles.webp" alt="Profile with rank and every ranked match" width="49%">
+  <img src="docs/screenshots/mmr-team.webp" alt="Estimated MMR with the team view: RR per game solo, duo, trio and 5-stack" width="49%">
 </p>
 
-### Ranks, MMR and match history
-
-Look up yourself or anyone you've played with: rank, peak rank, an RR graph, match history with full scoreboards (K/D/A, ACS, ADR, HS%, first bloods), per-agent and per-map win rates, and lifetime stats across every act. Ranked matches appear first with map, rank and RR, then agent, score and K/D fill in. It opens on Competitive; choose another queue in Settings → General → History queue. **Estimated MMR** is SexyVal's own estimate from your RR gains and losses and your lobbies' ranks. Riot doesn't publish MMR, and the screen says so. **Team view** corrects the estimate for who you queued with and shows how you do solo, in a duo, trio or 5-stack.
-
-<p align="center">
-  <img src="docs/screenshots/profiles.webp" alt="Profile with rank, RR graph and RR per match" width="49%">
-  <img src="docs/screenshots/mmr.webp" alt="Estimated MMR compared with the current rank" width="49%">
-</p>
-
-### Missions, Agent Mastery, party and friends
+## Missions, Agent Mastery, party and friends
 
 Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, and Agent Mastery for every agent. Run your party without the game client: queue, ready up, invite by Riot ID, party codes and pings per server. Hub shows your friends and what they're doing, the leaderboard, agent, map and weapon browsers, and a lineups library.
 
 <p align="center">
-  <img src="docs/screenshots/missions.webp" alt="Missions and passes" width="49%">
   <img src="docs/screenshots/mastery.webp" alt="Agent Mastery for every agent" width="49%">
+  <img src="docs/screenshots/missions.webp" alt="Missions and passes" width="49%">
 </p>
 <p align="center">
   <img src="docs/screenshots/party.webp" alt="Party and matchmaking controls" width="49%">
   <img src="docs/screenshots/hub-friends.webp" alt="Friends list with what each friend is doing" width="49%">
 </p>
 
-### Also in the box
+**Also in the box**
 
 - **Several Riot accounts.** Sign in as many as you like and switch in seconds. Each account's store is checked every day, so watchlist alerts work for all of them.
 - **Stretched resolution** (beta). Plays at 1440×1080 or 1280×960 stretched while Valorant runs and switches back when it closes, with crash safety.
@@ -157,7 +132,13 @@ Daily checkpoints, weeklies, the battle pass and event passes, agent contracts, 
 - **Vault.** A backup of your settings, watchlist, store history and match history that survives a reinstall.
 - **Light on your PC.** A lightweight mode turns off animations and background work while Valorant runs.
 
+<sub>Screenshots use SexyVal's built-in demo data, so the names and stats are made up. The skins, videos and prices are real.</sub>
+
 ## SexyVal on Android
+
+<p align="center">
+  <img src="docs/readme/phones.svg" width="100%" alt="SexyVal for Android: home, the daily store, the Night Market and career, one after another">
+</p>
 
 A phone app, not a port: Home (your day at a glance), a store that fits one screenshot and shares as a picture, store history that keeps every day, Career, plus collection, loadout, missions, mastery, MMR, friends, party, lineups and replays. Live follows the game on your PC: queue up and agent select and the match appear on your phone. Install `SexyVal-Android.apk` from the [latest release](https://github.com/yoshik08/sexyval/releases/latest) (Android 8 or newer; allow installs from your browser when Android asks), open it and sign in with Riot.
 
@@ -167,13 +148,6 @@ A phone app, not a port: Home (your day at a glance), a store that fits one scre
 - **Store widget:** add **Store** from your home screen's widgets: today's four skins, refreshed by itself after the daily reset even with the app closed.
 - **Updates:** the app downloads new versions by itself and installs them when you tap **Update now** in Settings › General › Updates. Android asks you to confirm, and asks once to let SexyVal install apps.
 - **Notifications:** watchlist skins in your store, new bundles, friends you watch, and updates. Android 13 and newer ask for permission once after you sign in.
-
-<p align="center">
-  <img src="docs/screenshots/android-home.jpg" alt="SexyVal for Android: Home with rank, session, store, missions" width="24%">
-  <img src="docs/screenshots/android-store.jpg" alt="SexyVal for Android: the whole daily store on one screen" width="24%">
-  <img src="docs/screenshots/android-night.jpg" alt="SexyVal for Android: Night Market, six skins on one screen" width="24%">
-  <img src="docs/screenshots/android-career.jpg" alt="SexyVal for Android: Career with rank card and match rows" width="24%">
-</p>
 
 ## Your store on your phone
 
@@ -216,38 +190,82 @@ SexyVal starts with Windows and waits in the tray. It updates itself in the back
 
 ## FAQ
 
-**Is there an app to check my Valorant store without opening the game?**
+<details>
+<summary><b>Is there an app to check my Valorant store without opening the game?</b></summary>
+
 Yes. SexyVal shows your daily store, Night Market, bundles and wallet on Windows with Valorant closed, either through the Riot Client or after you sign in with Riot inside the app. With the web store turned on you can also check it on your phone at yoshik.xyz/val or with the Android or iPhone widget.
 
-**How do I check my Night Market on my phone? Is there a Valorant store widget?**
+</details>
+
+<details>
+<summary><b>How do I check my Night Market on my phone? Is there a Valorant store widget?</b></summary>
+
 Turn on Settings → Network → Web store in SexyVal and add your phone with a PIN. yoshik.xyz/val then shows your daily store and Night Market on any phone. The Android widget (`store.apk`) and the iPhone widget (through the free Scriptable app) show today's four skins on your home screen and refresh after the daily reset.
 
-**Can I watch skin videos and see every level and variant before I buy?**
+</details>
+
+<details>
+<summary><b>Can I watch skin videos and see every level and variant before I buy?</b></summary>
+
 Yes. Every skin opens a page with its render, price, each upgrade level with its in-game video, and every variant. It works for skins in your store, in bundles, in the Night Market and across the whole catalog, on the desktop and on yoshik.xyz/val.
 
-**Can I see the ranks of the players in my match?**
+</details>
+
+<details>
+<summary><b>Can I see the ranks of the players in my match?</b></summary>
+
 Yes: current rank, peak rank and RR, SV Score, last five matches and recent mains for every player Riot sends. That's your team during agent select, plus opponents if Riot includes them there, and both teams once the match loads. Names returned by Riot are shown even when the incognito flag is set. If opponent IDs are missing, lookups start when the roster arrives.
 
-**Does it tell me whether I start on attack or defense?**
+</details>
+
+<details>
+<summary><b>Does it tell me whether I start on attack or defense?</b></summary>
+
 Yes, in agent select, in the app and in the optional overlay along with the map. Red attacks first, Blue defends first. That rule is checked on competitive matches and applied to the other Spike modes.
 
-**Can SexyVal show my MMR?**
+</details>
+
+<details>
+<summary><b>Can SexyVal show my MMR?</b></summary>
+
 Riot doesn't publish MMR. SexyVal shows an **estimate** worked out from your RR gains and losses and your lobbies' ranks, labelled as an estimate, with a confidence level. Team view corrects it for who you queued with.
 
-**Is SexyVal safe? Can it get me banned?**
+</details>
+
+<details>
+<summary><b>Is SexyVal safe? Can it get me banned?</b></summary>
+
 SexyVal doesn't touch the game: no injection, no memory reading, no screen reading, no gameplay automation, no instalock (agent select and lock aren't implemented at all), and nothing touches Vanguard. It talks to the same Riot web services the Riot Client and the game use, with your own sign-in, and only changes your party, queue or loadout when you press a button. Those services are unofficial and undocumented, and SexyVal isn't endorsed by Riot, so use it at your own risk.
 
-**Does SexyVal see my Riot password?**
+</details>
+
+<details>
+<summary><b>Does SexyVal see my Riot password?</b></summary>
+
 No. You either use the Riot Client you're already signed in to, or Riot's own sign-in page inside SexyVal. SexyVal saves your account name, tag and region; Riot's sign-in cookies stay in the app's own browser profile on your PC, the way a browser keeps you signed in.
 
-**Is it free? Who makes it?**
+</details>
+
+<details>
+<summary><b>Is it free? Who makes it?</b></summary>
+
 Free, with no ads and no in-app purchases. SexyVal is an independent fan project; the source is on this page.
 
-**Does it work on Mac, Linux or console?**
+</details>
+
+<details>
+<summary><b>Does it work on Mac, Linux or console?</b></summary>
+
 The desktop app is Windows only, like Valorant on PC. SexyVal for Android runs on Android 8 or newer, and the phone page works in any phone browser.
 
-**Will it slow down my game?**
+</details>
+
+<details>
+<summary><b>Will it slow down my game?</b></summary>
+
 SexyVal is light: in the last measurement it used about 0.3% CPU with the window open. While Valorant runs it switches to a lightweight mode: no animations, background work postponed, lower process priority.
+
+</details>
 
 ## Privacy and safety
 
