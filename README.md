@@ -80,7 +80,7 @@ SexyVal follows you from the queue (with a timer) through agent select into the 
 
 The optional overlay puts the **map and your starting side** at the top of the screen during agent select. It needs Valorant in Windowed Fullscreen or Windowed, and it lets every click through.
 
-## Store, Night Market and bundles
+## Store, Night Market and bundles.
 
 <p align="center">
   <img src="docs/readme/watch.svg" width="100%" alt="Store history: a calendar fills up with every daily store, then a Windows notification says that a wishlist skin is in the store">
