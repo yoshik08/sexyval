@@ -33,18 +33,29 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
   <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Android 3.0.1 and Windows 3.0.1</a> · <a href="#whats-new-in-301">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Windows 4.0.0 and Android 3.0.1</a> · <a href="#whats-new-in-400">What's new</a></td></tr>
 </table>
 
-## What's new in 3.0.1
+## What's new in 4.0.0
 
-**Windows**
+**The Windows app has been rebuilt from zero in Rust.** Same app, same screens, your data comes along. The old one was a web browser dressed up as an app; this one is a real Windows program.
 
-- **Ranked matches show first.** Career lists a ranked match with its map, time, rank and RR as soon as Riot's rank history answers. Agent, score and K/D fill in on the same row. The result is never guessed from the RR, and unfinished rows stay out of win rate, K/D and ACS.
-- **Competitive first everywhere.** Career and other players open on Competitive unless you pick another queue in Settings → General → History queue. If you had picked "All queues" before, pick it once more.
-- **Slow answers aren't lost.** What Riot sends after the time limit still fills the profile on screen, and older matches load without waiting for a refresh to finish.
-- **Live goes first.** While you're in a match, its ranks and history load ahead of any profile you open.
-- **Scoreboards open doors.** Open a match, then one of its players, and that match shows on their profile at once.
+| Measured on one laptop, 5 runs each | SexyVal 3.0.1 | **SexyVal 4.0.0** |
+| --- | --- | --- |
+| Memory, store open | 360 MB | **94 MB** |
+| Memory, skin video playing | 534 MB | **204 MB** |
+| Memory, in the tray | 487 MB | **40 MB**, 85 MB after a video |
+| Until the store is on screen | 1.30 s | **0.45 s** |
+| Slowest frame while scrolling every skin | 26 ms | **12 ms** |
+| Download | 108 MB | **13 MB** |
+
+- **The enemy team's overlay says far more:** ranks, the last five results, K/D, who queued together, whom you met before and the average rank. One button takes every overlay off the screen.
+- **Estimated MMR** no longer lags behind when you climb or fall, shows a likely range, and says what climbing takes.
+- **All 2,700 lineups at once,** for every agent and map, with a search.
+- **Every skin's picture** is ready before you scroll to it, and the keyboard reaches everything.
+- Riot accounts you added in Settings sign in once more. Stretch and Boost start switched off, with your PC put back to normal first.
+
+Installed copies update themselves. The source of the Windows app is in [awesome-valorant](https://github.com/yoshik08/awesome-valorant); this repository keeps the Android app and the Electron app up to 3.0.1.
 
 <details>
 <summary><b>Android 3.0.1</b></summary>
@@ -57,7 +68,7 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 
 </details>
 
-3.0.0 and everything before it are in the [changelog](CHANGELOG.md).
+Everything in 4.0.0 and all earlier versions are in the [changelog](CHANGELOG.md).
 
 ## Live match: starting side, ranks and an overlay
 
@@ -281,6 +292,8 @@ SexyVal is light: in the last measurement it used about 0.3% CPU with the window
 - **[How SexyVal works](docs/TECHNICAL.md)**: every endpoint it calls, how it connects and signs in, the models behind Estimated MMR, SV Score and the Squad report, Stretch and Boost, mock mode, and what has and hasn't been verified against a live account.
 
 ## Build from source
+
+This builds the Electron app (Windows up to 3.0.1) and the shared code of the Android app. SexyVal 4 for Windows is built from [awesome-valorant](https://github.com/yoshik08/awesome-valorant) with `node tools/dist.mjs sexyval`.
 
 Needs Node 20 or newer, on Windows.
 

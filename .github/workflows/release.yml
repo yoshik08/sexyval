@@ -5,8 +5,10 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
-  # "Run workflow" (GitHub app or website: Actions → Release → Run workflow, on main): releases the version in
+      # Windows 4.0.0 and later is the Rust app: built and released from github.com/yoshik08/awesome-valorant
+      # (tools/dist.mjs sexyval). A tag for it must not build this repository's Electron app over it.
+      - 'v[0-3].*'
+  # Only for Android now: tick "Android only". "Run workflow" (GitHub app or website: Actions → Release → Run workflow, on main): releases the version in
   # package.json, tags the commit it built and publishes the release once every file is up. Works from a phone.
   # A tag push still works as before and leaves a draft release.
   workflow_dispatch:
@@ -42,6 +44,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Windows is the Rust app since 4.0.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | tr -d '\r')
+          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern latest.yml --output - | grep -E '^version: [0-3]\.' ||
+            { echo "::error::Installed copies are on 4.x. An Electron release would take them back. Tick \"Android only\"."; exit 1; }
 
       - name: Check this version isn't released yet (Run workflow only)
         if: github.event_name == 'workflow_dispatch'
@@ -129,7 +140,7 @@ jobs:
           mkdir -p win
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir win --pattern latest.yml --pattern 'SexyVal-Setup-*.exe' --pattern 'SexyVal-Setup-*.exe.blockmap' --pattern 'SexyVal-Portable-*.exe'
           desktop=$(sed -n 's/^version: *//p' win/latest.yml | tr -d '\r')
-          for f in latest.yml "SexyVal-Setup-$desktop.exe" "SexyVal-Setup-$desktop.exe.blockmap" "SexyVal-Portable-$desktop.exe"; do
+          for f in latest.yml "SexyVal-Setup-$desktop.exe" "SexyVal-Portable-$desktop.exe"; do
             [ -f "win/$f" ] || { echo "::error::$latest has no $f to carry over."; exit 1; }
           done
           # The CHANGELOG section for this Android version, as the release notes.

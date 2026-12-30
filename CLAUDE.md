@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+**Windows since 4.0.0 is the Rust app in [awesome-valorant](https://github.com/yoshik08/awesome-valorant)** (`node tools/dist.mjs sexyval`). The Electron code here stays as the reference and for Android's shared code: never release it for Windows again, installed copies would go back. Android releases: "Run workflow" with "Android only"; every release that becomes "latest" has to carry both the Windows files and `latest-android.json`.
+
 SexyVal is a free Valorant companion app for Windows and Android. Keep the desktop app at its current paths and use it as the regression baseline for behaviour outside the requested change.
 
 ## How SexyVal talks to Riot (both apps)
