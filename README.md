@@ -31,12 +31,29 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
   <tr><td><b>Platform</b></td><td>Windows 10 and 11 (64-bit), the SexyVal Android app (Android 8+), plus a phone web page, an Android widget (Android 8+) and an iPhone widget</td></tr>
   <tr><td><b>Price</b></td><td>Free. No ads, no account to create, no in-app purchases</td></tr>
   <tr><td><b>Needs</b></td><td>A Valorant account. Sign in with Riot inside the app, or keep the Riot Client running</td></tr>
-  <tr><td><b>Touches the game?</b></td><td>No injection, game memory reads or gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows.</td></tr>
+  <tr><td><b>Touches the game?</b></td><td>No injection, no memory reading, no gameplay automation. The optional scoreboard overlay reads the Tab key state through Windows. The optional Clips feature records only Valorant's window and sound during a match and looks at the kill list in its own recording; clips stay on your PC.</td></tr>
   <tr><td><b>Updates</b></td><td>Installs new versions by itself, at a quiet moment and never during a match</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Windows 4.0.0 and Android 3.0.1</a> · <a href="#whats-new-in-400">What's new</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/sexyval/releases/latest">Windows 4.1.0 and Android 3.0.1</a> · <a href="#whats-new-in-410">What's new</a></td></tr>
 </table>
 
-## What's new in 4.0.0
+## What's new in 4.1.0
+
+### Clips
+- **Your best plays save themselves:** 3Ks, 4Ks, aces and clutches, and whatever else you tick. Each clip is one round and one life. After the match each clip is checked against Riot's match details and named.
+- **F8 saves the last 30 seconds.** You can pick another key and another length.
+- Your graphics card's video chip does the recording. Only the last seconds are kept in memory, and the disk is used only around your kills.
+- Watch, rename, trim without losing quality, and copy a clip straight into Discord.
+- Only Valorant's window and sound are recorded, only during a match, and nothing leaves your PC. To find your kills the app looks at the kill list in its own recording.
+- It is off until you turn it on, under Clips.
+
+### Lighter in the background
+- **Less memory while you play:** the overlays stay loaded only while they draw, and what the app doesn't need while you are in another program goes back to Windows.
+- Holding Tab again shows the ranks at once, without drawing them again.
+
+Installed copies update themselves. The source of the Windows app is in [awesome-valorant](https://github.com/yoshik08/awesome-valorant); this repository keeps the Android app and the Electron app up to 3.0.1.
+
+<details>
+<summary><b>Windows 4.0.0</b></summary>
 
 **The Windows app has been rebuilt from zero in Rust.** Same app, same screens, your data comes along. The old one was a web browser dressed up as an app; this one is a real Windows program.
 
@@ -55,7 +72,7 @@ You don't need to open Valorant to see your store. SexyVal works with the Riot C
 - **Every skin's picture** is ready before you scroll to it, and the keyboard reaches everything.
 - Riot accounts you added in Settings sign in once more. Stretch and Boost start switched off, with your PC put back to normal first.
 
-Installed copies update themselves. The source of the Windows app is in [awesome-valorant](https://github.com/yoshik08/awesome-valorant); this repository keeps the Android app and the Electron app up to 3.0.1.
+</details>
 
 <details>
 <summary><b>Android 3.0.1</b></summary>
@@ -68,7 +85,7 @@ Installed copies update themselves. The source of the Windows app is in [awesome
 
 </details>
 
-Everything in 4.0.0 and all earlier versions are in the [changelog](CHANGELOG.md).
+Everything in 4.1.0 and all earlier versions are in the [changelog](CHANGELOG.md).
 
 ## Live match: starting side, ranks and an overlay
 
@@ -246,7 +263,7 @@ Riot doesn't publish MMR. SexyVal shows an **estimate** worked out from your RR 
 <details>
 <summary><b>Is SexyVal safe? Can it get me banned?</b></summary>
 
-SexyVal doesn't touch the game: no injection, no memory reading, no screen reading, no gameplay automation, no instalock (agent select and lock aren't implemented at all), and nothing touches Vanguard. It talks to the same Riot web services the Riot Client and the game use, with your own sign-in, and only changes your party, queue or loadout when you press a button. Those services are unofficial and undocumented, and SexyVal isn't endorsed by Riot, so use it at your own risk.
+SexyVal doesn't touch the game: no injection, no memory reading, no gameplay automation, no instalock (agent select and lock aren't implemented at all), and nothing touches Vanguard. It records only when you switch Clips on, only Valorant's window and sound, and only during a match; to find your kills it looks at the kill list in its own recording, and clips stay on your PC. It talks to the same Riot web services the Riot Client and the game use, with your own sign-in, and only changes your party, queue or loadout when you press a button. Those services are unofficial and undocumented, and SexyVal isn't endorsed by Riot, so use it at your own risk.
 
 </details>
 

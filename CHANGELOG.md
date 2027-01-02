@@ -4,6 +4,20 @@ Every SexyVal release, newest first. Installed copies update themselves; the ful
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the implementation and [CLAUDE.md](CLAUDE.md#hard-rules-both-apps) for current development rules. Entries below describe the behaviour at each release.
 
+## What's new in 4.1.0 for Windows
+
+### Clips
+- **Your best plays save themselves:** 3Ks, 4Ks, aces and clutches, and whatever else you tick. Each clip is one round and one life. After the match each clip is checked against Riot's match details and named.
+- **F8 saves the last 30 seconds.** You can pick another key and another length.
+- Your graphics card's video chip does the recording. Only the last seconds are kept in memory, and the disk is used only around your kills.
+- Watch, rename, trim without losing quality, and copy a clip straight into Discord.
+- Only Valorant's window and sound are recorded, only during a match, and nothing leaves your PC. To find your kills the app looks at the kill list in its own recording.
+- It is off until you turn it on, under Clips.
+
+### Lighter in the background
+- **Less memory while you play:** the overlays stay loaded only while they draw, and what the app doesn't need while you are in another program goes back to Windows.
+- Holding Tab again shows the ranks at once, without drawing them again.
+
 ## What's new in 4.0.0 for Windows
 
 **SexyVal has been rebuilt from zero in Rust.** Same app, same screens, your data is all here. But the old one was a web browser dressed up as an app, and this one is a real Windows program.
